@@ -13,6 +13,7 @@ import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
 import type { EmailDriver } from '../../../features/email/server/drivers/types'
 import { updateEmailSettings } from '../../../features/email/server/email'
 import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
+import { getPluginBackup, listPluginBackups, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
 import { whenText } from './notify'
 import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, updateOpeningHours } from './service'
 
@@ -102,6 +103,25 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await book(context(null), { start: slot.start, name: 'Bot', email: 'bot@example.org', elapsedMs: 200 }, { ip: null })
     expect(await test.db.select().from(appointmentsBookings)).toHaveLength(0)
     expect(sent).toHaveLength(0)
+  })
+
+  it('uninstalls with its calendar, so a reinstall starts with every time free', async () => {
+    await open()
+    const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!
+    await book(context(null), { start: slot.start, name: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    await turnOffPlugin(context(), 'appointments', { confirm: 'appointments' })
+    await uninstallPlugin(context(), 'appointments', { confirm: 'appointments' })
+
+    expect(await test.db.select().from(tables.calendars)).toEqual([])
+    expect(await test.db.select().from(tables.calendarBookings)).toEqual([])
+    // The backup holds the calendar and its booking, like the plugin's own tables.
+    const [backup] = await listPluginBackups(context())
+    const data = await getPluginBackup(context(), backup!.id) as { tables: Record<string, unknown[]> }
+    expect(data.tables.calendars).toHaveLength(1)
+    expect(data.tables.calendar_bookings).toHaveLength(1)
+
+    await open()
+    expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!.start).toBe(slot.start)
   })
 
   it('lists and cancels appointments for the business, freeing the time', async () => {
