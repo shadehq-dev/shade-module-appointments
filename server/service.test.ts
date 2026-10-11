@@ -1,0 +1,135 @@
+import '../../../blocks'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import appointments from '../plugin'
+import { appointmentsBookings } from './appointments.sql'
+import type { ServiceContext } from '../../../platform/context'
+import { tables } from '../../../platform/db'
+import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
+import { noopHooks } from '../../../platform/hooks'
+import { loadPlugins, setPluginSwitch } from '../../../platform/plugins'
+import { createVault } from '../../../platform/vault'
+import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
+import type { EmailDriver } from '../../../features/email/server/drivers/types'
+import { updateEmailSettings } from '../../../features/email/server/email'
+import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
+import { whenText } from './notify'
+import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, updateOpeningHours } from './service'
+
+const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
+const vault = createVault('a-test-secret-that-is-long-enough-to-use')
+const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
+describe('whenText', () => {
+  it('says when, in the calendar\'s time zone and the visitor\'s language', () => {
+    const slot = { start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z' }
+    expect(whenText(slot, 'Europe/Amsterdam', 'nl')).toBe('maandag 19 oktober 2026, 09:00–09:30')
+    expect(whenText(slot, 'Europe/Amsterdam', 'en')).toBe('Monday, 19 October 2026, 09:00–09:30')
+  })
+})
+
+describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
+  let test: TestDatabase
+  let sent: Parameters<EmailDriver['send']>[0][]
+
+  beforeAll(async () => {
+    test = await createTestDatabase()
+    await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
+    await test.db.insert(tables.settings).values({
+      id: 1,
+      values: { siteName: 'Kapsalon Zuid', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+    })
+  })
+  afterAll(async () => {
+    setPluginSwitch([], [])
+    await test.drop()
+  })
+  beforeEach(async () => {
+    sent = []
+    await test.db.delete(appointmentsBookings)
+    await test.db.delete(tables.calendarBookings)
+    await test.db.delete(tables.plugins)
+    await refreshPluginSwitch(test.db)
+  })
+
+  const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => ({
+    db: test.db,
+    actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
+    via: role ? 'admin' : 'api',
+    get storage(): never {
+      throw new Error('unused')
+    },
+    deploy: { request: () => {}, flush: async () => {} },
+    hooks: noopHooks,
+    vault,
+    mail: { send: async (message) => {
+      sent.push(message)
+    } }
+  })
+
+  /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
+  async function open() {
+    await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test' } })
+    await setPluginEnabled(context(), 'appointments', { enabled: true })
+    const day = [{ from: '09:00', to: '17:00' }]
+    await updateOpeningHours(context(), { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
+  }
+
+  const firstSlot = async () => (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!
+
+  it('books a free time, emails the visitor and the business, and takes the time', async () => {
+    await open()
+    const slot = await firstSlot()
+    expect(await book(context(null), { start: slot.start, name: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: 'Knippen', locale: 'nl', elapsedMs: 9000 }, { ip: '203.0.113.9' })).toEqual({ ok: true })
+
+    const [stored] = await test.db.select().from(appointmentsBookings)
+    expect(stored).toMatchObject({ name: 'Ann de Vries', status: 'confirmed', locale: 'nl' })
+    expect(stored!.ipHash).not.toContain('203.0.113.9')
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
+    expect(sent[0]).toMatchObject({ subject: 'Je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
+    expect(sent[1]).toMatchObject({ replyTo: 'ann@example.org' })
+
+    // The time is gone; booking it again is refused.
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).not.toBe(slot.start)
+    await expect(book(context(null), { start: slot.start, name: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'CONFLICT' })
+  })
+
+  it('drops bot bookings quietly', async () => {
+    await open()
+    const slot = await firstSlot()
+    await book(context(null), { start: slot.start, name: 'Bot', email: 'bot@example.org', website: 'spam.example', elapsedMs: 9000 }, { ip: null })
+    await book(context(null), { start: slot.start, name: 'Bot', email: 'bot@example.org', elapsedMs: 200 }, { ip: null })
+    expect(await test.db.select().from(appointmentsBookings)).toHaveLength(0)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('lists and cancels appointments for the business, freeing the time', async () => {
+    await open()
+    const slot = await firstSlot()
+    await book(context(null), { start: slot.start, name: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    const [appointment] = await listAppointments(context('editor'))
+    expect(appointment).toMatchObject({ name: 'Ann', start: slot.start })
+    await expect(listAppointments(context('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    sent = []
+    await cancelAppointment(context('editor'), appointment!.id)
+    expect(await listAppointments(context('editor'))).toEqual([])
+    expect(sent[0]).toMatchObject({ to: ['ann@example.org'], subject: 'Your appointment at Kapsalon Zuid is canceled' })
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
+  })
+
+  it('keeps opening hours for the business only, and blocks switching off with appointments the next day', async () => {
+    await open()
+    expect((await getOpeningHours(context('editor'))).slotMinutes).toBe(30)
+    await expect(updateOpeningHours(context('ai'), {})).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    const soon = (await listSlots(context(null), { from: dateAfter(0), to: dateAfter(1) })).slots.find(slot => new Date(slot.start).getTime() < Date.now() + 24 * 3600_000)
+    if (soon) {
+      await book(context(null), { start: soon.start, name: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+      const plugin = (await listPlugins(context())).find(entry => entry.name === 'appointments')!
+      expect(plugin).toBeDefined()
+      await expect(setPluginEnabled(context(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'CONFLICT' })
+    }
+  })
+})

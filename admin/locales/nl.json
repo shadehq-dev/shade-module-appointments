@@ -1,0 +1,30 @@
+{
+  "appointments": {
+    "title": "Afspraken",
+    "sidebar": "Afspraken",
+    "tabs": {
+      "upcoming": "Komend",
+      "hours": "Openingstijden"
+    },
+    "empty": "Geen komende afspraken.",
+    "hoursIntro": "Bezoekers kunnen tijden binnen deze openingstijden boeken. Wijzigen laat bestaande afspraken zoals ze zijn.",
+    "hoursSaved": "Openingstijden opgeslagen",
+    "hoursFailed": "De openingstijden konden niet worden opgeslagen",
+    "cancel": {
+      "button": "Annuleren",
+      "title": "Afspraak van {name} annuleren?",
+      "description": "{when}. Diegene krijgt een e-mail dat de afspraak is geannuleerd, en de tijd komt weer vrij.",
+      "confirm": "Afspraak annuleren",
+      "done": "Afspraak geannuleerd",
+      "failed": "De afspraak kon niet worden geannuleerd"
+    },
+    "settings": {
+      "recipients": "Nieuwe afspraken sturen naar",
+      "recipientsHelp": "E-mailadressen, gescheiden door komma's. Leeg: alleen de bezoeker krijgt een e-mail."
+    },
+    "plugin": {
+      "title": "Afspraken",
+      "description": "Bezoekers boeken een vrije tijd op je site; jij beheert de openingstijden en ziet de afspraken hier."
+    }
+  }
+}

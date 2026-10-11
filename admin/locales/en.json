@@ -1,0 +1,30 @@
+{
+  "appointments": {
+    "title": "Appointments",
+    "sidebar": "Appointments",
+    "tabs": {
+      "upcoming": "Upcoming",
+      "hours": "Opening hours"
+    },
+    "empty": "No upcoming appointments.",
+    "hoursIntro": "Visitors can book the times in these hours. Changing them leaves existing appointments as they are.",
+    "hoursSaved": "Opening hours saved",
+    "hoursFailed": "Could not save the opening hours",
+    "cancel": {
+      "button": "Cancel",
+      "title": "Cancel the appointment of {name}?",
+      "description": "{when}. They get an email that it is canceled, and the time is free again.",
+      "confirm": "Cancel appointment",
+      "done": "Appointment canceled",
+      "failed": "Could not cancel the appointment"
+    },
+    "settings": {
+      "recipients": "Send new appointments to",
+      "recipientsHelp": "Email addresses, separated by commas. Empty: only the visitor gets an email."
+    },
+    "plugin": {
+      "title": "Appointments",
+      "description": "Visitors book a free time on your site; you keep the opening hours and see the bookings here."
+    }
+  }
+}

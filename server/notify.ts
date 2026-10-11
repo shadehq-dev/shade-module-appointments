@@ -1,0 +1,85 @@
+import type { ServiceContext } from '../../../platform/context'
+import { sendEmail } from '../../../features/email/server/email'
+import type { Appointment } from '../shared/schema'
+
+/** Header-safe: no line breaks in values that end up in headers. */
+const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
+
+/** `maandag 19 oktober 2026, 09:00–10:00` in the calendar's time zone and the visitor's language. */
+export function whenText(appointment: Pick<Appointment, 'start' | 'end'>, timeZone: string, language: string): string {
+  // European English: day before month.
+  const locale = language === 'en' ? 'en-GB' : language
+  const date = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(appointment.start))
+  const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
+  return `${date}, ${time(appointment.start)}–${time(appointment.end)}`
+}
+
+const WORDS = {
+  nl: {
+    confirmSubject: (site: string) => `Je afspraak bij ${site}`,
+    confirm: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} staat vast:`, '', when, '', 'Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'],
+    cancelSubject: (site: string) => `Je afspraak bij ${site} is geannuleerd`,
+    cancel: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} op ${when} is geannuleerd.`, '', 'Antwoord op deze e-mail als je een nieuwe afspraak wilt maken.']
+  },
+  en: {
+    confirmSubject: (site: string) => `Your appointment at ${site}`,
+    confirm: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} is booked:`, '', when, '', 'Can\'t make it? Reply to this email and we will find another time.'],
+    cancelSubject: (site: string) => `Your appointment at ${site} is canceled`,
+    cancel: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} on ${when} is canceled.`, '', 'Reply to this email if you would like another appointment.']
+  }
+}
+
+const wordsFor = (locale: string | null) => (locale?.startsWith('nl') ? WORDS.nl : WORDS.en)
+
+/**
+ * The visitor's confirmation (reply-to: the first recipient, so a reply reaches the business) and the business's
+ * notification (reply-to: the visitor). Plain text, through the email service.
+ */
+export async function notifyBooked(
+  ctx: ServiceContext,
+  appointment: Appointment & { locale: string | null },
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string }
+): Promise<void> {
+  const locale = appointment.locale ?? context.defaultLocale
+  const words = wordsFor(locale)
+  const when = whenText(appointment, context.timeZone, locale)
+  await sendEmail(ctx, {
+    to: [appointment.email],
+    subject: oneLine(words.confirmSubject(context.siteName)).slice(0, 200),
+    text: words.confirm(oneLine(appointment.name), when, context.siteName).join('\n'),
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+  }, 'appointments')
+  if (context.recipients.length) {
+    await sendEmail(ctx, {
+      to: context.recipients,
+      subject: oneLine(`New appointment: ${appointment.name}, ${whenText(appointment, context.timeZone, 'en')}`).slice(0, 200),
+      text: [
+        `${oneLine(appointment.name)} <${oneLine(appointment.email)}> booked an appointment:`,
+        '',
+        whenText(appointment, context.timeZone, 'en'),
+        ...(appointment.phone ? [`Phone: ${oneLine(appointment.phone)}`] : []),
+        ...(appointment.note ? ['', appointment.note] : []),
+        '',
+        '—',
+        'It is in the Appointments page of your SHADE admin. Reply to this email to answer them.'
+      ].join('\n'),
+      replyTo: oneLine(appointment.email)
+    }, 'appointments')
+  }
+}
+
+/** Tells the visitor their appointment was canceled. */
+export async function notifyCanceled(
+  ctx: ServiceContext,
+  appointment: Appointment & { locale: string | null },
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string }
+): Promise<void> {
+  const locale = appointment.locale ?? context.defaultLocale
+  const words = wordsFor(locale)
+  await sendEmail(ctx, {
+    to: [appointment.email],
+    subject: oneLine(words.cancelSubject(context.siteName)).slice(0, 200),
+    text: words.cancel(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName).join('\n'),
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+  }, 'appointments')
+}

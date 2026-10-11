@@ -1,0 +1,336 @@
+---
+/**
+ * Appointment booking block for the site.
+ * - The free times load in the browser from the visitor API (its address is in the page's `shade-visitor-api`
+ *   meta tag), so they are always current on a static site. They are radio buttons grouped per day: keyboard and
+ *   screen reader friendly without a calendar widget.
+ * - Then a short form (name, email, phone, note) posted as JSON; the result shows in an aria-live region.
+ * - A honeypot field bots fill in; styled with theme variables only.
+ */
+import type { BlockComponentProps } from '../../../blocks'
+import type { bookingBlock } from '../shared/block'
+
+type Props = BlockComponentProps<typeof bookingBlock>
+
+const { id, variant, props, context } = Astro.props
+const field = (name: string) => `booking-${id}-${name}`
+const locale = (context.locale ?? 'nl').slice(0, 2)
+
+/** The block's own words, in the page's language (Dutch and English, decision 0019; English otherwise). */
+const WORDS = {
+  nl: { times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.' },
+  en: { times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.' }
+}
+const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
+---
+
+<section class="booking" data-variant={variant}>
+  {props.headline && <h2 class="booking__headline">{props.headline}</h2>}
+  {props.intro && <p class="booking__intro">{props.intro}</p>}
+  <form
+    class="booking__form"
+    data-booking
+    data-days={props.days}
+    data-locale={context.locale ?? 'nl'}
+    data-success={props.successMessage}
+    data-words={JSON.stringify(words)}
+    novalidate
+  >
+    <fieldset class="booking__times">
+      <legend>{words.times}</legend>
+      <div class="booking__days" data-days-list aria-live="polite">{words.loading}</div>
+      <div class="booking__paging">
+        <button type="button" data-earlier hidden>{words.earlier}</button>
+        <button type="button" data-later hidden>{words.later}</button>
+      </div>
+    </fieldset>
+    <div class="booking__field">
+      <label for={field('name')}>{words.name} <span aria-hidden="true">*</span></label>
+      <input id={field('name')} name="name" required maxlength="120" autocomplete="name" />
+    </div>
+    <div class="booking__field">
+      <label for={field('email')}>{words.email} <span aria-hidden="true">*</span></label>
+      <input id={field('email')} name="email" type="email" required maxlength="254" autocomplete="email" />
+    </div>
+    <div class="booking__field">
+      <label for={field('phone')}>{words.phone}</label>
+      <input id={field('phone')} name="phone" type="tel" maxlength="40" autocomplete="tel" />
+    </div>
+    <div class="booking__field">
+      <label for={field('note')}>{words.note}</label>
+      <textarea id={field('note')} name="note" maxlength="1000" rows="3"></textarea>
+    </div>
+    <div class="booking__honeypot" aria-hidden="true">
+      <label for={field('website')}>Website</label>
+      <input id={field('website')} name="website" tabindex="-1" autocomplete="off" />
+    </div>
+    {props.consentLabel && (
+      <div class="booking__consent">
+        <input id={field('consent')} type="checkbox" name="consent" required />
+        <label for={field('consent')}>{props.consentLabel}</label>
+      </div>
+    )}
+    <button type="submit" class="booking__submit">{props.submitLabel}</button>
+    <p class="booking__status" role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<script>
+  interface Slot { start: string, end: string, left: number }
+  const loadedAt = Date.now()
+  const api = document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''
+
+  /** A local date `days` after today, as YYYY-MM-DD. */
+  const dateAfter = (days: number) => {
+    const date = new Date()
+    date.setDate(date.getDate() + days)
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  }
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-booking]')) {
+    const words = JSON.parse(form.dataset.words ?? '{}') as Record<string, string>
+    const list = form.querySelector<HTMLElement>('[data-days-list]')!
+    const earlier = form.querySelector<HTMLButtonElement>('[data-earlier]')!
+    const later = form.querySelector<HTMLButtonElement>('[data-later]')!
+    const status = form.querySelector<HTMLElement>('.booking__status')!
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const span = Number(form.dataset.days ?? '14')
+    const locale = form.dataset.locale ?? 'nl'
+    let offset = 0
+
+    async function load() {
+      list.textContent = words.loading ?? ''
+      try {
+        const query = new URLSearchParams({ from: dateAfter(offset), to: dateAfter(offset + span - 1) })
+        const response = await fetch(`${api}/api/visitor/appointments/slots?${query}`)
+        if (!response.ok) throw new Error(String(response.status))
+        const { timeZone, slots } = await response.json() as { timeZone: string, slots: Slot[] }
+        const dayOf = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long' })
+        const timeOf = new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        list.replaceChildren()
+        if (!slots.length) list.textContent = words.none ?? ''
+        const days = new Map<string, Slot[]>()
+        for (const slot of slots) days.set(dayOf.format(new Date(slot.start)), [...days.get(dayOf.format(new Date(slot.start))) ?? [], slot])
+        for (const [day, daySlots] of days) {
+          const group = document.createElement('fieldset')
+          group.className = 'booking__day'
+          const legend = document.createElement('legend')
+          legend.textContent = day
+          group.append(legend)
+          for (const slot of daySlots) {
+            const label = document.createElement('label')
+            label.className = 'booking__slot'
+            const input = document.createElement('input')
+            input.type = 'radio'
+            input.name = 'start'
+            input.value = slot.start
+            label.append(input, document.createTextNode(timeOf.format(new Date(slot.start))))
+            group.append(label)
+          }
+          list.append(group)
+        }
+        earlier.hidden = offset === 0
+        later.hidden = false
+      } catch {
+        list.textContent = words.offline ?? ''
+      }
+    }
+
+    earlier.addEventListener('click', () => {
+      offset = Math.max(0, offset - span)
+      void load()
+    })
+    later.addEventListener('click', () => {
+      offset += span
+      void load()
+    })
+    void load()
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const data = new FormData(form)
+      const start = data.get('start')
+      if (!start) {
+        status.dataset.state = 'error'
+        status.textContent = words.pick ?? ''
+        return
+      }
+      if (!form.reportValidity()) return
+      const body = {
+        start: String(start),
+        name: String(data.get('name') ?? ''),
+        email: String(data.get('email') ?? ''),
+        phone: String(data.get('phone') ?? ''),
+        note: String(data.get('note') ?? ''),
+        website: String(data.get('website') ?? ''),
+        locale,
+        elapsedMs: Date.now() - loadedAt
+      }
+      button.disabled = true
+      status.dataset.state = ''
+      status.textContent = words.sending ?? ''
+      try {
+        const response = await fetch(`${api}/api/visitor/appointments/book`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        if (response.ok) {
+          form.reset()
+          status.dataset.state = 'success'
+          status.textContent = form.dataset.success ?? ''
+          void load()
+        } else {
+          status.dataset.state = 'error'
+          status.textContent = (response.status === 409 ? words.taken : response.status === 429 ? words.tooMany : words.failed) ?? ''
+          if (response.status === 409) void load()
+        }
+      } catch {
+        status.dataset.state = 'error'
+        status.textContent = words.offline ?? ''
+      } finally {
+        button.disabled = false
+      }
+    })
+  }
+</script>
+
+<style>
+  .booking {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: var(--space-12) var(--space-4);
+    font-family: var(--font-body);
+    color: var(--color-text);
+  }
+  .booking[data-variant='card'] .booking__form {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    padding: var(--space-6);
+  }
+  .booking__headline {
+    font-family: var(--font-heading);
+    font-size: var(--text-2xl);
+    margin: 0 0 var(--space-3);
+  }
+  .booking__intro {
+    color: var(--color-muted);
+    margin: 0 0 var(--space-6);
+  }
+  .booking__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .booking__times {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .booking__times > legend,
+  .booking__field label {
+    font-weight: 600;
+    font-size: var(--text-sm);
+    margin-bottom: var(--space-2);
+  }
+  .booking__days {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    color: var(--color-muted);
+  }
+  .booking__day {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    color: var(--color-text);
+  }
+  .booking__day legend {
+    font-size: var(--text-sm);
+    margin-bottom: var(--space-1);
+  }
+  .booking__day legend::first-letter {
+    text-transform: uppercase;
+  }
+  .booking__slot {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    cursor: pointer;
+  }
+  .booking__slot:has(input:checked) {
+    border-color: var(--color-primary);
+    background: var(--color-surface);
+  }
+  .booking__slot:has(input:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  .booking__paging {
+    display: flex;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .booking__paging button {
+    background: none;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    padding: var(--space-1) var(--space-3);
+    color: var(--color-text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .booking__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .booking__field input,
+  .booking__field textarea {
+    font: inherit;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-background);
+    color: var(--color-text);
+  }
+  .booking__honeypot {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .booking__consent {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+  }
+  .booking__submit {
+    align-self: flex-start;
+    font: inherit;
+    font-weight: 600;
+    padding: var(--space-2) var(--space-6);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--color-primary);
+    color: var(--color-primary-contrast);
+    cursor: pointer;
+  }
+  .booking__submit:disabled {
+    opacity: 0.6;
+  }
+  .booking__status[data-state='success'] {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+  .booking__status[data-state='error'] {
+    color: var(--color-text);
+    border-inline-start: 3px solid var(--color-accent);
+    padding-inline-start: var(--space-2);
+  }
+</style>
