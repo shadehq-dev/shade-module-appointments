@@ -164,7 +164,13 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
         note: String(data.get('note') ?? ''),
         website: String(data.get('website') ?? ''),
         locale,
-        elapsedMs: Date.now() - loadedAt
+        elapsedMs: Date.now() - loadedAt,
+        // The consent the visitor ticked, as the text they saw: kept with the appointment (known issue 2.8).
+        ...(() => {
+          const box = form.querySelector<HTMLInputElement>('input[name="consent"]')
+          const text = box?.checked ? form.querySelector(`label[for="${box.id}"]`)?.textContent?.trim() : ''
+          return text ? { consent: text } : {}
+        })()
       }
       button.disabled = true
       status.dataset.state = ''

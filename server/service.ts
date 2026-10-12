@@ -33,6 +33,7 @@ const toAppointment = (row: Row): Appointment => ({
   phone: row.phone,
   note: row.note,
   status: row.status as Appointment['status'],
+  consent: row.consent ?? null,
   createdAt: toIso(row.createdAt)
 })
 
@@ -89,7 +90,9 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
         phone: parsed.phone,
         note: parsed.note,
         locale: parsed.locale ?? null,
-        ipHash: meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null
+        ipHash: meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null,
+        // What the visitor ticked, and when (known issue 2.8).
+        consent: parsed.consent ? { text: parsed.consent, at: new Date().toISOString() } : null
       }).returning()
       await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking' })
       return inserted!

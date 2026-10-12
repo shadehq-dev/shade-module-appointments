@@ -29,6 +29,7 @@
     "retention": {
       "appointments": "Afspraken",
       "appointmentsHelp": "Geteld vanaf het einde van elke afspraak."
-    }
+    },
+    "consent": "Toestemming gegeven: “{text}”, {date}"
   }
 }

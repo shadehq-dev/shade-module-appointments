@@ -29,6 +29,7 @@
     "retention": {
       "appointments": "Appointments",
       "appointmentsHelp": "Counted from the end of each appointment."
-    }
+    },
+    "consent": "Consent given: “{text}”, {date}"
   }
 }

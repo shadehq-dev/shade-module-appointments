@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import type { GivenConsent } from '../../../features/consent/shared/consent'
+import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { createdAt, id } from '../../../platform/db/columns'
 
 /**
@@ -20,6 +21,8 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   status: text('status').notNull().default('confirmed'),
   /** Keyed hash of the visitor's IP (never the IP itself). */
   ipHash: text('ip_hash'),
+  /** Consent the visitor gave (the checkbox's text and when), if asked (known issue 2.8). */
+  consent: jsonb('consent').$type<GivenConsent>(),
   createdAt: createdAt(),
   canceledAt: timestamp('canceled_at', { withTimezone: true })
 }, t => [

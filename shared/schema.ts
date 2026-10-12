@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Id, Timestamp } from '../../../platform/common'
+import { ConsentText, GivenConsent } from '../../../features/consent/shared/consent'
 
 /** The plugin's permission names, registered at runtime by the loader (manifest `permissions`). */
 export const APPOINTMENTS_ACTIONS = [
@@ -23,6 +24,8 @@ export const Appointment = z.object({
   phone: z.string(),
   note: z.string(),
   status: z.enum(['confirmed', 'canceled']),
+  /** The consent the visitor gave when booking, if the block asked. */
+  consent: GivenConsent.nullable(),
   createdAt: Timestamp
 })
 export type Appointment = z.infer<typeof Appointment>
@@ -39,7 +42,9 @@ export const BookInput = z.object({
   /** Honeypot: people leave it empty; the service drops filled-in bookings quietly. */
   website: z.string().max(500).optional(),
   /** Milliseconds the form was open; very fast bookings are bots. */
-  elapsedMs: z.number().int().min(0).optional()
+  elapsedMs: z.number().int().min(0).optional(),
+  /** The consent checkbox's text, when the visitor ticked it. */
+  consent: ConsentText.optional()
 })
 export type BookInput = z.infer<typeof BookInput>
 

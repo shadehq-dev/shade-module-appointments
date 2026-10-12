@@ -100,6 +100,9 @@ async function saveHours(settings: CalendarSettings) {
                   <p v-if="appointment.note" class="whitespace-pre-wrap text-muted">
                     {{ appointment.note }}
                   </p>
+                  <span v-if="appointment.consent" class="text-xs text-muted">
+                    {{ t('appointments.consent', { text: appointment.consent.text, date: new Date(appointment.consent.at).toLocaleString() }) }}
+                  </span>
                 </div>
                 <UButton
                   v-if="can('appointments.manage')"

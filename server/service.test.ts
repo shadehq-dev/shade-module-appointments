@@ -83,10 +83,10 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('books a free time, emails the visitor and the business, and takes the time', async () => {
     await open()
     const slot = await firstSlot()
-    expect(await book(context(null), { start: slot.start, name: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: 'Knippen', locale: 'nl', elapsedMs: 9000 }, { ip: '203.0.113.9' })).toEqual({ ok: true })
+    expect(await book(context(null), { start: slot.start, name: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: 'Knippen', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.9' })).toEqual({ ok: true })
 
     const [stored] = await test.db.select().from(appointmentsBookings)
-    expect(stored).toMatchObject({ name: 'Ann de Vries', status: 'confirmed', locale: 'nl' })
+    expect(stored).toMatchObject({ name: 'Ann de Vries', status: 'confirmed', locale: 'nl', consent: { text: 'Ik ga akkoord.' } })
     expect(stored!.ipHash).not.toContain('203.0.113.9')
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
     expect(sent[0]).toMatchObject({ subject: 'Je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
