@@ -1,0 +1,196 @@
+import '../../../blocks'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import appointments from '../plugin'
+import { appointmentsBookings } from './appointments.sql'
+import type { BlockNode } from '../../../blocks/types'
+import type { ServiceContext } from '../../../platform/context'
+import { tables } from '../../../platform/db'
+import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
+import { noopHooks } from '../../../platform/hooks'
+import { registerCollectionActions, resetPermissions } from '../../../platform/permissions'
+import { isPluginOn, loadPlugins, setPluginSwitch } from '../../../platform/plugins'
+import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
+import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
+import { createEntry, getEntry, publishEntry } from '../../../features/entries/server/collections'
+import { getPublicPage } from '../../../features/publishing/server/public'
+import { getPluginBackup, getPluginImpact, listPluginBackups, deletePluginBackup, exportPluginData, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
+import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
+import { updateEmailSettings } from '../../../features/email/server/email'
+import { createVault } from '../../../platform/vault'
+
+const vault = createVault('a-test-secret-that-is-long-enough-to-use')
+
+const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
+
+const form = (id: string): BlockNode => ({
+  id,
+  type: 'appointments.booking',
+  variant: 'card',
+  props: { headline: 'Maak een afspraak', intro: '', days: '7', submitLabel: 'Boek', successMessage: 'Je afspraak staat vast.', consentLabel: '' }
+})
+
+// The guided turn-off and uninstall (features/plugins/server/turn-off.ts), on the appointments plugin.
+describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => {
+  let test: TestDatabase
+
+  beforeAll(async () => {
+    test = await createTestDatabase()
+    await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
+    registerCollections(builtinCollections)
+    registerCollectionActions(builtinCollections)
+  })
+  afterAll(async () => {
+    setPluginSwitch([], [])
+    clearCollections()
+    resetPermissions()
+    await test.drop()
+  })
+  beforeEach(async () => {
+    await test.db.delete(tables.plugins)
+    await test.db.delete(appointmentsBookings)
+    await refreshPluginSwitch(test.db)
+    // Appointments need email and somewhere to send bookings before they can be switched on.
+    await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
+    await updatePluginSettings(admin(), 'appointments', { values: { recipients: 'info@example.org' } })
+  })
+
+  const admin = (): ServiceContext => ({
+    db: test.db,
+    actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
+    via: 'admin',
+    get storage(): never {
+      throw new Error('unused')
+    },
+    deploy: { request: () => {}, flush: async () => {} },
+    hooks: noopHooks,
+    vault
+  })
+
+  // A past appointment: data the plugin keeps, but nothing a guard worries about.
+  const submission = () => test.db.insert(appointmentsBookings).values({ bookingId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', email: 'ann@example.org', note: 'Hallo' })
+
+  it('reports what switching off affects', async () => {
+    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    const page = await createEntry(admin(), 'pages', { data: { title: 'Afspraak', slug: 'afspraak-1', content: [form('f1')] } })
+    await submission()
+
+    const impact = await getPluginImpact(admin(), 'appointments')
+    expect(impact).toMatchObject({
+      enabled: true,
+      blocks: [{ collection: 'pages', id: page.id, title: 'Afspraak', in: ['latest'] }],
+      data: [{ table: 'appointments_bookings', rows: 1 }],
+      guards: [],
+      holdsData: true
+    })
+  })
+
+  it('asks for the name when data is kept, and can remove the blocks', async () => {
+    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    const page = await createEntry(admin(), 'pages', { data: { title: 'Afspraak', slug: 'afspraak-2', content: [form('f1')] } })
+    await submission()
+
+    // The plain switch refuses: the data needs the typed confirmation.
+    await expect(setPluginEnabled(admin(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'VALIDATION' })
+    await expect(turnOffPlugin(admin(), 'appointments', { confirm: 'afspraak' })).rejects.toMatchObject({ code: 'VALIDATION' })
+
+    const after = await turnOffPlugin(admin(), 'appointments', { blocks: 'remove', confirm: 'appointments' })
+    expect(after).toMatchObject({ enabled: false, blocks: [], holdsData: true })
+    expect(isPluginOn('appointments')).toBe(false)
+    expect((await getEntry(admin(), 'pages', page.id)).data.content).toEqual([])
+    // Off, data kept.
+    expect((await listPlugins(admin()))[0]).toMatchObject({ enabled: false, holdsData: true })
+  })
+
+  it('keeps hidden blocks in pages by default, but off the site', async () => {
+    await test.db.insert(tables.settings).values({
+      id: 1,
+      values: { siteName: 'Zuid', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+    }).onConflictDoNothing()
+    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    const page = await createEntry(admin(), 'pages', { data: { title: 'Afspraak', slug: 'afspraak-3', content: [form('f1')] } })
+    await publishEntry(admin(), 'pages', page.id, {})
+    expect((await getPublicPage(admin(), 'afspraak-3')).content).toHaveLength(1)
+
+    await setPluginEnabled(admin(), 'appointments', { enabled: false })
+    expect((await getEntry(admin(), 'pages', page.id)).data.content).toHaveLength(1)
+    // The site never gets a block whose plugin is off; it comes back when the plugin does.
+    expect((await getPublicPage(admin(), 'afspraak-3')).content).toEqual([])
+    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    expect((await getPublicPage(admin(), 'afspraak-3')).content).toHaveLength(1)
+    await setPluginEnabled(admin(), 'appointments', { enabled: false })
+  })
+
+  it('exports, then uninstalls with a backup', async () => {
+    await submission()
+    const exported = await exportPluginData(admin(), 'appointments')
+    expect(exported.rows).toBe(1)
+    expect(exported.data).toMatchObject({ plugin: 'appointments', tables: { appointments_bookings: [{ name: 'Ann', email: 'ann@example.org' }] } })
+
+    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    await turnOffPlugin(admin(), 'appointments', { confirm: 'appointments' })
+    await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'wrong' })).rejects.toMatchObject({ code: 'VALIDATION' })
+
+    const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
+    expect(backup).toMatchObject({ plugin: 'appointments', rows: 1 })
+    expect(await test.db.select().from(appointmentsBookings)).toEqual([])
+    expect(await test.db.select().from(tables.plugins)).toEqual([])
+    expect((await listPluginBackups(admin())).map(item => item.id)).toEqual([backup.id])
+    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { appointments_bookings: [{ note: 'Hallo' }] } })
+
+    await deletePluginBackup(admin(), backup.id)
+    expect(await listPluginBackups(admin())).toEqual([])
+    const actions = (await test.db.select({ action: tables.auditLog.action }).from(tables.auditLog)).map(entry => entry.action)
+    expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
+  })
+
+  it('stops at a guard that blocks', async () => {
+    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    const guards = appointments.guards
+    appointments.guards = async () => [{ level: 'block', message: 'A booking starts within 24 hours.' }]
+    try {
+      await expect(turnOffPlugin(admin(), 'appointments', {})).rejects.toMatchObject({ code: 'CONFLICT', message: 'A booking starts within 24 hours.' })
+    } finally {
+      appointments.guards = guards
+    }
+  })
+
+  it('tells the other admins in their language, and runs the uninstall hook after the backup', async () => {
+    const sent: { to: string[], subject: string, text: string }[] = []
+    const withMail = (): ServiceContext => Object.assign(Object.create(admin()), { mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) } })
+    await test.db.insert(tables.users).values([
+      { email: 'bea@example.org', name: 'Bea', role: 'admin', locale: 'nl' },
+      { email: 'cas@example.org', name: 'Cas', role: 'admin', active: false },
+      { email: 'dirk@example.org', name: 'Dirk', role: 'editor' }
+    ])
+    try {
+      await setPluginEnabled(admin(), 'appointments', { enabled: true })
+      await turnOffPlugin(withMail(), 'appointments', {})
+      // Only the other active admins: Bea, in Dutch.
+      expect(sent).toMatchObject([{ to: ['bea@example.org'], subject: 'De plug-in appointments is uitgezet' }])
+      expect(sent[0]!.text).toContain('CLI heeft de plug-in appointments uitgezet.')
+
+      const calls: string[] = []
+      appointments.onUninstall = async (ctx) => {
+        calls.push(`backups: ${(await ctx.db.select().from(tables.pluginBackups)).length}`)
+        throw new Error('the outside service is down')
+      }
+      await submission()
+      await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toThrow('the outside service is down')
+      expect(calls).toEqual(['backups: 1']) // the backup was there when the hook ran
+      // It failed, so nothing was removed: not the data, not the backup.
+      expect(await test.db.$count(appointmentsBookings)).toBe(1)
+      expect(await test.db.$count(tables.pluginBackups)).toBe(0)
+
+      appointments.onUninstall = async () => void calls.push('cleaned up')
+      await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
+      expect(calls).toContain('cleaned up')
+      expect(await test.db.$count(appointmentsBookings)).toBe(0)
+    } finally {
+      delete appointments.onUninstall
+      await test.db.delete(tables.pluginBackups)
+      await test.db.delete(tables.users)
+    }
+  })
+})
