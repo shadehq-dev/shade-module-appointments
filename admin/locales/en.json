@@ -30,6 +30,9 @@
       "appointments": "Appointments",
       "appointmentsHelp": "Counted from the end of each appointment."
     },
-    "consent": "Consent given: “{text}”, {date}"
+    "consent": "Consent given: “{text}”, {date}",
+    "privacy": {
+      "appointments": "Appointments"
+    }
   }
 }

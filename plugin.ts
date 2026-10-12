@@ -1,5 +1,6 @@
-import { lt } from 'drizzle-orm'
+import { lt, sql } from 'drizzle-orm'
 import { definePlugin } from '../../platform/plugins'
+import { cancelBooking } from '../../features/scheduling/server/scheduling'
 import { bookingBlock } from './shared/block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings } from './server/appointments.sql'
@@ -77,6 +78,21 @@ export default definePlugin({
       defaultDays: 365,
       minDays: 1,
       purge: async (db, before) => (await db.delete(appointmentsBookings).where(lt(appointmentsBookings.endsAt, before)).returning({ id: appointmentsBookings.id })).length
+    }
+  ],
+
+  // What a person can ask to see or have deleted (decision 0019). Upcoming appointments free their time first.
+  personalData: [
+    {
+      key: 'appointments',
+      label: 'appointments.privacy.appointments',
+      find: async (ctx, email) => (await ctx.db.select().from(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`))
+        .map(row => ({ start: row.startsAt.toISOString(), end: row.endsAt.toISOString(), name: row.name, email: row.email, phone: row.phone, note: row.note, status: row.status, consent: row.consent, createdAt: row.createdAt.toISOString() })),
+      erase: async (ctx, email) => {
+        const rows = await ctx.db.delete(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
+        for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId)
+        return rows.length
+      }
     }
   ]
 })

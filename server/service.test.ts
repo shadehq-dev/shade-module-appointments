@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
 import { appointmentsBookings } from './appointments.sql'
 import { getRetention, purgeExpired } from '../../../features/retention/server/retention'
+import { erasePersonalData, findPersonalData } from '../../../features/privacy/server/privacy'
 import type { ServiceContext } from '../../../platform/context'
 import { tables } from '../../../platform/db'
 import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
@@ -165,5 +166,17 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await test.db.insert(appointmentsBookings).values([booking('Lang geleden', at(366)), booking('Vorige maand', at(30)), booking('Straks', at(-7))])
     expect(await purgeExpired(context(), now)).toMatchObject({ 'appointments.appointments': 1 })
     expect((await test.db.select().from(appointmentsBookings)).map(row => row.name).sort()).toEqual(['Straks', 'Vorige maand'])
+  })
+
+  it('hands over and deletes the appointments of one person, freeing their upcoming time', async () => {
+    const slot = await firstSlot()
+    await book(context(null), { start: slot.start, name: 'Ann de Vries', email: 'Ann@example.org', elapsedMs: 9000 }, { ip: null })
+    const found = await findPersonalData(context(), { email: 'ann@example.org' })
+    expect(found.kinds.find(kind => kind.key === 'appointments.appointments')?.records).toMatchObject([{ name: 'Ann de Vries', start: slot.start }])
+    expect((await erasePersonalData(context(), { email: 'ann@example.org' })).deleted).toMatchObject({ 'appointments.appointments': 1 })
+    expect(await test.db.$count(appointmentsBookings)).toBe(0)
+    // The time is free again.
+    expect((await test.db.select().from(tables.calendarBookings)).map(row => row.status)).toEqual(['canceled'])
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 })

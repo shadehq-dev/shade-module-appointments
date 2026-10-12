@@ -30,6 +30,9 @@
       "appointments": "Afspraken",
       "appointmentsHelp": "Geteld vanaf het einde van elke afspraak."
     },
-    "consent": "Toestemming gegeven: “{text}”, {date}"
+    "consent": "Toestemming gegeven: “{text}”, {date}",
+    "privacy": {
+      "appointments": "Afspraken"
+    }
   }
 }
