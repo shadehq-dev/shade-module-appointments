@@ -25,6 +25,10 @@
     "plugin": {
       "title": "Appointments",
       "description": "Visitors book a free time on your site; you keep the opening hours and see the bookings here."
+    },
+    "retention": {
+      "appointments": "Appointments",
+      "appointmentsHelp": "Counted from the end of each appointment."
     }
   }
 }

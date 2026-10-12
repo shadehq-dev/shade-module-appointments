@@ -25,6 +25,10 @@
     "plugin": {
       "title": "Afspraken",
       "description": "Bezoekers boeken een vrije tijd op je site; jij beheert de openingstijden en ziet de afspraken hier."
+    },
+    "retention": {
+      "appointments": "Afspraken",
+      "appointmentsHelp": "Geteld vanaf het einde van elke afspraak."
     }
   }
 }

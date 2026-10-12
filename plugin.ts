@@ -1,3 +1,4 @@
+import { lt } from 'drizzle-orm'
 import { definePlugin } from '../../platform/plugins'
 import { bookingBlock } from './shared/block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
@@ -65,5 +66,17 @@ export default definePlugin({
     if (soon) return [{ level: 'block', message: `${soon} appointment(s) in the next 24 hours. Cancel them or wait until they have passed.` }]
     const later = await upcomingCount(ctx, 24 * 365)
     return later ? [{ level: 'warn', message: `${later} upcoming appointment(s) are kept, but visitors can no longer book.` }] : []
-  }
+  },
+
+  // Counted from the end of the appointment, so an appointment is never deleted before it took place (decision 0026).
+  retention: [
+    {
+      key: 'appointments',
+      label: 'appointments.retention.appointments',
+      help: 'appointments.retention.appointmentsHelp',
+      defaultDays: 365,
+      minDays: 1,
+      purge: async (db, before) => (await db.delete(appointmentsBookings).where(lt(appointmentsBookings.endsAt, before)).returning({ id: appointmentsBookings.id })).length
+    }
+  ]
 })

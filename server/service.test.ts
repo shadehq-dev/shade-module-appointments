@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
 import { appointmentsBookings } from './appointments.sql'
+import { getRetention, purgeExpired } from '../../../features/retention/server/retention'
 import type { ServiceContext } from '../../../platform/context'
 import { tables } from '../../../platform/db'
 import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
@@ -151,5 +152,18 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
       expect(plugin).toBeDefined()
       await expect(setPluginEnabled(context(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'CONFLICT' })
     }
+  })
+
+  it('deletes appointments a year after they took place, never before', async () => {
+    const { kinds } = await getRetention(context())
+    expect(kinds.find(kind => kind.key === 'appointments.appointments')).toMatchObject({ days: 365 })
+    const now = new Date()
+    const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+    const booking = (name: string, endsAt: Date) => ({ bookingId: crypto.randomUUID(), startsAt: new Date(endsAt.getTime() - 30 * 60 * 1000), endsAt, name, email: 'x@example.org', createdAt: at(800) })
+    await test.db.delete(appointmentsBookings)
+    // Booked long ago for each; only the one that ended over a year ago goes.
+    await test.db.insert(appointmentsBookings).values([booking('Lang geleden', at(366)), booking('Vorige maand', at(30)), booking('Straks', at(-7))])
+    expect(await purgeExpired(context(), now)).toMatchObject({ 'appointments.appointments': 1 })
+    expect((await test.db.select().from(appointmentsBookings)).map(row => row.name).sort()).toEqual(['Straks', 'Vorige maand'])
   })
 })
