@@ -1,5 +1,5 @@
 import type { ServiceContext } from '../../../platform/context'
-import { sendEmail } from '../../../features/email/server/email'
+import { languageGroups, sendEmail } from '../../../features/email/server/email'
 import type { Appointment } from '../shared/schema'
 
 /** Header-safe: no line breaks in values that end up in headers. */
@@ -49,19 +49,24 @@ export async function notifyBooked(
     text: words.confirm(oneLine(appointment.name), when, context.siteName).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   }, 'appointments')
-  if (context.recipients.length) {
+  // The business's notification, in each recipient's own language (decision 0019).
+  for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
+    const dutch = language === 'nl'
+    const businessWhen = whenText(appointment, context.timeZone, language)
     await sendEmail(ctx, {
-      to: context.recipients,
-      subject: oneLine(`New appointment: ${appointment.name}, ${whenText(appointment, context.timeZone, 'en')}`).slice(0, 200),
+      to,
+      subject: oneLine(`${dutch ? 'Nieuwe afspraak' : 'New appointment'}: ${appointment.name}, ${businessWhen}`).slice(0, 200),
       text: [
-        `${oneLine(appointment.name)} <${oneLine(appointment.email)}> booked an appointment:`,
+        `${oneLine(appointment.name)} <${oneLine(appointment.email)}> ${dutch ? 'heeft een afspraak gemaakt:' : 'booked an appointment:'}`,
         '',
-        whenText(appointment, context.timeZone, 'en'),
-        ...(appointment.phone ? [`Phone: ${oneLine(appointment.phone)}`] : []),
+        businessWhen,
+        ...(appointment.phone ? [`${dutch ? 'Telefoon' : 'Phone'}: ${oneLine(appointment.phone)}`] : []),
         ...(appointment.note ? ['', appointment.note] : []),
         '',
         '—',
-        'It is in the Appointments page of your SHADE admin. Reply to this email to answer them.'
+        dutch
+          ? 'De afspraak staat op de pagina Afspraken in je SHADE-beheer. Beantwoord deze e-mail om te reageren.'
+          : 'It is in the Appointments page of your SHADE admin. Reply to this email to answer them.'
       ].join('\n'),
       replyTo: oneLine(appointment.email)
     }, 'appointments')
