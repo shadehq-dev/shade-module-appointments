@@ -17,13 +17,15 @@ export function whenText(appointment: Pick<Appointment, 'start' | 'end'>, timeZo
 const WORDS = {
   nl: {
     confirmSubject: (site: string) => `Je afspraak bij ${site}`,
-    confirm: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} staat vast:`, '', when, '', 'Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'],
+    confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} staat vast:`, '', when, '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
+    canceledByVisitor: (name: string, when: string) => `${name} heeft de afspraak van ${when} geannuleerd. De tijd is weer vrij.`,
     cancelSubject: (site: string) => `Je afspraak bij ${site} is geannuleerd`,
     cancel: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} op ${when} is geannuleerd.`, '', 'Antwoord op deze e-mail als je een nieuwe afspraak wilt maken.']
   },
   en: {
     confirmSubject: (site: string) => `Your appointment at ${site}`,
-    confirm: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} is booked:`, '', when, '', 'Can\'t make it? Reply to this email and we will find another time.'],
+    confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Dear ${name},`, '', `Your appointment at ${site} is booked:`, '', when, '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
+    canceledByVisitor: (name: string, when: string) => `${name} canceled their appointment of ${when}. The time is free again.`,
     cancelSubject: (site: string) => `Your appointment at ${site} is canceled`,
     cancel: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} on ${when} is canceled.`, '', 'Reply to this email if you would like another appointment.']
   }
@@ -38,7 +40,7 @@ const wordsFor = (locale: string | null) => (locale?.startsWith('nl') ? WORDS.nl
 export async function notifyBooked(
   ctx: ServiceContext,
   appointment: Appointment & { locale: string | null },
-  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string }
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string, cancelUrl?: string }
 ): Promise<void> {
   const locale = appointment.locale ?? context.defaultLocale
   const words = wordsFor(locale)
@@ -46,7 +48,7 @@ export async function notifyBooked(
   await sendEmail(ctx, {
     to: [appointment.email],
     subject: oneLine(words.confirmSubject(context.siteName)).slice(0, 200),
-    text: words.confirm(oneLine(appointment.name), when, context.siteName).join('\n'),
+    text: words.confirm(oneLine(appointment.name), when, context.siteName, context.cancelUrl).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   }, 'appointments')
   // The business's notification, in each recipient's own language (decision 0019).
@@ -87,4 +89,17 @@ export async function notifyCanceled(
     text: words.cancel(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   }, 'appointments')
+}
+
+/** Tells the business a visitor canceled their own appointment (with the link from their confirmation email). */
+export async function notifyCanceledByVisitor(
+  ctx: ServiceContext,
+  appointment: Appointment,
+  context: { recipients: string[], timeZone: string }
+): Promise<void> {
+  for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
+    const words = wordsFor(language)
+    const line = words.canceledByVisitor(oneLine(appointment.name), whenText(appointment, context.timeZone, language))
+    await sendEmail(ctx, { to, subject: line.slice(0, 200), text: line, replyTo: oneLine(appointment.email) }, 'appointments')
+  }
 }

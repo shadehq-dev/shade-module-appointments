@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
 import * as z from 'zod'
 import type { ServiceContext } from '../../../platform/context'
@@ -12,7 +13,7 @@ import { addDays, localParts, zonedInstant } from '../../../features/scheduling/
 import type { Calendar, CalendarSettings, Slot } from '../../../features/scheduling/shared/scheduling'
 import { BookInput, SlotsQuery, type Appointment } from '../shared/schema'
 import { appointmentsBookings } from './appointments.sql'
-import { notifyBooked, notifyCanceled } from './notify'
+import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
 
 /*
  * Appointments (decision 0012: the first plugin on the scheduling service). Visitors book a free time on the
@@ -52,6 +53,21 @@ export function recipientsOf(settings: Record<string, unknown>): string[] {
 async function emailContext(ctx: ServiceContext, calendar: Calendar) {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), getPluginSettings(ctx, 'appointments')])
   return { siteName: site.siteName, recipients: recipientsOf(settings), timeZone: calendar.timeZone, defaultLocale: site.languages.default }
+}
+
+/**
+ * The secret in a visitor's cancel link: a keyed hash of the appointment id (the vault's key, `APP_SECRET`), so only
+ * the confirmation email holds it and nothing extra is stored. Null without a vault.
+ */
+export function cancelToken(ctx: ServiceContext, id: string): string | null {
+  return ctx.vault ? ctx.vault.hash(`appointment-cancel|${id}`) : null
+}
+
+/** The link in the confirmation email that lets the visitor cancel, on the visitor routes; null when unavailable. */
+export function cancelUrl(ctx: ServiceContext, id: string): string | null {
+  const token = cancelToken(ctx, id)
+  const base = ctx.visitorUrl ?? ctx.publicUrl
+  return token && base ? `${base.replace(/\/+$/, '')}/api/visitor/appointments/cancel?${new URLSearchParams({ id, token })}` : null
 }
 
 /** The context with its database handle swapped for a transaction (the lazy getters stay intact). */
@@ -114,11 +130,51 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   })
 
   try {
-    await notifyBooked(ctx, { ...toAppointment(row), locale: row.locale }, await emailContext(ctx, calendar))
+    const link = cancelUrl(ctx, row.id)
+    await notifyBooked(ctx, { ...toAppointment(row), locale: row.locale }, { ...await emailContext(ctx, calendar), ...(link ? { cancelUrl: link } : {}) })
   } catch (error) {
     console.error('[appointments] confirmation email failed', error)
   }
   return { ok: true }
+}
+
+/**
+ * A visitor cancels their own appointment with the link from their confirmation email. **Public**: the token is the
+ * permission (compared in constant time). `look`: only says what would happen. Outcomes:
+ * - `invalid`: unknown id or wrong token (the same answer for both);
+ * - `canceled`: canceled already (by them or the business);
+ * - `past`: it has started;
+ * - `confirmed` (look) / `done`: it can be / was canceled: the record and the slot in one transaction, audited without
+ *   the name, the visitor and the business emailed.
+ */
+export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: string, token: string }, options: { look?: boolean } = {}, now = new Date()): Promise<{ outcome: 'invalid' | 'canceled' | 'past' | 'confirmed' | 'done', appointment?: Appointment, timeZone?: string, locale?: string }> {
+  const key = normalizeUuid(input.id)
+  const expected = key ? cancelToken(ctx, key) : null
+  const given = Buffer.from(String(input.token ?? ''))
+  if (!key || !expected || given.length !== Buffer.byteLength(expected) || !timingSafeEqual(given, Buffer.from(expected))) return { outcome: 'invalid' }
+  const [row] = await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
+  if (!row) return { outcome: 'invalid' }
+  const calendar = await calendarOf(ctx)
+  const shown = { appointment: toAppointment(row), timeZone: calendar.timeZone, locale: row.locale ?? (await readSiteSettings(ctx.db)).languages.default }
+  if (row.status === 'canceled') return { outcome: 'canceled', ...shown }
+  if (row.startsAt <= now) return { outcome: 'past', ...shown }
+  if (options.look) return { outcome: 'confirmed', ...shown }
+  const updated = await ctx.db.transaction(async (tx) => {
+    const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
+    if (!after) return null
+    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), row.bookingId, 'appointments')
+    await recordAudit(tx, ctx, { action: 'appointments.cancel-own', targetType: 'appointment', targetId: row.id, summary: 'A visitor canceled their appointment' })
+    return after
+  })
+  if (!updated) return { outcome: 'canceled', ...shown }
+  try {
+    const context = await emailContext(ctx, calendar)
+    await notifyCanceled(ctx, { ...toAppointment(updated), locale: updated.locale }, context)
+    await notifyCanceledByVisitor(ctx, toAppointment(updated), context)
+  } catch (error) {
+    console.error('[appointments] cancellation emails failed', error)
+  }
+  return { outcome: 'done', ...shown, appointment: toAppointment(updated) }
 }
 
 // ─── the business ────────────────────────────────────────────────────────────────────────────────

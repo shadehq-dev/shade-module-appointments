@@ -17,7 +17,7 @@ import { updateEmailSettings } from '../../../features/email/server/email'
 import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
 import { getPluginBackup, listPluginBackups, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
 import { whenText } from './notify'
-import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
+import { book, cancelAppointment, cancelOwnAppointment, cancelToken, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
@@ -109,6 +109,31 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     } finally {
       await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: false } })
     }
+  })
+
+  it('lets visitors cancel their own appointment with the link from their confirmation', async () => {
+    await open()
+    const slot = await firstSlot()
+    const visitor = Object.create(context(null), { visitorUrl: { value: 'https://example.org' } }) as ServiceContext
+    await book(visitor, { start: slot.start, name: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    const [stored] = await test.db.select().from(appointmentsBookings)
+    const token = cancelToken(visitor, stored!.id)!
+    // The confirmation holds the link, on the visitor routes.
+    expect(sent[0]!.text).toContain(`https://example.org/api/visitor/appointments/cancel?id=${stored!.id}&token=${token}`)
+
+    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
+    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('confirmed')
+    sent = []
+    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
+    expect(sent[1]!.text).toContain('Ann de Vries heeft de afspraak van')
+    // The time is free again, and a second click says so.
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
+    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('canceled')
+    // Once it has started, the link no longer cancels.
+    const later = new Date(new Date(slot.start).getTime() + 60_000)
+    await test.db.update(appointmentsBookings).set({ status: 'confirmed' })
+    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, {}, later)).outcome).toBe('past')
   })
 
   it('drops bot bookings quietly', async () => {
