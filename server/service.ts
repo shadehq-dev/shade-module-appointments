@@ -72,7 +72,8 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
  */
 export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>, meta: { ip: string | null }): Promise<{ ok: true }> {
   const parsed = parseInput(BookInput, input)
-  if (parsed.website || (parsed.elapsedMs !== undefined && parsed.elapsedMs < MIN_FILL_MS)) return { ok: true }
+  // A bot fills the hidden field, is too fast, or leaves out the time the form was open (the site always sends it).
+  if (parsed.website || parsed.elapsedMs === undefined || parsed.elapsedMs < MIN_FILL_MS) return { ok: true }
 
   const calendar = await calendarOf(ctx)
   const id = crypto.randomUUID()

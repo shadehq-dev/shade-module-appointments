@@ -103,6 +103,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const slot = await firstSlot()
     await book(context(null), { start: slot.start, name: 'Bot', email: 'bot@example.org', website: 'spam.example', elapsedMs: 9000 }, { ip: null })
     await book(context(null), { start: slot.start, name: 'Bot', email: 'bot@example.org', elapsedMs: 200 }, { ip: null })
+    await book(context(null), { start: slot.start, name: 'Bot', email: 'bot@example.org' }, { ip: null })
     expect(await test.db.select().from(appointmentsBookings)).toHaveLength(0)
     expect(sent).toHaveLength(0)
   })
