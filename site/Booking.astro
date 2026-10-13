@@ -18,8 +18,8 @@ const locale = (context.locale ?? 'nl').slice(0, 2)
 
 /** The block's own words, in the page's language (Dutch and English, decision 0019; English otherwise). */
 const WORDS = {
-  nl: { times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.' },
-  en: { times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.' }
+  nl: { times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.', consent: 'Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.' },
+  en: { times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.', consent: 'I agree to my details being used for this appointment.' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 ---
@@ -64,12 +64,11 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       <label for={field('website')}>Website</label>
       <input id={field('website')} name="website" tabindex="-1" autocomplete="off" />
     </div>
-    {props.consentLabel && (
-      <div class="booking__consent">
-        <input id={field('consent')} type="checkbox" name="consent" required />
-        <label for={field('consent')}>{props.consentLabel}</label>
-      </div>
-    )}
+    {/* Shown when the block has a label, or when the business requires consent (then with a default text). */}
+    <div class="booking__consent" data-consent hidden={!props.consentLabel}>
+      <input id={field('consent')} type="checkbox" name="consent" required={!!props.consentLabel} />
+      <label for={field('consent')}>{props.consentLabel || words.consent}</label>
+    </div>
     <button type="submit" class="booking__submit">{props.submitLabel}</button>
     <p class="booking__status" role="status" aria-live="polite"></p>
   </form>
@@ -98,7 +97,13 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
         const query = new URLSearchParams({ offset: String(offset), days: String(span) })
         const response = await fetch(`${api}/api/visitor/appointments/slots?${query}`)
         if (!response.ok) throw new Error(String(response.status))
-        const { timeZone, to, lastDate, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, slots: Slot[] }
+        const { timeZone, to, lastDate, requireConsent, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, requireConsent?: boolean, slots: Slot[] }
+        // The business requires consent: the checkbox shows even when the block has no label of its own.
+        if (requireConsent) {
+          const consent = form.querySelector<HTMLElement>('[data-consent]')!
+          consent.hidden = false
+          consent.querySelector('input')!.required = true
+        }
         const dayOf = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long' })
         const timeOf = new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
         list.replaceChildren()

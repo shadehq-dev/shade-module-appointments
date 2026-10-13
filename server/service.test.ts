@@ -98,6 +98,19 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await expect(book(context(null), { start: slot.start, name: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'CONFLICT' })
   })
 
+  it('requires consent when the business says so', async () => {
+    await open()
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: true } })
+    try {
+      const slot = await firstSlot()
+      expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
+      await expect(book(context(null), { start: slot.start, name: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
+      expect(await book(context(null), { start: slot.start, name: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: null })).toEqual({ ok: true })
+    } finally {
+      await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: false } })
+    }
+  })
+
   it('drops bot bookings quietly', async () => {
     await open()
     const slot = await firstSlot()

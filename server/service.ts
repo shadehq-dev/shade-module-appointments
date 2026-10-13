@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
 import * as z from 'zod'
 import type { ServiceContext } from '../../../platform/context'
-import { notFound, parseInput } from '../../../platform/errors'
+import { notFound, parseInput, validation } from '../../../platform/errors'
 import { assertCan } from '../../../platform/permissions'
 import { normalizeUuid, toIso } from '../../../platform/service-helpers'
 import { recordAudit } from '../../../features/audit/server/audit'
@@ -63,14 +63,15 @@ const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext =
  * Free times between two local dates (in the site's time zone), with that time zone for showing them, and the last
  * date that can be booked (`lastDate`), so the booking block knows when there is no "later". **Public.**
  */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, slots: Slot[] }> {
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, slots: Slot[] }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
   const today = localParts(now, calendar.timeZone).date
   const from = parsed.from ?? addDays(today, parsed.offset ?? 0)
   const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
   const slots = from <= to ? await availableSlots(ctx, calendar.id, { from, to }, now) : []
-  return { timeZone: calendar.timeZone, from, to, lastDate: addDays(today, calendar.settings.daysAhead), slots }
+  const requireConsent = (await getPluginSettings(ctx, 'appointments')).requireConsent === true
+  return { timeZone: calendar.timeZone, from, to, lastDate: addDays(today, calendar.settings.daysAhead), requireConsent, slots }
 }
 
 /**
@@ -85,6 +86,10 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   const parsed = parseInput(BookInput, input)
   // A bot fills the hidden field, is too fast, or leaves out the time the form was open (the site always sends it).
   if (parsed.website || parsed.elapsedMs === undefined || parsed.elapsedMs < MIN_FILL_MS) return { ok: true }
+  // The business requires consent (the plugin's *Require consent* setting): the block sends the text the visitor ticked.
+  if ((await getPluginSettings(ctx, 'appointments')).requireConsent === true && !parsed.consent) {
+    throw validation('Invalid input', [{ path: 'consent', message: 'Agree to how your details are used to book' }])
+  }
 
   const calendar = await calendarOf(ctx)
   const id = crypto.randomUUID()

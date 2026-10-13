@@ -29,7 +29,9 @@ export default definePlugin({
         label: 'appointments.settings.recipients',
         help: 'appointments.settings.recipientsHelp',
         maxLength: 1000
-      }
+      },
+      // Like a form's consent setting (decision 9) and the shop's terms (decision 11): enforced by the server.
+      { kind: 'toggle', name: 'requireConsent', label: 'appointments.settings.requireConsent', help: 'appointments.settings.requireConsentHelp', defaultValue: false }
     ]
   },
 
