@@ -131,7 +131,7 @@ export async function cancelAppointment(ctx: ServiceContext, id: string): Promis
   if (current.status === 'canceled') return toAppointment(current)
   const row = await ctx.db.transaction(async (tx) => {
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
-    await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment', targetId: current.id, summary: `Canceled the appointment of ${current.name}` })
+    await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment', targetId: current.id, summary: 'Canceled an appointment' })
     return updated!
   })
   await cancelBooking(ctx, current.bookingId)
