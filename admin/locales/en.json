@@ -6,7 +6,7 @@
       "upcoming": "Upcoming",
       "hours": "Opening hours"
     },
-    "empty": "No upcoming appointments.",
+    "empty": "No appointments from today on.",
     "hoursIntro": "Visitors can book the times in these hours. Changing them leaves existing appointments as they are.",
     "hoursSaved": "Opening hours saved",
     "hoursFailed": "Could not save the opening hours",
@@ -20,7 +20,7 @@
     },
     "settings": {
       "recipients": "Send new appointments to",
-      "recipientsHelp": "Email addresses, separated by commas. Empty: only the visitor gets an email."
+      "recipientsHelp": "Email addresses, separated by commas, spaces or new lines. Empty: only the visitor gets an email."
     },
     "plugin": {
       "title": "Appointments",
@@ -33,6 +33,8 @@
     "consent": "Consent given: “{text}”, {date}",
     "privacy": {
       "appointments": "Appointments"
-    }
+    },
+    "showCanceled": "Show canceled appointments",
+    "canceled": "Canceled"
   }
 }

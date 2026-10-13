@@ -1,7 +1,7 @@
 import { parseInput } from '../../../platform/errors'
 import type { PluginRoute } from '../../../platform/plugins'
 import { BookInput, ListAppointmentsQuery, SlotsQuery } from '../shared/schema'
-import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, updateOpeningHours } from './service'
+import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
 
 /**
  * Thin: parse, call the service, return. `public` routes are served at /api/visitor/appointments/* (the site's
@@ -26,6 +26,11 @@ export const routes: PluginRoute[] = [
     method: 'GET',
     path: '/appointments',
     handler: (ctx, request) => listAppointments(ctx, parseInput(ListAppointmentsQuery, request.query))
+  },
+  {
+    method: 'GET',
+    path: '/appointments/soon-count',
+    handler: ctx => soonCount(ctx)
   },
   {
     method: 'POST',

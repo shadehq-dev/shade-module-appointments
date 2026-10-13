@@ -80,13 +80,6 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
   const loadedAt = Date.now()
   const api = document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''
 
-  /** A local date `days` after today, as YYYY-MM-DD. */
-  const dateAfter = (days: number) => {
-    const date = new Date()
-    date.setDate(date.getDate() + days)
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  }
-
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-booking]')) {
     const words = JSON.parse(form.dataset.words ?? '{}') as Record<string, string>
     const list = form.querySelector<HTMLElement>('[data-days-list]')!
@@ -101,10 +94,11 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
     async function load() {
       list.textContent = words.loading ?? ''
       try {
-        const query = new URLSearchParams({ from: dateAfter(offset), to: dateAfter(offset + span - 1) })
+        // Days counted from the business's today (the site's time zone), not the visitor's clock.
+        const query = new URLSearchParams({ offset: String(offset), days: String(span) })
         const response = await fetch(`${api}/api/visitor/appointments/slots?${query}`)
         if (!response.ok) throw new Error(String(response.status))
-        const { timeZone, slots } = await response.json() as { timeZone: string, slots: Slot[] }
+        const { timeZone, to, lastDate, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, slots: Slot[] }
         const dayOf = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long' })
         const timeOf = new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
         list.replaceChildren()
@@ -130,7 +124,8 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
           list.append(group)
         }
         earlier.hidden = offset === 0
-        later.hidden = false
+        // Nothing can be booked after the last bookable date.
+        later.hidden = to >= lastDate
       } catch {
         list.textContent = words.offline ?? ''
       }

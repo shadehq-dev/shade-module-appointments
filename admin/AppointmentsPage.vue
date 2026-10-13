@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Admin page of the appointments plugin, at /plugins/appointments/appointments: the upcoming appointments (cancel
- * one: the visitor gets an email), and the opening hours visitors can book in (the scheduling service's editor).
+ * Admin page of the appointments plugin, at /plugins/appointments/appointments: the appointments from today on (cancel
+ * one: the visitor gets an email; *Show canceled* lists those too), and the opening hours visitors can book in (the
+ * scheduling service's editor). Times are in the site's time zone.
  */
 import type { CalendarSettings } from '../../../features/scheduling/shared/scheduling'
 import type { Appointment } from '../shared/schema'
@@ -13,8 +14,9 @@ const confirm = useConfirm()
 useSeoMeta({ title: () => t('appointments.title') })
 
 const tab = ref<'upcoming' | 'hours'>('upcoming')
-const { data: appointments, refresh } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { default: () => [] })
-const { data: hours, refresh: refreshHours } = await useFetch<CalendarSettings>('/api/plugins/appointments/opening-hours')
+const showCanceled = ref(false)
+const { data: appointments, refresh } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
+const { data: hours, refresh: refreshHours } = await useFetch<CalendarSettings & { timeZone: string }>('/api/plugins/appointments/opening-hours')
 const saving = ref(false)
 
 const timeZone = computed(() => hours.value?.timeZone ?? 'Europe/Amsterdam')
@@ -52,7 +54,8 @@ async function saveHours(settings: CalendarSettings) {
     await refreshHours()
     toast.add({ title: t('appointments.hoursSaved'), color: 'success' })
   } catch (error) {
-    toast.add({ title: t('appointments.hoursFailed'), description: apiErrorMessage(error), color: 'error' })
+    // Say what is wrong (overlapping periods, a period that ends before it starts), not just "Invalid input".
+    toast.add({ title: t('appointments.hoursFailed'), description: apiFormErrors(error)[0]?.message ?? apiErrorMessage(error), color: 'error' })
   } finally {
     saving.value = false
   }
@@ -80,6 +83,7 @@ async function saveHours(settings: CalendarSettings) {
     <template #body>
       <div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <template v-if="tab === 'upcoming'">
+          <USwitch v-model="showCanceled" :label="t('appointments.showCanceled')" />
           <UEmpty v-if="!appointments.length" icon="i-lucide-calendar" :description="t('appointments.empty')" />
           <section v-for="group in days" :key="group.label" class="flex flex-col gap-2">
             <h2 class="font-semibold text-highlighted first-letter:uppercase">
@@ -94,7 +98,16 @@ async function saveHours(settings: CalendarSettings) {
               >
                 <span class="w-24 shrink-0 font-mono text-sm">{{ time(appointment.start) }}–{{ time(appointment.end) }}</span>
                 <div class="flex flex-1 flex-col gap-0.5 text-sm">
-                  <span class="font-medium text-highlighted">{{ appointment.name }}</span>
+                  <span class="flex items-center gap-2 font-medium text-highlighted">
+                    {{ appointment.name }}
+                    <UBadge
+                      v-if="appointment.status === 'canceled'"
+                      :label="t('appointments.canceled')"
+                      color="neutral"
+                      variant="subtle"
+                      size="sm"
+                    />
+                  </span>
                   <a :href="`mailto:${appointment.email}`" class="text-primary">{{ appointment.email }}</a>
                   <span v-if="appointment.phone" class="text-muted">{{ appointment.phone }}</span>
                   <p v-if="appointment.note" class="whitespace-pre-wrap text-muted">
@@ -105,7 +118,7 @@ async function saveHours(settings: CalendarSettings) {
                   </span>
                 </div>
                 <UButton
-                  v-if="can('appointments.manage')"
+                  v-if="can('appointments.manage') && appointment.status !== 'canceled'"
                   :label="t('appointments.cancel.button')"
                   color="neutral"
                   variant="ghost"
@@ -123,6 +136,7 @@ async function saveHours(settings: CalendarSettings) {
           </p>
           <CalendarEditor
             :settings="hours"
+            :time-zone="hours.timeZone"
             :saving="saving"
             :disabled="!can('appointments.manage')"
             @save="saveHours"

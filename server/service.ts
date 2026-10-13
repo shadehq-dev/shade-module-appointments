@@ -8,6 +8,7 @@ import { recordAudit } from '../../../features/audit/server/audit'
 import { getPluginSettings } from '../../../features/plugins/server/plugins'
 import { readSiteSettings } from '../../../features/settings/server/settings'
 import { availableSlots, cancelBooking, ensureCalendar, reserveSlot, updateCalendar } from '../../../features/scheduling/server/scheduling'
+import { addDays, localParts, zonedInstant } from '../../../features/scheduling/server/time'
 import type { Calendar, CalendarSettings, Slot } from '../../../features/scheduling/shared/scheduling'
 import { BookInput, SlotsQuery, type Appointment } from '../shared/schema'
 import { appointmentsBookings } from './appointments.sql'
@@ -50,16 +51,26 @@ export function recipientsOf(settings: Record<string, unknown>): string[] {
 
 async function emailContext(ctx: ServiceContext, calendar: Calendar) {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), getPluginSettings(ctx, 'appointments')])
-  return { siteName: site.siteName, recipients: recipientsOf(settings), timeZone: calendar.settings.timeZone, defaultLocale: site.languages.default }
+  return { siteName: site.siteName, recipients: recipientsOf(settings), timeZone: calendar.timeZone, defaultLocale: site.languages.default }
 }
+
+/** The context with its database handle swapped for a transaction (the lazy getters stay intact). */
+const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext => Object.create(ctx, { db: { value: tx } }) as ServiceContext
 
 // ─── visitors ────────────────────────────────────────────────────────────────────────────────────
 
-/** Free times between two local dates, with the calendar's time zone for showing them. **Public.** */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>): Promise<{ timeZone: string, slots: Slot[] }> {
+/**
+ * Free times between two local dates (in the site's time zone), with that time zone for showing them, and the last
+ * date that can be booked (`lastDate`), so the booking block knows when there is no "later". **Public.**
+ */
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, slots: Slot[] }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
-  return { timeZone: calendar.settings.timeZone, slots: await availableSlots(ctx, calendar.id, parsed) }
+  const today = localParts(now, calendar.timeZone).date
+  const from = parsed.from ?? addDays(today, parsed.offset ?? 0)
+  const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
+  const slots = from <= to ? await availableSlots(ctx, calendar.id, { from, to }, now) : []
+  return { timeZone: calendar.timeZone, from, to, lastDate: addDays(today, calendar.settings.daysAhead), slots }
 }
 
 /**
@@ -67,7 +78,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
  * - honeypot or a form filled in under 3 seconds → pretend success, store nothing;
  * - the route's rate limit (per IP);
  * - the scheduling service only accepts a free slot (CONFLICT otherwise: the visitor picks another).
- * Only a keyed hash of the IP is kept. Emails go out after the booking is stored; a failure is logged, never
+ * The slot and the appointment are written in one transaction: both or neither. Only a keyed hash of the IP is kept. Emails go out after the booking is stored; a failure is logged, never
  * shown to the visitor.
  */
 export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>, meta: { ip: string | null }): Promise<{ ok: true }> {
@@ -77,31 +88,25 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
 
   const calendar = await calendarOf(ctx)
   const id = crypto.randomUUID()
-  const booking = await reserveSlot(ctx, { calendarId: calendar.id, start: parsed.start, source: 'appointments', reference: id })
-  let row: Row
-  try {
-    row = await ctx.db.transaction(async (tx) => {
-      const [inserted] = await tx.insert(appointmentsBookings).values({
-        id,
-        bookingId: booking.id,
-        startsAt: new Date(booking.start),
-        endsAt: new Date(booking.end),
-        name: parsed.name,
-        email: parsed.email,
-        phone: parsed.phone,
-        note: parsed.note,
-        locale: parsed.locale ?? null,
-        ipHash: meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null,
-        // What the visitor ticked, and when (known issue 2.8).
-        consent: parsed.consent ? { text: parsed.consent, at: new Date().toISOString() } : null
-      }).returning()
-      await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking' })
-      return inserted!
-    })
-  } catch (error) {
-    await cancelBooking(ctx, booking.id)
-    throw error
-  }
+  const row = await ctx.db.transaction(async (tx) => {
+    const booking = await reserveSlot(within(ctx, tx as unknown as ServiceContext['db']), { calendarId: calendar.id, start: parsed.start, source: 'appointments', reference: id })
+    const [inserted] = await tx.insert(appointmentsBookings).values({
+      id,
+      bookingId: booking.id,
+      startsAt: new Date(booking.start),
+      endsAt: new Date(booking.end),
+      name: parsed.name,
+      email: parsed.email,
+      phone: parsed.phone,
+      note: parsed.note,
+      locale: parsed.locale ?? null,
+      ipHash: meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null,
+      // What the visitor ticked, and when (known issue 2.8).
+      consent: parsed.consent ? { text: parsed.consent, at: new Date().toISOString() } : null
+    }).returning()
+    await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking' })
+    return inserted!
+  })
 
   try {
     await notifyBooked(ctx, { ...toAppointment(row), locale: row.locale }, await emailContext(ctx, calendar))
@@ -113,17 +118,26 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
 
 // ─── the business ────────────────────────────────────────────────────────────────────────────────
 
-/** Appointments from today on, earliest first (`all`: canceled ones too). Permission `appointments.read`. */
+/** The start of today, in the site's time zone. */
+const startOfToday = (calendar: Calendar, now: Date) => zonedInstant(localParts(now, calendar.timeZone).date, '00:00', calendar.timeZone)
+
+/**
+ * Appointments from the start of today (in the site's time zone) on, earliest first (`all`: canceled ones too).
+ * Permission `appointments.read`.
+ */
 export async function listAppointments(ctx: ServiceContext, options: { all?: boolean } = {}, now = new Date()): Promise<Appointment[]> {
   assertCan(ctx.actor, 'appointments.read')
-  const startOfDay = new Date(now.getTime() - 24 * 3600_000)
+  const startOfDay = startOfToday(await calendarOf(ctx), now)
   const rows = await ctx.db.select().from(appointmentsBookings)
     .where(and(gte(appointmentsBookings.startsAt, startOfDay), options.all ? undefined : eq(appointmentsBookings.status, 'confirmed')))
     .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
   return rows.map(toAppointment)
 }
 
-/** Cancels an appointment, frees its time and tells the visitor. Permission `appointments.manage`. NOT_FOUND. */
+/**
+ * Cancels an appointment, frees its time (in the same transaction) and tells the visitor. Permission
+ * `appointments.manage`. NOT_FOUND.
+ */
 export async function cancelAppointment(ctx: ServiceContext, id: string): Promise<Appointment> {
   assertCan(ctx.actor, 'appointments.manage')
   const key = normalizeUuid(id)
@@ -132,10 +146,10 @@ export async function cancelAppointment(ctx: ServiceContext, id: string): Promis
   if (current.status === 'canceled') return toAppointment(current)
   const row = await ctx.db.transaction(async (tx) => {
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
+    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), current.bookingId, 'appointments')
     await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment', targetId: current.id, summary: 'Canceled an appointment' })
     return updated!
   })
-  await cancelBooking(ctx, current.bookingId)
   try {
     await notifyCanceled(ctx, { ...toAppointment(row), locale: row.locale }, await emailContext(ctx, await calendarOf(ctx)))
   } catch (error) {
@@ -144,16 +158,34 @@ export async function cancelAppointment(ctx: ServiceContext, id: string): Promis
   return toAppointment(row)
 }
 
-/** The opening hours. Permission `appointments.read`. */
-export async function getOpeningHours(ctx: ServiceContext): Promise<CalendarSettings> {
+/** The opening hours, and the site's time zone they are in. Permission `appointments.read`. */
+export async function getOpeningHours(ctx: ServiceContext): Promise<CalendarSettings & { timeZone: string }> {
   assertCan(ctx.actor, 'appointments.read')
-  return (await calendarOf(ctx)).settings
+  const calendar = await calendarOf(ctx)
+  return { ...calendar.settings, timeZone: calendar.timeZone }
 }
 
 /** Changes the opening hours. Permission `appointments.manage`. Existing appointments stay. */
-export async function updateOpeningHours(ctx: ServiceContext, input: unknown): Promise<CalendarSettings> {
+export async function updateOpeningHours(ctx: ServiceContext, input: unknown): Promise<CalendarSettings & { timeZone: string }> {
   assertCan(ctx.actor, 'appointments.manage')
-  return (await updateCalendar(ctx, (await calendarOf(ctx)).id, input as never)).settings
+  const calendar = await updateCalendar(ctx, (await calendarOf(ctx)).id, input as never)
+  return { ...calendar.settings, timeZone: calendar.timeZone }
+}
+
+/**
+ * Confirmed appointments today and tomorrow (in the site's time zone): the sidebar badge (decision 1 of section 5).
+ * Permission `appointments.read`.
+ */
+export async function soonCount(ctx: ServiceContext, now = new Date()): Promise<{ count: number }> {
+  assertCan(ctx.actor, 'appointments.read')
+  const calendar = await calendarOf(ctx)
+  const today = localParts(now, calendar.timeZone).date
+  const rows = await ctx.db.select({ id: appointmentsBookings.id }).from(appointmentsBookings).where(and(
+    eq(appointmentsBookings.status, 'confirmed'),
+    gte(appointmentsBookings.startsAt, now),
+    lt(appointmentsBookings.startsAt, zonedInstant(addDays(today, 2), '00:00', calendar.timeZone))
+  ))
+  return { count: rows.length }
 }
 
 /** Confirmed appointments starting within the next `hours` (switching the plugin off checks these). */

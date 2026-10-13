@@ -6,7 +6,7 @@
       "upcoming": "Komend",
       "hours": "Openingstijden"
     },
-    "empty": "Geen komende afspraken.",
+    "empty": "Geen afspraken vanaf vandaag.",
     "hoursIntro": "Bezoekers kunnen tijden binnen deze openingstijden boeken. Wijzigen laat bestaande afspraken zoals ze zijn.",
     "hoursSaved": "Openingstijden opgeslagen",
     "hoursFailed": "De openingstijden konden niet worden opgeslagen",
@@ -20,7 +20,7 @@
     },
     "settings": {
       "recipients": "Nieuwe afspraken sturen naar",
-      "recipientsHelp": "E-mailadressen, gescheiden door komma's. Leeg: alleen de bezoeker krijgt een e-mail."
+      "recipientsHelp": "E-mailadressen, gescheiden door komma's, spaties of nieuwe regels. Leeg: alleen de bezoeker krijgt een e-mail."
     },
     "plugin": {
       "title": "Afspraken",
@@ -33,6 +33,8 @@
     "consent": "Toestemming gegeven: “{text}”, {date}",
     "privacy": {
       "appointments": "Afspraken"
-    }
+    },
+    "showCanceled": "Geannuleerde afspraken tonen",
+    "canceled": "Geannuleerd"
   }
 }

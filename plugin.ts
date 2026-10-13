@@ -46,7 +46,8 @@ export default definePlugin({
       { path: '/plugins/appointments/appointments', name: 'appointments', file: 'admin/AppointmentsPage.vue' }
     ],
     sidebar: [
-      { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read' }
+      // The badge: confirmed appointments today and tomorrow (decision 1 of section 5).
+      { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read', badge: '/appointments/soon-count' }
     ]
   },
 
@@ -90,7 +91,7 @@ export default definePlugin({
         .map(row => ({ start: row.startsAt.toISOString(), end: row.endsAt.toISOString(), name: row.name, email: row.email, phone: row.phone, note: row.note, status: row.status, consent: row.consent, createdAt: row.createdAt.toISOString() })),
       erase: async (ctx, email) => {
         const rows = await ctx.db.delete(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
-        for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId)
+        for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId, 'appointments')
         return rows.length
       }
     }

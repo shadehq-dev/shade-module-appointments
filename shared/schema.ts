@@ -48,9 +48,15 @@ export const BookInput = z.object({
 })
 export type BookInput = z.infer<typeof BookInput>
 
+/**
+ * Which days to show free times for. The booking block pages by `offset` (days after today) and `days`, so "today"
+ * is the business's, in the site's time zone, not the visitor's; `from`/`to` (local dates) also work.
+ */
 export const SlotsQuery = z.object({
-  from: z.iso.date(),
-  to: z.iso.date()
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  offset: z.coerce.number().int().min(0).max(366).optional(),
+  days: z.coerce.number().int().min(1).max(62).optional()
 })
 
 export const ListAppointmentsQuery = z.object({

@@ -17,7 +17,7 @@ import { updateEmailSettings } from '../../../features/email/server/email'
 import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
 import { getPluginBackup, listPluginBackups, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
 import { whenText } from './notify'
-import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, updateOpeningHours } from './service'
+import { book, cancelAppointment, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
@@ -140,6 +140,32 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect(await listAppointments(context('editor'))).toEqual([])
     expect(sent[0]).toMatchObject({ to: ['ann@example.org'], subject: 'Your appointment at Kapsalon Zuid is canceled' })
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
+  })
+
+  it('counts today and tomorrow for the badge, lists from the start of today, and pages by the business\'s days', async () => {
+    await open()
+    // Monday 12 October 2026, 23:30 in Amsterdam (21:30 UTC).
+    const now = new Date('2026-10-12T21:30:00Z')
+    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), bookingId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', email: 'ann@example.org', status })
+    await test.db.insert(appointmentsBookings).values([
+      at('2026-10-11T21:00:00Z'), // Sunday 23:00: before today
+      at('2026-10-12T07:00:00Z'), // Monday 09:00: today, already over
+      at('2026-10-13T07:00:00Z'), // Tuesday 09:00: tomorrow
+      at('2026-10-13T08:00:00Z', 'canceled'),
+      at('2026-10-13T21:30:00Z') // Tuesday 23:30: still tomorrow
+    ])
+    await test.db.insert(appointmentsBookings).values(at('2026-10-13T22:30:00Z')) // Wednesday 00:30: after tomorrow
+
+    expect(await soonCount(context('editor'), now)).toEqual({ count: 2 })
+    await expect(soonCount(context('ai'), now)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    // From the start of Monday (Amsterdam), not 24 hours back.
+    expect((await listAppointments(context(), {}, now)).map(item => item.start)).toEqual(['2026-10-12T07:00:00.000Z', '2026-10-13T07:00:00.000Z', '2026-10-13T21:30:00.000Z', '2026-10-13T22:30:00.000Z'])
+    expect(await listAppointments(context(), { all: true }, now)).toHaveLength(5)
+
+    // Paging: the business's today, whatever the visitor's clock; the last bookable date says when "Later" ends.
+    const page = await listSlots(context(null), { offset: 7, days: 7 }, now)
+    expect(page).toMatchObject({ timeZone: 'Europe/Amsterdam', from: '2026-10-19', to: '2026-10-25' })
+    expect(page.lastDate > page.from).toBe(true)
   })
 
   it('keeps opening hours for the business only, and blocks switching off with appointments the next day', async () => {
