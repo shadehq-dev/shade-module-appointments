@@ -1,21 +1,33 @@
-import '../../../blocks'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
 import { appointmentsBookings } from './appointments.sql'
-import { getRetention, purgeExpired } from '../../../features/retention/server/retention'
-import { erasePersonalData, findPersonalData } from '../../../features/privacy/server/privacy'
-import type { ServiceContext } from '../../../platform/context'
-import { tables } from '../../../platform/db'
-import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
-import { noopHooks } from '../../../platform/hooks'
-import { loadPlugins, setPluginSwitch } from '../../../platform/plugins'
-import { createVault } from '../../../platform/vault'
-import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
-import type { EmailDriver } from '../../../features/email/server/drivers/types'
-import { updateEmailSettings } from '../../../features/email/server/email'
-import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
-import { getPluginBackup, listPluginBackups, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
+import {
+  erasePersonalData,
+  findPersonalData,
+  getPluginBackup,
+  getRetention,
+  listPluginBackups,
+  listPlugins,
+  purgeExpired,
+  refreshPluginSwitch,
+  setPluginEnabled,
+  turnOffPlugin,
+  uninstallPlugin,
+  updateEmailSettings,
+  updatePluginSettings
+} from '../../../exports/core'
+import { SYSTEM_ACTOR_ID, tables, type ServiceContext } from '../../../plugin-sdk/server'
+import {
+  TEST_DATABASE_URL,
+  createTestDatabase,
+  createVault,
+  loadPlugins,
+  noopHooks,
+  setPluginSwitch,
+  type EmailDriver,
+  type TestDatabase
+} from '../../../plugin-sdk/testing'
 import { whenText } from './notify'
 import { book, cancelAppointment, cancelOwnAppointment, cancelToken, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
 

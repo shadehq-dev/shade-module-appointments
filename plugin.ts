@@ -1,6 +1,5 @@
 import { lt, sql } from 'drizzle-orm'
-import { definePlugin } from '../../platform/plugins'
-import { cancelBooking } from '../../features/scheduling/server/scheduling'
+import { cancelBooking, definePlugin } from '../../plugin-sdk/server'
 import { bookingBlock } from './shared/block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings } from './server/appointments.sql'

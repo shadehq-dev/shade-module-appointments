@@ -1,23 +1,41 @@
-import '../../../blocks'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
 import { appointmentsBookings } from './appointments.sql'
-import type { BlockNode } from '../../../blocks/types'
-import type { ServiceContext } from '../../../platform/context'
-import { tables } from '../../../platform/db'
-import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
-import { noopHooks } from '../../../platform/hooks'
-import { registerCollectionActions, resetPermissions } from '../../../platform/permissions'
-import { isPluginOn, loadPlugins, setPluginSwitch } from '../../../platform/plugins'
-import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
-import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
-import { createEntry, getEntry, publishEntry } from '../../../features/entries/server/collections'
-import { getPublicPage } from '../../../features/publishing/server/public'
-import { getPluginBackup, getPluginImpact, listPluginBackups, deletePluginBackup, exportPluginData, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
-import { listPlugins, refreshPluginSwitch, setPluginEnabled, updatePluginSettings } from '../../../features/plugins/server/plugins'
-import { updateEmailSettings } from '../../../features/email/server/email'
-import { createVault } from '../../../platform/vault'
+import {
+  createEntry,
+  deletePluginBackup,
+  exportPluginData,
+  getEntry,
+  getPluginBackup,
+  getPluginImpact,
+  getPublicPage,
+  listPluginBackups,
+  listPlugins,
+  publishEntry,
+  refreshPluginSwitch,
+  setPluginEnabled,
+  turnOffPlugin,
+  uninstallPlugin,
+  updateEmailSettings,
+  updatePluginSettings
+} from '../../../exports/core'
+import { SYSTEM_ACTOR_ID, tables, type BlockNode, type ServiceContext } from '../../../plugin-sdk/server'
+import {
+  TEST_DATABASE_URL,
+  builtinCollections,
+  clearCollections,
+  createTestDatabase,
+  createVault,
+  isPluginOn,
+  loadPlugins,
+  noopHooks,
+  registerCollectionActions,
+  registerCollections,
+  resetPermissions,
+  setPluginSwitch,
+  type TestDatabase
+} from '../../../plugin-sdk/testing'
 
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 

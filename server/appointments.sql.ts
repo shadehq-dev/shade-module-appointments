@@ -1,6 +1,5 @@
-import type { GivenConsent } from '../../../features/consent/shared/consent'
+import { createdAt, id, type GivenConsent } from '../../../plugin-sdk/server'
 import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
-import { createdAt, id } from '../../../platform/db/columns'
 
 /**
  * Appointments: who booked and why. The time itself is a booking in the scheduling service's calendar

@@ -1,5 +1,4 @@
-import type { ServiceContext } from '../../../platform/context'
-import { languageGroups, sendEmail } from '../../../features/email/server/email'
+import { languageGroups, sendEmail, type ServiceContext } from '../../../plugin-sdk/server'
 import type { Appointment } from '../shared/schema'
 
 /** Header-safe: no line breaks in values that end up in headers. */

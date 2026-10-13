@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { defineBlock } from '../../../blocks'
+import { defineBlock } from '../../../plugin-sdk/shared'
 
 /** The booking block: free times from the calendar, and a short form. Posts to `/api/visitor/appointments/book`. */
 export const bookingBlock = defineBlock({

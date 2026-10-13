@@ -1,6 +1,5 @@
 import * as z from 'zod'
-import { Id, Timestamp } from '../../../platform/common'
-import { ConsentText, GivenConsent } from '../../../features/consent/shared/consent'
+import { ConsentText, GivenConsent, Id, Timestamp } from '../../../plugin-sdk/shared'
 
 /** The plugin's permission names, registered at runtime by the loader (manifest `permissions`). */
 export const APPOINTMENTS_ACTIONS = [

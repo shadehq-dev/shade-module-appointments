@@ -1,16 +1,29 @@
 import { timingSafeEqual } from 'node:crypto'
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
 import * as z from 'zod'
-import type { ServiceContext } from '../../../platform/context'
-import { notFound, parseInput, validation } from '../../../platform/errors'
-import { assertCan } from '../../../platform/permissions'
-import { normalizeUuid, toIso } from '../../../platform/service-helpers'
-import { recordAudit } from '../../../features/audit/server/audit'
-import { getPluginSettings } from '../../../features/plugins/server/plugins'
-import { readSiteSettings } from '../../../features/settings/server/settings'
-import { availableSlots, cancelBooking, ensureCalendar, reserveSlot, updateCalendar } from '../../../features/scheduling/server/scheduling'
-import { addDays, localParts, zonedInstant } from '../../../features/scheduling/server/time'
-import type { Calendar, CalendarSettings, Slot } from '../../../features/scheduling/shared/scheduling'
+import {
+  addDays,
+  assertCan,
+  availableSlots,
+  cancelBooking,
+  ensureCalendar,
+  getPluginSettings,
+  localParts,
+  normalizeUuid,
+  notFound,
+  parseInput,
+  readSiteSettings,
+  recordAudit,
+  reserveSlot,
+  toIso,
+  updateCalendar,
+  validation,
+  zonedInstant,
+  type Calendar,
+  type CalendarSettings,
+  type ServiceContext,
+  type Slot
+} from '../../../plugin-sdk/server'
 import { BookInput, SlotsQuery, type Appointment } from '../shared/schema'
 import { appointmentsBookings } from './appointments.sql'
 import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
