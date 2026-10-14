@@ -48,7 +48,7 @@ const form = (id: string): BlockNode => ({
   props: { headline: 'Maak een afspraak', intro: '', days: '7', submitLabel: 'Boek', successMessage: 'Je afspraak staat vast.', consentLabel: '' }
 })
 
-// The guided turn-off and uninstall (features/plugins/server/turn-off.ts), on the appointments plugin.
+// The guided turn-off and uninstall (features/plugin-manager/server/turn-off.ts), on the appointments plugin.
 describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => {
   let test: TestDatabase
 
