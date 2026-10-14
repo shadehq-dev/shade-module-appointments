@@ -95,7 +95,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       try {
         // Days counted from the business's today (the site's time zone), not the visitor's clock.
         const query = new URLSearchParams({ offset: String(offset), days: String(span) })
-        const response = await fetch(`${api}/api/visitor/appointments/slots?${query}`)
+        const response = await fetch(`${api}/api/v1/visitor/appointments/slots?${query}`)
         if (!response.ok) throw new Error(String(response.status))
         const { timeZone, to, lastDate, requireConsent, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, requireConsent?: boolean, slots: Slot[] }
         // The business requires consent: the checkbox shows even when the block has no label of its own.
@@ -176,7 +176,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       status.dataset.state = ''
       status.textContent = words.sending ?? ''
       try {
-        const response = await fetch(`${api}/api/visitor/appointments/book`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        const response = await fetch(`${api}/api/v1/visitor/appointments/book`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         if (response.ok) {
           form.reset()
           status.dataset.state = 'success'

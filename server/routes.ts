@@ -4,7 +4,7 @@ import { book, cancelAppointment, cancelOwnAppointment, getOpeningHours, listApp
 import { cancelPage } from './cancel-page'
 
 /**
- * Thin: parse, call the service, return. `public` routes are served at /api/visitor/appointments/* (the site's
+ * Thin: parse, call the service, return. `public` routes are served at /api/v1/visitor/appointments/* (the site's
  * booking block), the rest at /api/plugins/appointments/* (the admin).
  */
 export const routes: PluginRoute[] = [

@@ -131,7 +131,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const [stored] = await test.db.select().from(appointmentsBookings)
     const token = cancelToken(visitor, stored!.id)!
     // The confirmation holds the link, on the visitor routes.
-    expect(sent[0]!.text).toContain(`https://example.org/api/visitor/appointments/cancel?id=${stored!.id}&token=${token}`)
+    expect(sent[0]!.text).toContain(`https://example.org/api/v1/visitor/appointments/cancel?id=${stored!.id}&token=${token}`)
 
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('confirmed')
