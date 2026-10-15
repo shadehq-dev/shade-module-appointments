@@ -1,5 +1,5 @@
 import { lt, sql } from 'drizzle-orm'
-import { cancelBooking, definePlugin } from '../../plugin-sdk/server'
+import { cancelBooking, definePlugin } from '@shadecms/plugin-sdk/server'
 import { bookingBlock } from './shared/block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings } from './server/appointments.sql'
@@ -16,6 +16,7 @@ export * from './shared/schema'
 export default definePlugin({
   name: 'appointments',
   version: '0.1.0',
+  shade: '^0.1.0',
   description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
 
   services: ['email'],

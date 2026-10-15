@@ -1,4 +1,4 @@
-import { languageGroups, sendEmail, type ServiceContext } from '../../../plugin-sdk/server'
+import { languageGroups, sendEmail, type ServiceContext } from '@shadecms/plugin-sdk/server'
 import type { Appointment } from '../shared/schema'
 
 /** Header-safe: no line breaks in values that end up in headers. */

@@ -19,8 +19,8 @@ import {
   uninstallPlugin,
   updateEmailSettings,
   updatePluginSettings
-} from '../../../exports/core'
-import { SYSTEM_ACTOR_ID, tables, type BlockNode, type ServiceContext } from '../../../plugin-sdk/server'
+} from '@shadecms/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, tables, type BlockNode, type ServiceContext } from '@shadecms/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -35,7 +35,7 @@ import {
   resetPermissions,
   setPluginSwitch,
   type TestDatabase
-} from '../../../plugin-sdk/testing'
+} from '@shadecms/plugin-sdk/testing'
 
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 

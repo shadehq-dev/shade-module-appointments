@@ -1,4 +1,4 @@
-import { parseInput, type PluginRoute } from '../../../plugin-sdk/server'
+import { parseInput, type PluginRoute } from '@shadecms/plugin-sdk/server'
 import { BookInput, ListAppointmentsQuery, SlotsQuery } from '../shared/schema'
 import { book, cancelAppointment, cancelOwnAppointment, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
 import { cancelPage } from './cancel-page'

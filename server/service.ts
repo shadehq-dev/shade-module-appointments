@@ -23,7 +23,7 @@ import {
   type CalendarSettings,
   type ServiceContext,
   type Slot
-} from '../../../plugin-sdk/server'
+} from '@shadecms/plugin-sdk/server'
 import { BookInput, SlotsQuery, type Appointment } from '../shared/schema'
 import { appointmentsBookings } from './appointments.sql'
 import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
