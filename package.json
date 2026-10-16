@@ -1,0 +1,29 @@
+{
+  "name": "shade-plugin-appointments",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "description": "Appointments: a SHADE plugin (opening hours, free times on the site, bookings in the admin).",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:site": "playwright test --config e2e/site.config.ts",
+    "package": "shade-plugin build --out dist",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@shadecms/plugin-sdk": "workspace:^",
+    "drizzle-orm": "^0.45.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@shadecms/e2e": "workspace:*",
+    "@types/node": "^22.20.4",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.2"
+  }
+}

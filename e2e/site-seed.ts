@@ -1,0 +1,17 @@
+import { ensureCalendar, tables, updateCalendar, type ServiceContext } from '@shadecms/plugin-sdk/server'
+import { createEntry, publishEntry } from '@shadecms/plugin-sdk/testing'
+
+/**
+ * The site tests' content (SHADE's site-server.ts runs it before the API starts, with the package installed):
+ * appointments switched on, open every day 08:00–20:00 in half hours, and a booking block on /maak-een-afspraak.
+ */
+export async function seedSite(ctx: ServiceContext): Promise<void> {
+  await ctx.db.insert(tables.plugins).values({ name: 'appointments', enabled: true, settings: { recipients: 'kapper@voorbeeld.test' } })
+  const calendar = await ensureCalendar(ctx, 'appointments', 'default', 'Appointments')
+  const day = [{ from: '08:00', to: '20:00' }]
+  await updateCalendar(ctx, calendar.id, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
+  const page = await createEntry(ctx, 'pages', { data: { title: 'Maak een afspraak', slug: 'maak-een-afspraak', content: [
+    { id: 'booking', type: 'appointments.booking', variant: 'card', props: { headline: 'Maak een afspraak', intro: '', days: '7', submitLabel: 'Boek', successMessage: 'Je afspraak staat vast.', consentLabel: '' } }
+  ] } })
+  await publishEntry(ctx, 'pages', page.id, {})
+}

@@ -1,0 +1,35 @@
+# Appointments
+
+A SHADE plugin (`appointments`): visitors book a free time on the website, the business keeps its opening hours and
+sees the bookings in the admin, with confirmation emails. Built on SHADE's scheduling service (decision 0012). It uses
+SHADE only through `@shadecms/plugin-sdk`, and works with SHADE `^0.1.0`.
+
+## Working on it
+In the SHADE workspace (`shade-workspace`, with this repository at `plugins/appointments`), SHADE's `.env` lists it:
+
+```
+SHADE_DEV_PLUGINS=../plugins/appointments
+```
+
+`pnpm dev` in the workspace then loads it as if it were installed: its routes, tables, admin page, texts and its
+booking block (in `astro dev` too). Switch it on under *Plugins* in the admin.
+
+```
+pnpm test        # its tests (the service tests need SHADE_TEST_DATABASE_URL)
+pnpm typecheck
+pnpm db:generate # a migration after changing server/appointments.sql.ts
+```
+
+## Releasing it
+```
+pnpm package                                           # dist/appointments-<version>.shade-plugin.json
+pnpm exec shade-plugin sign dist/appointments-<version>.shade-plugin.json --name <key name> --key <private key file>
+```
+
+An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
+The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release.
+
+See *Writing a plugin* in the SHADE docs, and *Appointments* for what it does.
+
+## Licence
+FSL-1.1-ALv2, like SHADE: see `LICENSE.md`.

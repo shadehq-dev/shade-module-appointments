@@ -1,0 +1,39 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { PREVIEW_FILE } from '@shadecms/e2e/site-paths'
+
+/*
+ * The booking block on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content
+ * (SHADE's e2e/plugin-config.ts). Run with `pnpm test:site` after building SHADE.
+ */
+
+// SHADE's site tests switch a consent banner on; this visitor has chosen already.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('shade-consent', JSON.stringify({ asked: ['test-consent.embed'], granted: [], at: new Date().toISOString() })))
+})
+
+test('a visitor books an appointment at a free time', async ({ page }) => {
+  const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
+  await page.goto('/maak-een-afspraak')
+  const form = page.locator('form[data-booking]')
+  // Free times load from the visitor API, grouped per day.
+  const first = form.getByRole('radio').first()
+  await expect(first).toBeVisible()
+  const start = await first.getAttribute('value')
+  await first.check()
+  await form.getByLabel('Naam').fill('Ann de Vries')
+  await form.getByLabel('E-mail').fill('ann@example.test')
+  await page.waitForTimeout(3100)
+  await form.getByRole('button', { name: 'Boek' }).click()
+  await expect(form.getByRole('status')).toHaveText('Je afspraak staat vast.')
+  // That time is no longer offered.
+  await expect(form.locator(`input[value="${start}"]`)).toHaveCount(0)
+
+  await page.goto(`${api}/login`)
+  await page.getByLabel('Email').fill(admin.email)
+  await page.getByLabel('Password').fill(admin.password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string }[]
+  expect(appointments).toMatchObject([{ name: 'Ann de Vries', start }])
+})
