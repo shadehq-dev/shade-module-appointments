@@ -37,6 +37,9 @@
       "appointments": "Afspraken"
     },
     "showCanceled": "Geannuleerde afspraken tonen",
-    "canceled": "Geannuleerd"
+    "canceled": "Geannuleerd",
+    "email": {
+      "source": "Afspraken"
+    }
   }
 }

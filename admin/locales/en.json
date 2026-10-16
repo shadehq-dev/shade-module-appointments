@@ -37,6 +37,9 @@
       "appointments": "Appointments"
     },
     "showCanceled": "Show canceled appointments",
-    "canceled": "Canceled"
+    "canceled": "Canceled",
+    "email": {
+      "source": "Appointments"
+    }
   }
 }
