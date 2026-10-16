@@ -4,7 +4,7 @@ import { setUpEmail } from '@shadecms/e2e/helpers'
 test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   // Email must be set up before the plugin can be switched on.
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/plugin-catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()

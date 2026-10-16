@@ -6,7 +6,7 @@ test('switches appointments on and off, after showing what it affects', async ({
 
   await setUpEmail(page.request)
   // Start from off, whatever earlier tests did.
-  await page.request.post('/api/plugin-catalog/appointments/turn-off', { data: { confirm: 'appointments' } })
+  await page.request.post('/api/plugins/catalog/appointments/turn-off', { data: { confirm: 'appointments' } })
 
   // Off until an admin switches it on: no sidebar entry, its routes answer 404.
   await page.goto('/plugins')
