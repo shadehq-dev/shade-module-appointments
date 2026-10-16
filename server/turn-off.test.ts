@@ -54,9 +54,10 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
   beforeAll(async () => {
     test = await createTestDatabase()
-    await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
+    // The content model first: loading the plugins registers it again with theirs (SHADE's cleanup step 6).
     registerCollections(builtinCollections)
     registerCollectionActions(builtinCollections)
+    await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
   })
   afterAll(async () => {
     setPluginSwitch([], [])
