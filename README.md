@@ -15,10 +15,16 @@ SHADE_DEV_PLUGINS=../plugins/appointments
 booking block (in `astro dev` too). Switch it on under *Plugins* in the admin.
 
 ```
-pnpm test        # its tests (the service tests need SHADE_TEST_DATABASE_URL)
+pnpm test        # its tests, its texts in both languages included (the service tests need SHADE_TEST_DATABASE_URL)
 pnpm typecheck
 pnpm db:generate # a migration after changing server/appointments.sql.ts
+pnpm test:e2e    # its admin in a browser: SHADE's test instance with this plugin installed as a package
+pnpm test:site   # its booking block on SHADE's built site (content from e2e/site-seed.ts)
 ```
+
+The browser tests need SHADE built first (`pnpm --dir ../../shade build`, or `pnpm build` in `shade/apps/admin`
+and `shade/apps/api`) and Postgres (`SHADE_TEST_DATABASE_URL`). Its Dutch block labels and error messages are in
+`admin/locales/labels.nl.json` and `errors.nl.json`, next to its admin texts.
 
 ## Releasing it
 ```

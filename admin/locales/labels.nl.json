@@ -3,8 +3,14 @@
   "2 weeks": "2 weken",
   "4 weeks": "4 weken",
   "Appointment booking": "Afspraak maken",
+  "Button label": "Tekst op de knop",
+  "Card": "Kaart",
   "Consent checkbox label": "Tekst bij het toestemmingsvakje",
   "Days shown": "Getoonde dagen",
+  "Headline": "Kop",
+  "Intro": "Inleiding",
+  "Leave empty for no checkbox.": "Laat leeg voor geen vakje.",
   "Message after booking": "Bericht na het boeken",
+  "Stacked": "Onder elkaar",
   "Visitors pick a free time and book it. Bookings arrive in the admin.": "Bezoekers kiezen een vrij moment en boeken het. Afspraken komen binnen in het beheer."
 }
