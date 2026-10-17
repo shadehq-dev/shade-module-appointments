@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { expectAccessible } from '@shadecms/e2e/a11y'
 import { PREVIEW_FILE } from '@shadecms/e2e/site-paths'
 
 /*
@@ -12,6 +13,15 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('shade-consent', JSON.stringify({ asked: ['test-consent.embed'], granted: [], at: new Date().toISOString() })))
 })
 
+test('booking without a time says so and goes to the times', async ({ page }) => {
+  await page.goto('/maak-een-afspraak')
+  const form = page.locator('form[data-booking]')
+  await expect(form.getByRole('radio').first()).toBeVisible()
+  await form.getByRole('button', { name: 'Boek' }).click()
+  await expect(form.getByRole('status')).toHaveText('Kies eerst een tijd.')
+  await expect(form.getByRole('radio').first()).toBeFocused()
+})
+
 test('a visitor books an appointment at a free time', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
   await page.goto('/maak-een-afspraak')
@@ -20,6 +30,8 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   const first = form.getByRole('radio').first()
   await expect(first).toBeVisible()
   const start = await first.getAttribute('value')
+  // The form with its times meets WCAG 2.1 AA (decision 0019), like SHADE's own pages.
+  await expectAccessible(page)
   await first.check()
   await form.getByLabel('Naam').fill('Ann de Vries')
   await form.getByLabel('E-mail').fill('ann@example.test')
