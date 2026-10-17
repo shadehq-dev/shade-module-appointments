@@ -20,6 +20,8 @@ const { data: hours, refresh: refreshHours } = await useFetch<CalendarSettings &
 const saving = ref(false)
 
 const timeZone = computed(() => hours.value?.timeZone ?? 'Europe/Amsterdam')
+// The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
+const dateTime = (value: string) => formatDate(value)
 const day = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: timeZone.value, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso))
 const time = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: timeZone.value, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
 
@@ -114,7 +116,7 @@ async function saveHours(settings: CalendarSettings) {
                     {{ appointment.note }}
                   </p>
                   <span v-if="appointment.consent" class="text-xs text-muted">
-                    {{ t('appointments.consent', { text: appointment.consent.text, date: formatDate(appointment.consent.at) }) }}
+                    {{ t('appointments.consent', { text: appointment.consent.text, date: dateTime(appointment.consent.at) }) }}
                   </span>
                 </div>
                 <UButton
