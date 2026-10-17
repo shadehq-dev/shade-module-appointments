@@ -114,7 +114,7 @@ async function saveHours(settings: CalendarSettings) {
                     {{ appointment.note }}
                   </p>
                   <span v-if="appointment.consent" class="text-xs text-muted">
-                    {{ t('appointments.consent', { text: appointment.consent.text, date: new Date(appointment.consent.at).toLocaleString() }) }}
+                    {{ t('appointments.consent', { text: appointment.consent.text, date: formatDate(appointment.consent.at) }) }}
                   </span>
                 </div>
                 <UButton
