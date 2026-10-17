@@ -15,12 +15,13 @@ import {
   publishEntry,
   refreshPluginSwitch,
   setPluginEnabled,
+  tables,
   turnOffPlugin,
   uninstallPlugin,
   updateEmailSettings,
   updatePluginSettings
 } from '@shadecms/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, tables, type BlockNode, type ServiceContext } from '@shadecms/plugin-sdk/server'
+import { SYSTEM_ACTOR_ID, type BlockNode, type ServiceContext } from '@shadecms/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
