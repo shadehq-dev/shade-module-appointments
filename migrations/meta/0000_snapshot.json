@@ -1,5 +1,5 @@
 {
-  "id": "8c60c2ba-a26c-40d1-99c7-4cd5c3513fe1",
+  "id": "3ff70586-b048-4883-a14a-9838ddcb4f56",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -75,6 +75,12 @@
         "ip_hash": {
           "name": "ip_hash",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consent": {
+          "name": "consent",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
