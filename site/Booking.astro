@@ -18,8 +18,8 @@ const locale = (context.locale ?? 'nl').slice(0, 2)
 
 /** The block's own words, in the page's language (Dutch and English, decision 0019; English otherwise). */
 const WORDS = {
-  nl: { times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.', consent: 'Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.' },
-  en: { times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.', consent: 'I agree to my details being used for this appointment.' }
+  nl: { times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.', consent: 'Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.', website: 'Laat dit veld leeg' },
+  en: { times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.', consent: 'I agree to my details being used for this appointment.', website: 'Leave this field empty' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 ---
@@ -38,7 +38,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
   >
     <fieldset class="booking__times">
       <legend>{words.times}</legend>
-      <div class="booking__days" data-days-list aria-live="polite">{words.loading}</div>
+      <div class="booking__days" data-days-list>{words.loading}</div>
       <div class="booking__paging">
         <button type="button" data-earlier hidden>{words.earlier}</button>
         <button type="button" data-later hidden>{words.later}</button>
@@ -61,7 +61,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       <textarea id={field('note')} name="note" maxlength="1000" rows="3"></textarea>
     </div>
     <div class="booking__honeypot" aria-hidden="true">
-      <label for={field('website')}>Website</label>
+      <label for={field('website')}>{words.website}</label>
       <input id={field('website')} name="website" tabindex="-1" autocomplete="off" />
     </div>
     {/* Shown when the block has a label, or when the business requires consent (then with a default text). */}
@@ -153,6 +153,8 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       if (!start) {
         status.dataset.state = 'error'
         status.textContent = words.pick ?? ''
+        // To the times, where the choice is made.
+        form.querySelector<HTMLInputElement>('input[name="start"]')?.focus()
         return
       }
       if (!form.reportValidity()) return
@@ -306,7 +308,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
   }
   .booking__honeypot {
     position: absolute;
-    left: -10000px;
+    inset-inline-start: -10000px;
     width: 1px;
     height: 1px;
     overflow: hidden;
