@@ -1,1 +1,0 @@
-ALTER TABLE "appointments_bookings" ADD COLUMN "consent" jsonb;
