@@ -25,6 +25,7 @@ import {
   createVault,
   loadPlugins,
   noopHooks,
+  pluginContext,
   setPluginSwitch,
   type EmailDriver,
   type TestDatabase
@@ -68,7 +69,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await refreshPluginSwitch(test.db)
   })
 
-  const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => ({
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0055).
+  const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => pluginContext({
     db: test.db,
     actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
     via: role ? 'admin' : 'api',
@@ -81,7 +83,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     mail: { send: async (message) => {
       sent.push(message)
     } }
-  })
+  }, 'appointments')
 
   /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
   async function open() {
