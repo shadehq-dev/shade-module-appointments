@@ -22,6 +22,7 @@ import {
   updatePluginSettings
 } from '@shadecms/plugin-sdk/testing'
 import { SYSTEM_ACTOR_ID, type BlockNode, type ServiceContext } from '@shadecms/plugin-sdk/server'
+import type { NodeTree } from '@shadecms/plugin-sdk/shared'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -117,7 +118,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     const after = await turnOffPlugin(admin(), 'appointments', { blocks: 'remove', confirm: 'appointments' })
     expect(after).toMatchObject({ enabled: false, blocks: [], holdsData: true })
     expect(isPluginOn('appointments')).toBe(false)
-    expect((await getEntry(admin(), 'pages', page.id)).data.content).toEqual([])
+    expect(((await getEntry(admin(), 'pages', page.id)).data.content as NodeTree).nodes).toEqual([])
     // Off, data kept.
     expect((await listPlugins(admin()))[0]).toMatchObject({ enabled: false, holdsData: true })
   })
@@ -133,7 +134,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     expect((await getPublicPage(admin(), 'afspraak-3')).content).toHaveLength(1)
 
     await setPluginEnabled(admin(), 'appointments', { enabled: false })
-    expect((await getEntry(admin(), 'pages', page.id)).data.content).toHaveLength(1)
+    expect(((await getEntry(admin(), 'pages', page.id)).data.content as NodeTree).nodes).toHaveLength(1)
     // The site never gets a block whose plugin is off; it comes back when the plugin does.
     expect((await getPublicPage(admin(), 'afspraak-3')).content).toEqual([])
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
