@@ -54,12 +54,12 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
     { visitorId: people[STAFF.staff]!.id, groupName: 'appointments:staff', scope: noord!.id, scopeTable: 'locations' }
   ])
 
-  const page = await createEntry(ctx, 'pages', { data: { title: 'Maak een afspraak', slug: 'maak-een-afspraak', content: [
+  const page = await createEntry(ctx, 'website-pages', { data: { title: 'Maak een afspraak', slug: 'maak-een-afspraak', content: [
     { id: 'booking', type: 'appointments.booking', variant: 'card', props: { headline: 'Maak een afspraak', intro: '', days: '7', submitLabel: 'Boek', successMessage: 'Je afspraak staat vast.', consentLabel: '' } }
   ] } })
-  await publishEntry(ctx, 'pages', page.id, {})
-  const staffPage = await createEntry(ctx, 'pages', { data: { title: 'Medewerkers', slug: 'medewerkers', content: [
+  await publishEntry(ctx, 'website-pages', page.id, {})
+  const staffPage = await createEntry(ctx, 'website-pages', { data: { title: 'Medewerkers', slug: 'medewerkers', content: [
     { id: 'staff', type: 'appointments.staff', variant: 'list', props: { headline: 'Afspraken van je vestiging', intro: '' } }
   ] } })
-  await publishEntry(ctx, 'pages', staffPage.id, {})
+  await publishEntry(ctx, 'website-pages', staffPage.id, {})
 }
