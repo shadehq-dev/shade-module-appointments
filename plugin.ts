@@ -13,8 +13,8 @@ export * from './shared/schema'
 
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
- * bookings in the admin. The first plugin on the scheduling service (decision 0012); confirmations by email. A
- * business with locations has staff and managers on the site (SHADE decision 0070): staff see and cancel the
+ * bookings in the admin. The first plugin on the scheduling service (decision 0010); confirmations by email. A
+ * business with locations has staff and managers on the site (SHADE decision 0011): staff see and cancel the
  * appointments of their location, managers also give and take the staff group there.
  */
 export default definePlugin({
@@ -74,7 +74,7 @@ export default definePlugin({
     definitions: [bookingBlock, staffBlock]
   },
 
-  // Switching off with appointments in the next day would leave visitors without word (decision 0011).
+  // Switching off with appointments in the next day would leave visitors without word (decision 0007).
   guards: async (ctx) => {
     const soon = await upcomingCount(ctx, 24)
     if (soon) return [{ level: 'block', message: `${soon} appointment(s) in the next 24 hours. Cancel them or wait until they have passed.` }]
@@ -82,7 +82,7 @@ export default definePlugin({
     return later ? [{ level: 'warn', message: `${later} upcoming appointment(s) are kept, but visitors can no longer book.` }] : []
   },
 
-  // Counted from the end of the appointment, so an appointment is never deleted before it took place (decision 0026).
+  // Counted from the end of the appointment, so an appointment is never deleted before it took place (decision 0018).
   retention: [
     {
       key: 'appointments',
@@ -94,7 +94,7 @@ export default definePlugin({
     }
   ],
 
-  // What a person can ask to see or have deleted (decision 0019). Upcoming appointments free their time first.
+  // What a person can ask to see or have deleted (decision 0018). Upcoming appointments free their time first.
   personalData: [
     {
       key: 'appointments',

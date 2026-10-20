@@ -22,7 +22,7 @@ import { cancelPage } from './cancel-page'
 /**
  * Thin: parse, call the service, return. `public` and visitor routes are served at /api/v1/visitor/appointments/* (the
  * site's booking and staff blocks), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
- * ability of the visitor's groups (SHADE decision 0070), which SHADE checks before the handler runs.
+ * ability of the visitor's groups (SHADE decision 0011), which SHADE checks before the handler runs.
  */
 export const routes: PluginRoute[] = [
   {
@@ -55,7 +55,7 @@ export const routes: PluginRoute[] = [
     rawBody: true,
     handler: async (ctx, request) => cancelPage(await cancelOwnAppointment(ctx, ownCancel(request.query)), '')
   },
-  // Staff and managers of a location, signed in on the site (SHADE decision 0070).
+  // Staff and managers of a location, signed in on the site (SHADE decision 0011).
   {
     method: 'GET',
     path: '/staff/locations',

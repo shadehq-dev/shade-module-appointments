@@ -5,7 +5,7 @@ import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 import { STAFF } from '../site-seed'
 
 /*
- * Staff and managers of a location on SHADE's built site (SHADE decision 0070), with e2e/site-seed.ts's people: Ann
+ * Staff and managers of a location on SHADE's built site (SHADE decision 0011), with e2e/site-seed.ts's people: Ann
  * manages Zuid, Sam is staff of Noord, Max has no group. They sign in on the site's account page and use the staff
  * block on /medewerkers; SHADE checks their groups on every request. Run with `pnpm test:site` after building SHADE.
  */
