@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { setUpEmail } from '@shadecms/e2e/helpers'
+import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('switches appointments on and off, after showing what it affects', async ({ page }) => {
   const sidebar = page.getByRole('navigation').first()

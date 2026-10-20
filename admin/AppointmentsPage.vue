@@ -4,7 +4,7 @@
  * one: the visitor gets an email; *Show canceled* lists those too), and the opening hours visitors can book in (the
  * scheduling service's editor). Times are in the site's time zone.
  */
-import type { CalendarSettings } from '@shadecms/plugin-sdk/shared'
+import type { CalendarSettings } from '@shadestack/plugin-sdk/shared'
 import type { Appointment } from '../shared/schema'
 
 const { t, locale } = useI18n()

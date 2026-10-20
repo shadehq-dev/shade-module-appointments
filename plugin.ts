@@ -1,5 +1,5 @@
 import { lt, sql } from 'drizzle-orm'
-import { cancelBooking, definePlugin } from '@shadecms/plugin-sdk/server'
+import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { bookingBlock } from './shared/block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings } from './server/appointments.sql'

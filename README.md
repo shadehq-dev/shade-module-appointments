@@ -2,7 +2,7 @@
 
 A SHADE plugin (`appointments`): visitors book a free time on the website, the business keeps its opening hours and
 sees the bookings in the admin, with confirmation emails. Built on SHADE's scheduling service (decision 0012). It uses
-SHADE only through `@shadecms/plugin-sdk`, and works with SHADE `^0.1.0`.
+SHADE only through `@shadestack/plugin-sdk`, and works with SHADE `^0.1.0`.
 
 ## Working on it
 In the SHADE workspace (`shade-workspace`, with this repository at `plugins/appointments`), SHADE's `.env` lists it:

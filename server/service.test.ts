@@ -17,8 +17,8 @@ import {
   uninstallPlugin,
   updateEmailSettings,
   updatePluginSettings
-} from '@shadecms/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadecms/plugin-sdk/server'
+} from '@shadestack/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   createTestDatabase,
@@ -29,7 +29,7 @@ import {
   setPluginSwitch,
   type EmailDriver,
   type TestDatabase
-} from '@shadecms/plugin-sdk/testing'
+} from '@shadestack/plugin-sdk/testing'
 import { whenText } from './notify'
 import { book, cancelAppointment, cancelOwnAppointment, cancelToken, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
 
