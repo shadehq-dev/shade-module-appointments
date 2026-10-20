@@ -2,6 +2,16 @@ import { createdAt, id, type GivenConsent } from '@shadestack/plugin-sdk/server'
 import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /**
+ * The business's locations (decision 0070's scope): staff and managers on the site are given their groups for one of
+ * them, and see and manage that location's appointments. Without locations every appointment is the business's.
+ */
+export const appointmentsLocations = pgTable('appointments_locations', {
+  id: id(),
+  name: text('name').notNull(),
+  createdAt: createdAt()
+})
+
+/**
  * Appointments: who booked and why. The time itself is a booking in the scheduling service's calendar
  * (`booking_id`), which keeps slots from being overbooked.
  */
@@ -9,6 +19,8 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   id: id(),
   /** The calendar booking holding the time (scheduling service). */
   bookingId: uuid('booking_id').notNull(),
+  /** Where it takes place, when the business has locations; null otherwise (or once the location is removed). */
+  locationId: uuid('location_id').references(() => appointmentsLocations.id, { onDelete: 'set null' }),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   name: text('name').notNull(),
@@ -25,5 +37,6 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   createdAt: createdAt(),
   canceledAt: timestamp('canceled_at', { withTimezone: true })
 }, t => [
-  index('appointments_bookings_starts_at_idx').on(t.startsAt)
+  index('appointments_bookings_starts_at_idx').on(t.startsAt),
+  index('appointments_bookings_location_id_idx').on(t.locationId)
 ])

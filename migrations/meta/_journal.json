@@ -8,6 +8,13 @@
       "when": 1791809083052,
       "tag": "0000_appointments",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792460139380,
+      "tag": "0001_locations",
+      "breakpoints": true
     }
   ]
 }

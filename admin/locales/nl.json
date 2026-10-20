@@ -4,7 +4,8 @@
     "sidebar": "Afspraken",
     "tabs": {
       "upcoming": "Komend",
-      "hours": "Openingstijden"
+      "hours": "Openingstijden",
+      "locations": "Vestigingen"
     },
     "empty": "Geen afspraken vanaf vandaag.",
     "hoursIntro": "Bezoekers kunnen tijden binnen deze openingstijden boeken. Wijzigen laat bestaande afspraken zoals ze zijn.",
@@ -40,6 +41,18 @@
     "canceled": "Geannuleerd",
     "email": {
       "source": "Afspraken"
+    },
+    "locations": {
+      "intro": "Met vestigingen kiezen bezoekers er een bij het boeken. Medewerkers en managers van een vestiging zien de afspraken daarvan op je site, op een pagina met het medewerkersblok: geef hun de groep (appointments:staff of appointments:manager, voor de vestiging) op hun scherm onder Bezoekers. Managers kunnen daarna zelf anderen daar medewerker maken.",
+      "empty": "Geen vestigingen: afspraken horen bij het bedrijf als geheel.",
+      "name": "Naam van de vestiging",
+      "add": "Vestiging toevoegen",
+      "added": "Vestiging toegevoegd",
+      "remove": "Verwijderen",
+      "removeTitle": "De vestiging {name} verwijderen?",
+      "removeDescription": "De afspraken blijven, zonder vestiging. Medewerkers en managers met een groep voor deze vestiging zien ze niet meer.",
+      "removed": "Vestiging verwijderd",
+      "failed": "De vestigingen konden niet worden gewijzigd"
     }
   }
 }

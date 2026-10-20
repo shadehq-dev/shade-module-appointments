@@ -1,0 +1,266 @@
+---
+/**
+ * The staff block (SHADE decision 0070): for staff and managers of the business's locations, signed in on the site.
+ * - Everything loads in the browser from the visitor API with the visitor's session (`credentials: 'include'`), so
+ *   nothing personal is built into the static page.
+ * - The locations where the visitor is staff or a manager, the appointments there from today on (another location's
+ *   never reach them: SHADE checks their groups, the plugin narrows to their locations), and a cancel button where
+ *   they may cancel.
+ * - For a manager, a short form to give or take the staff group of one of their locations, by the person's email
+ *   address. SHADE decides whether they may.
+ * Styled with theme variables only; results in an aria-live region.
+ */
+import type { BlockComponentProps } from '@shadestack/plugin-sdk/site'
+import type { staffBlock } from '../shared/staff-block'
+
+type Props = BlockComponentProps<typeof staffBlock>
+
+const { id, props, context } = Astro.props
+const field = (name: string) => `staff-${id}-${name}`
+const locale = (context.locale ?? 'nl').slice(0, 2)
+
+/** The block's own words, in the page's language (Dutch and English, decision 0019; English otherwise). */
+const WORDS = {
+  nl: { loading: 'Even laden…', signIn: 'Log in om de afspraken van je vestiging te zien.', account: 'Naar inloggen', none: 'Je hebt hier geen toegang toe: je bent geen medewerker van een vestiging.', empty: 'Geen afspraken vanaf vandaag.', cancel: 'Annuleren', canceled: 'Geannuleerd', canceledDone: 'De afspraak is geannuleerd.', failed: 'Dat is niet gelukt. Probeer het opnieuw.', staff: 'Medewerkers', email: 'E-mailadres', location: 'Vestiging', add: 'Medewerker maken', remove: 'Medewerker af', added: 'Die persoon is nu medewerker.', removed: 'Die persoon is geen medewerker meer.', unchanged: 'Er veranderde niets.', unknown: 'Er is geen bevestigd account met dat e-mailadres.', refused: 'Dat mag je niet.' },
+  en: { loading: 'Loading…', signIn: 'Sign in to see the appointments of your location.', account: 'Go to sign in', none: 'You have no access here: you are not staff of a location.', empty: 'No appointments from today on.', cancel: 'Cancel', canceled: 'Canceled', canceledDone: 'The appointment is canceled.', failed: 'That did not work. Please try again.', staff: 'Staff', email: 'Email address', location: 'Location', add: 'Make staff', remove: 'Remove as staff', added: 'That person is staff now.', removed: 'That person is no longer staff.', unchanged: 'Nothing changed.', unknown: 'There is no confirmed account with that email address.', refused: 'You may not do that.' }
+}
+const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
+---
+
+<section class="staff" data-staff data-locale={context.locale ?? 'nl'} data-words={JSON.stringify(words)}>
+  {props.headline && <h2 class="staff__headline">{props.headline}</h2>}
+  {props.intro && <p class="staff__intro">{props.intro}</p>}
+  <p class="staff__status" role="status" aria-live="polite">{words.loading}</p>
+  <a class="staff__account" href="/account" hidden>{words.account}</a>
+  <div class="staff__locations" data-locations></div>
+  <form class="staff__form" data-members hidden novalidate>
+    <h3>{words.staff}</h3>
+    <div class="staff__field">
+      <label for={field('email')}>{words.email}</label>
+      <input id={field('email')} name="email" type="email" required maxlength="254" autocomplete="off" />
+    </div>
+    <div class="staff__field">
+      <label for={field('location')}>{words.location}</label>
+      <select id={field('location')} name="location" required></select>
+    </div>
+    <div class="staff__buttons">
+      <button type="submit" name="change" value="give">{words.add}</button>
+      <button type="submit" name="change" value="take">{words.remove}</button>
+    </div>
+  </form>
+</section>
+
+<script>
+  interface Location { id: string, name: string, manage: boolean, assign: boolean }
+  interface Appointment { id: string, start: string, end: string, name: string, email: string, phone: string, note: string, status: 'confirmed' | 'canceled', location: { id: string, name: string } | null }
+  const visitorApi = `${document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''}/api/v1/visitor/appointments/staff`
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-staff]')) {
+    const words = JSON.parse(root.dataset.words ?? '{}') as Record<string, string>
+    const locale = root.dataset.locale ?? 'nl'
+    const status = root.querySelector<HTMLElement>('.staff__status')!
+    const account = root.querySelector<HTMLAnchorElement>('.staff__account')!
+    const list = root.querySelector<HTMLElement>('[data-locations]')!
+    const members = root.querySelector<HTMLFormElement>('[data-members]')!
+    const say = (text: string, state: 'success' | 'error' | '' = '') => {
+      status.dataset.state = state
+      status.textContent = text
+    }
+    const call = (path: string, body?: unknown) => fetch(`${visitorApi}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      credentials: 'include',
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    })
+
+    async function load() {
+      const where = await call('/locations').catch(() => null)
+      if (!where || where.status === 401) {
+        say(where ? words.signIn ?? '' : words.failed ?? '')
+        account.hidden = !where
+        return
+      }
+      const locations = where.ok ? await where.json() as Location[] : []
+      if (!locations.length) {
+        say(words.none ?? '')
+        return
+      }
+      const answer = await call('/appointments').catch(() => null)
+      if (!answer?.ok) {
+        say(words.failed ?? '', 'error')
+        return
+      }
+      const { timeZone, appointments } = await answer.json() as { timeZone: string, appointments: Appointment[] }
+      const when = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      list.replaceChildren()
+      for (const location of locations) {
+        const section = document.createElement('section')
+        section.className = 'staff__location'
+        section.dataset.location = location.name
+        const heading = document.createElement('h3')
+        heading.textContent = location.name
+        section.append(heading)
+        const here = appointments.filter(appointment => appointment.location?.id === location.id)
+        if (!here.length) {
+          const empty = document.createElement('p')
+          empty.textContent = words.empty ?? ''
+          section.append(empty)
+        }
+        const items = document.createElement('ul')
+        for (const appointment of here) {
+          const item = document.createElement('li')
+          item.className = 'staff__appointment'
+          item.dataset.status = appointment.status
+          const text = document.createElement('span')
+          text.textContent = `${when.format(new Date(appointment.start))} · ${appointment.name} · ${appointment.email}${appointment.phone ? ` · ${appointment.phone}` : ''}${appointment.status === 'canceled' ? ` · ${words.canceled}` : ''}`
+          item.append(text)
+          if (location.manage && appointment.status === 'confirmed') {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.textContent = words.cancel ?? ''
+            button.setAttribute('aria-label', `${words.cancel}: ${appointment.name}`)
+            button.addEventListener('click', async () => {
+              button.disabled = true
+              const done = await call(`/appointments/${encodeURIComponent(appointment.id)}/cancel`, {}).catch(() => null)
+              if (done?.ok) {
+                await load()
+                say(words.canceledDone ?? '', 'success')
+              } else {
+                button.disabled = false
+                say(words.failed ?? '', 'error')
+              }
+            })
+            item.append(button)
+          }
+          items.append(item)
+        }
+        section.append(items)
+        list.append(section)
+      }
+      // A manager gives and takes the staff group of their own locations.
+      const assigning = locations.filter(location => location.assign)
+      const select = members.querySelector('select')!
+      select.replaceChildren(...assigning.map(location => new Option(location.name, location.id)))
+      members.hidden = !assigning.length
+      say('')
+    }
+
+    members.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (!members.reportValidity()) return
+      const data = new FormData(members)
+      const take = (event.submitter as HTMLButtonElement | null)?.value === 'take'
+      const answer = await call('/members', { email: String(data.get('email') ?? ''), location: String(data.get('location') ?? ''), ...(take ? { take: true } : {}) }).catch(() => null)
+      if (answer?.ok) {
+        const { changed } = await answer.json() as { changed: boolean }
+        say((changed ? (take ? words.removed : words.added) : words.unchanged) ?? '', 'success')
+        if (changed) members.reset()
+      } else {
+        say((answer?.status === 404 ? words.unknown : answer?.status === 403 ? words.refused : words.failed) ?? '', 'error')
+      }
+    })
+
+    void load()
+  }
+</script>
+
+<style>
+  .staff {
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: var(--space-12) var(--space-4);
+    font-family: var(--font-body);
+    color: var(--color-text);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .staff__headline {
+    font-family: var(--font-heading);
+    font-size: var(--text-2xl);
+    margin: 0;
+  }
+  .staff__intro {
+    color: var(--color-muted);
+    margin: 0;
+  }
+  .staff__account {
+    color: var(--color-primary);
+  }
+  .staff__location h3,
+  .staff__form h3 {
+    font-family: var(--font-heading);
+    font-size: var(--text-lg);
+    margin: 0 0 var(--space-2);
+  }
+  .staff__location ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .staff__appointment {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+  .staff__appointment[data-status='canceled'] {
+    color: var(--color-muted);
+  }
+  .staff button {
+    font: inherit;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-background);
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .staff__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-4);
+  }
+  .staff__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .staff__field label {
+    font-weight: 600;
+    font-size: var(--text-sm);
+  }
+  .staff__field input,
+  .staff__field select {
+    font: inherit;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-background);
+    color: var(--color-text);
+  }
+  /* The form and the link show only when the script says so: `hidden` wins over their display. */
+  .staff [hidden] {
+    display: none;
+  }
+  .staff__buttons {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .staff__status[data-state='success'] {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+  .staff__status[data-state='error'] {
+    border-inline-start: 3px solid var(--color-accent);
+    padding-inline-start: var(--space-2);
+  }
+</style>

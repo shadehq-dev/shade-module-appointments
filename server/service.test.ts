@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
-import { appointmentsBookings } from './appointments.sql'
+import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import {
   erasePersonalData,
   findPersonalData,
@@ -18,7 +19,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { SYSTEM_ACTOR_ID, type PluginVisitor, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   createTestDatabase,
@@ -27,11 +28,29 @@ import {
   noopHooks,
   pluginContext,
   setPluginSwitch,
+  visitorRouteContext,
   type EmailDriver,
   type TestDatabase
 } from '@shadestack/plugin-sdk/testing'
 import { whenText } from './notify'
-import { book, cancelAppointment, cancelOwnAppointment, cancelToken, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
+import {
+  book,
+  cancelAppointment,
+  cancelOwnAppointment,
+  cancelToken,
+  changeStaff,
+  createLocation,
+  deleteLocation,
+  getOpeningHours,
+  listAppointments,
+  listLocations,
+  listSlots,
+  soonCount,
+  staffAppointments,
+  staffCancel,
+  staffLocations,
+  updateOpeningHours
+} from './service'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
@@ -64,6 +83,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   beforeEach(async () => {
     sent = []
     await test.db.delete(appointmentsBookings)
+    await test.db.delete(appointmentsLocations)
+    await test.db.delete(tables.visitors)
     await test.db.delete(tables.calendarBookings)
     await test.db.delete(tables.plugins)
     await refreshPluginSwitch(test.db)
@@ -258,5 +279,82 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // The time is free again.
     expect((await test.db.select().from(tables.calendarBookings)).map(row => row.status)).toEqual(['canceled'])
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
+  })
+
+  // ─── locations, staff and managers (SHADE decision 0070) ──────────────────────────────────────
+
+  /** Two locations, with an appointment booked at each. */
+  async function twoLocations() {
+    await open()
+    const zuid = await createLocation(context(), { name: 'Zuid' })
+    const noord = await createLocation(context(), { name: 'Noord' })
+    const [first, second] = (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots
+    await book(context(null), { start: first!.start, location: zuid.id, name: 'Piet Zuid', email: 'piet@example.org', elapsedMs: 9000 }, { ip: null })
+    await book(context(null), { start: second!.start, location: noord.id, name: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
+    return { zuid, noord }
+  }
+  /** A confirmed visitor account, with these groups of the plugin (as an admin gives them on the visitor's screen). */
+  async function member(email: string, groups: { group: 'staff' | 'manager', scope: string }[] = []) {
+    const [account] = await test.db.insert(tables.visitors).values({ email, name: email.split('@')[0]!, emailVerified: true }).returning()
+    for (const { group, scope } of groups) await test.db.insert(tables.visitorMemberships).values({ visitorId: account!.id, groupName: `appointments:${group}`, scope, scopeTable: 'locations' })
+    return account!
+  }
+  /** The visitor as a staff route gets them: SHADE reads their groups for each request. */
+  const asVisitor = (account: { id: string, email: string }, groups: { group: 'staff' | 'manager', scope: string }[]): PluginVisitor => ({
+    id: account.id,
+    email: account.email,
+    groups: groups.map(({ group, scope }) => ({ group, scope, abilities: group === 'manager' ? ['bookings.manage', 'bookings.read', 'staff.assign'] : ['bookings.manage', 'bookings.read'] }))
+  })
+
+  it('needs a location to book once the business has locations; admins add and remove them', async () => {
+    await open()
+    const slot = await firstSlot()
+    await expect(createLocation(context('ai'), { name: 'Zuid' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    const zuid = await createLocation(context(), { name: 'Zuid' })
+    expect(await listLocations(context('editor'))).toEqual([{ id: zuid.id, name: 'Zuid' }])
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).locations).toEqual([{ id: zuid.id, name: 'Zuid' }])
+    await expect(book(context(null), { start: slot.start, name: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'location' }] })
+    expect(await book(context(null), { start: slot.start, location: zuid.id, name: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
+    expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: { id: zuid.id, name: 'Zuid' } }])
+    await deleteLocation(context(), zuid.id)
+    // Its appointments stay, without a location.
+    expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: null }])
+    await expect(deleteLocation(context(), zuid.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('shows staff the appointments of their own location only, and lets them cancel only there', async () => {
+    const { zuid, noord } = await twoLocations()
+    const sam = await member('sam@example.org', [{ group: 'staff', scope: noord.id }])
+    const visitor = asVisitor(sam, [{ group: 'staff', scope: noord.id }])
+    expect(await staffLocations(context(null), visitor)).toEqual([{ id: noord.id, name: 'Noord', manage: true, assign: false }])
+    expect((await staffAppointments(context(null), visitor)).appointments.map(appointment => appointment.name)).toEqual(['Kees Noord'])
+    const [piet] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Piet Zuid'))
+    const [kees] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Kees Noord'))
+    // Another location's appointment is not found, as an unknown one.
+    await expect(staffCancel(context(null), visitor, piet!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await staffCancel(context(null), visitor, kees!.id)).toMatchObject({ name: 'Kees Noord', status: 'canceled', location: { name: 'Noord' } })
+    expect(sent.at(-1)!.to).toEqual(['kees@example.org'])
+    // A visitor without a group sees nothing; no visitor at all is refused.
+    expect((await staffAppointments(context(null), asVisitor(sam, []))).appointments).toEqual([])
+    await expect(staffAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    expect(zuid.id).not.toBe(noord.id)
+  })
+
+  it('lets a manager give and take the staff group in their own location only, never the manager group', async () => {
+    const { zuid, noord } = await twoLocations()
+    const mia = await member('mia@example.org', [{ group: 'manager', scope: zuid.id }])
+    const max = await member('max@example.org')
+    const manager = asVisitor(mia, [{ group: 'manager', scope: zuid.id }])
+    expect(await staffLocations(context(null), manager)).toEqual([{ id: zuid.id, name: 'Zuid', manage: true, assign: true }])
+    expect(await changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id })).toEqual({ changed: true })
+    const groups = async () => (await test.db.select().from(tables.visitorMemberships).where(eq(tables.visitorMemberships.visitorId, max.id))).map(row => [row.groupName, row.scope])
+    expect(await groups()).toEqual([['appointments:staff', zuid.id]])
+    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'nobody@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    // Staff give nothing.
+    await expect(changeStaff(visitorRouteContext(context(null), max), asVisitor(max, [{ group: 'staff', scope: zuid.id }]), { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id, take: true })).toEqual({ changed: true })
+    expect(await groups()).toEqual([])
   })
 })
