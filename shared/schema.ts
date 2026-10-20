@@ -14,8 +14,22 @@ declare module '@shadestack/plugin-sdk/shared' {
   }
 }
 
+/** A location of the business: the scope of the staff and manager groups (SHADE decision 0070). */
+export const Location = z.object({
+  id: Id,
+  name: z.string()
+})
+export type Location = z.infer<typeof Location>
+
+/** A new location, as an admin names it. */
+export const LocationInput = z.object({
+  name: z.string().trim().min(1).max(120)
+}).strict()
+
 export const Appointment = z.object({
   id: Id,
+  /** Where it takes place; null when the business has no locations (or it was removed). */
+  location: Location.nullable(),
   start: Timestamp,
   end: Timestamp,
   name: z.string(),
@@ -38,6 +52,8 @@ export const BookInput = z.object({
   note: z.string().trim().max(1000).default(''),
   /** The page's language, for the confirmation email. */
   locale: z.string().max(10).optional(),
+  /** Where, when the business has locations (then required): one of `GET /slots`'s `locations`. */
+  location: Id.optional(),
   /** Honeypot: people leave it empty; the service drops filled-in bookings quietly. */
   website: z.string().max(500).optional(),
   /** Milliseconds the form was open; very fast bookings are bots. */
@@ -62,3 +78,22 @@ export const ListAppointmentsQuery = z.object({
   /** Also the canceled ones. */
   all: z.stringbool().optional()
 })
+
+/**
+ * What a manager on the site sends to give or take the staff group of one of their locations (SHADE decision 0070): the
+ * person's account by email address. Core checks that they may.
+ */
+export const StaffMemberInput = z.object({
+  email: z.email().max(254),
+  location: Id,
+  take: z.boolean().optional()
+}).strict()
+export type StaffMemberInput = z.infer<typeof StaffMemberInput>
+
+/** A location as a signed-in staff member or manager sees it on the site: what they may do there. */
+export interface StaffLocation extends Location {
+  /** Cancel appointments here (`bookings.manage`). */
+  manage: boolean
+  /** Give and take the staff group here (`staff.assign`). */
+  assign: boolean
+}

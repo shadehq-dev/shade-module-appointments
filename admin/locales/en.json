@@ -4,7 +4,8 @@
     "sidebar": "Appointments",
     "tabs": {
       "upcoming": "Upcoming",
-      "hours": "Opening hours"
+      "hours": "Opening hours",
+      "locations": "Locations"
     },
     "empty": "No appointments from today on.",
     "hoursIntro": "Visitors can book the times in these hours. Changing them leaves existing appointments as they are.",
@@ -40,6 +41,18 @@
     "canceled": "Canceled",
     "email": {
       "source": "Appointments"
+    },
+    "locations": {
+      "intro": "With locations, visitors choose one when they book. Staff and managers of a location see its appointments on your site, on a page with the staff block: give them the group (appointments:staff or appointments:manager, for the location) on their screen under Visitors. Managers can then make others staff there themselves.",
+      "empty": "No locations: appointments are the business's as a whole.",
+      "name": "Name of the location",
+      "add": "Add location",
+      "added": "Location added",
+      "remove": "Remove",
+      "removeTitle": "Remove the location {name}?",
+      "removeDescription": "Its appointments stay, without a location. Staff and managers given their group for it no longer see them.",
+      "removed": "Location removed",
+      "failed": "Could not change the locations"
     }
   }
 }

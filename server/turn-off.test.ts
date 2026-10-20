@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
-import { appointmentsBookings } from './appointments.sql'
+import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import {
   createEntry,
   deletePluginBackup,
@@ -100,7 +100,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     expect(impact).toMatchObject({
       enabled: true,
       blocks: [{ collection: 'pages', id: page.id, title: 'Afspraak', in: ['latest'] }],
-      data: [{ table: 'appointments_bookings', rows: 1 }],
+      data: [{ table: 'appointments_bookings', rows: 1 }, { table: 'appointments_locations', rows: 0 }],
       guards: [],
       holdsData: true
     })
@@ -164,6 +164,21 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     expect(await listPluginBackups(admin())).toEqual([])
     const actions = (await test.db.select({ action: tables.auditLog.action }).from(tables.auditLog)).map(entry => entry.action)
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
+  })
+
+  it('takes its visitor groups with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0070)', async () => {
+    const [mia] = await test.db.insert(tables.visitors).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
+    const [zuid] = await test.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
+    await test.db.insert(tables.visitorMemberships).values([
+      { visitorId: mia!.id, groupName: 'appointments:manager', scope: zuid!.id },
+      { visitorId: mia!.id, groupName: 'other:fan', scope: null }
+    ])
+    const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
+    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { visitor_memberships: [{ groupName: 'appointments:manager', scope: zuid!.id }] } })
+    // Installed again, nobody has its groups until they are given again.
+    expect((await test.db.select().from(tables.visitorMemberships)).map(row => row.groupName)).toEqual(['other:fan'])
+    await deletePluginBackup(admin(), backup.id)
+    await test.db.delete(tables.visitors)
   })
 
   it('stops at a guard that blocks', async () => {

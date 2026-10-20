@@ -33,6 +33,8 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   // The form with its times meets WCAG 2.1 AA (decision 0019), like SHADE's own pages.
   await expectAccessible(page)
   await first.check()
+  // The business has locations (e2e/site-seed.ts): one is chosen.
+  await form.getByLabel('Vestiging').selectOption({ label: 'Zuid' })
   await form.getByLabel('Naam').fill('Ann de Vries')
   await form.getByLabel('E-mail').fill('ann@example.test')
   await page.waitForTimeout(3100)
@@ -46,6 +48,6 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   await page.getByLabel('Password').fill(admin.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).not.toHaveURL(/\/login/)
-  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string }[]
-  expect(appointments).toMatchObject([{ name: 'Ann de Vries', start }])
+  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string, location: { name: string } | null }[]
+  expect(appointments.filter(appointment => appointment.name === 'Ann de Vries')).toMatchObject([{ start, location: { name: 'Zuid' } }])
 })

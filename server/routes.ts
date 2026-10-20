@@ -1,11 +1,28 @@
 import { parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { BookInput, ListAppointmentsQuery, SlotsQuery } from '../shared/schema'
-import { book, cancelAppointment, cancelOwnAppointment, getOpeningHours, listAppointments, listSlots, soonCount, updateOpeningHours } from './service'
+import { BookInput, ListAppointmentsQuery, LocationInput, SlotsQuery, StaffMemberInput } from '../shared/schema'
+import {
+  book,
+  cancelAppointment,
+  cancelOwnAppointment,
+  changeStaff,
+  createLocation,
+  deleteLocation,
+  getOpeningHours,
+  listAppointments,
+  listLocations,
+  listSlots,
+  soonCount,
+  staffAppointments,
+  staffCancel,
+  staffLocations,
+  updateOpeningHours
+} from './service'
 import { cancelPage } from './cancel-page'
 
 /**
- * Thin: parse, call the service, return. `public` routes are served at /api/v1/visitor/appointments/* (the site's
- * booking block), the rest at /api/plugins/appointments/* (the admin).
+ * Thin: parse, call the service, return. `public` and visitor routes are served at /api/v1/visitor/appointments/* (the
+ * site's booking and staff blocks), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
+ * ability of the visitor's groups (SHADE decision 0070), which SHADE checks before the handler runs.
  */
 export const routes: PluginRoute[] = [
   {
@@ -37,6 +54,55 @@ export const routes: PluginRoute[] = [
     rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'ip' },
     rawBody: true,
     handler: async (ctx, request) => cancelPage(await cancelOwnAppointment(ctx, ownCancel(request.query)), '')
+  },
+  // Staff and managers of a location, signed in on the site (SHADE decision 0070).
+  {
+    method: 'GET',
+    path: '/staff/locations',
+    auth: 'visitor',
+    doc: { summary: 'The locations where the signed-in visitor is staff or a manager, and what they may do there' },
+    handler: (ctx, request) => staffLocations(ctx, request.visitor)
+  },
+  {
+    method: 'GET',
+    path: '/staff/appointments',
+    auth: { visitor: 'bookings.read' },
+    doc: { summary: 'The appointments from today on at the locations of the visitor' },
+    handler: (ctx, request) => staffAppointments(ctx, request.visitor)
+  },
+  {
+    method: 'POST',
+    path: '/staff/appointments/:id/cancel',
+    auth: { visitor: 'bookings.manage' },
+    rateLimit: { limit: 30, windowMs: 60_000, key: 'visitor' },
+    doc: { summary: 'Cancels an appointment at one of the locations of the visitor' },
+    handler: (ctx, request) => staffCancel(ctx, request.visitor, request.params.id ?? '')
+  },
+  {
+    method: 'POST',
+    path: '/staff/members',
+    auth: { visitor: 'staff.assign' },
+    rateLimit: { limit: 20, windowMs: 60_000, key: 'visitor' },
+    doc: { summary: 'A manager gives or takes the staff group of one of their locations', body: StaffMemberInput },
+    handler: (ctx, request) => changeStaff(ctx, request.visitor, request.body)
+  },
+  {
+    method: 'GET',
+    path: '/locations',
+    handler: ctx => listLocations(ctx)
+  },
+  {
+    method: 'POST',
+    path: '/locations',
+    handler: (ctx, request) => createLocation(ctx, parseInput(LocationInput, request.body))
+  },
+  {
+    method: 'DELETE',
+    path: '/locations/:id',
+    handler: async (ctx, request) => {
+      await deleteLocation(ctx, request.params.id ?? '')
+      return { deleted: true }
+    }
   },
   {
     method: 'GET',

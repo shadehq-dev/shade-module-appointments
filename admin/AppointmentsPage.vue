@@ -2,10 +2,12 @@
 /**
  * Admin page of the appointments plugin, at /plugins/appointments/appointments: the appointments from today on (cancel
  * one: the visitor gets an email; *Show canceled* lists those too), and the opening hours visitors can book in (the
- * scheduling service's editor). Times are in the site's time zone.
+ * scheduling service's editor), and the business's locations: visitors choose one when booking, and staff and managers
+ * of a location see its appointments on the site (SHADE decision 0070; give them their group on the visitor's screen).
+ * Times are in the site's time zone.
  */
 import type { CalendarSettings } from '@shadestack/plugin-sdk/shared'
-import type { Appointment } from '../shared/schema'
+import type { Appointment, Location } from '../shared/schema'
 
 const { t, locale } = useI18n()
 const can = useCan()
@@ -13,11 +15,43 @@ const toast = useToast()
 const confirm = useConfirm()
 useSeoMeta({ title: () => t('appointments.title') })
 
-const tab = ref<'upcoming' | 'hours'>('upcoming')
+const tab = ref<'upcoming' | 'hours' | 'locations'>('upcoming')
 const showCanceled = ref(false)
 const { data: appointments, refresh } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
 const { data: hours, refresh: refreshHours } = await useFetch<CalendarSettings & { timeZone: string }>('/api/plugins/appointments/opening-hours')
 const saving = ref(false)
+const { data: locations, refresh: refreshLocations } = await useFetch<Location[]>('/api/plugins/appointments/locations', { default: () => [] })
+const newLocation = ref('')
+
+async function addLocation() {
+  const name = newLocation.value.trim()
+  if (!name) return
+  try {
+    await $fetch('/api/plugins/appointments/locations', { method: 'POST', body: { name } })
+    newLocation.value = ''
+    await refreshLocations()
+    toast.add({ title: t('appointments.locations.added'), color: 'success' })
+  } catch (error) {
+    toast.add({ title: t('appointments.locations.failed'), description: apiErrorMessage(error), color: 'error' })
+  }
+}
+
+async function removeLocation(location: Location) {
+  const ok = await confirm({
+    title: t('appointments.locations.removeTitle', { name: location.name }),
+    description: t('appointments.locations.removeDescription'),
+    confirmLabel: t('appointments.locations.remove'),
+    danger: true
+  })
+  if (!ok) return
+  try {
+    await $fetch(`/api/plugins/appointments/locations/${location.id}`, { method: 'DELETE' })
+    await refreshLocations()
+    toast.add({ title: t('appointments.locations.removed'), color: 'success' })
+  } catch (error) {
+    toast.add({ title: t('appointments.locations.failed'), description: apiErrorMessage(error), color: 'error' })
+  }
+}
 
 const timeZone = computed(() => hours.value?.timeZone ?? 'Europe/Amsterdam')
 // The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
@@ -75,7 +109,7 @@ async function saveHours(settings: CalendarSettings) {
       <UDashboardToolbar>
         <UTabs
           v-model="tab"
-          :items="[{ label: t('appointments.tabs.upcoming'), value: 'upcoming' }, { label: t('appointments.tabs.hours'), value: 'hours' }]"
+          :items="[{ label: t('appointments.tabs.upcoming'), value: 'upcoming' }, { label: t('appointments.tabs.hours'), value: 'hours' }, { label: t('appointments.tabs.locations'), value: 'locations' }]"
           :content="false"
           size="sm"
         />
@@ -110,6 +144,7 @@ async function saveHours(settings: CalendarSettings) {
                       size="sm"
                     />
                   </span>
+                  <span v-if="appointment.location" class="text-muted">{{ appointment.location.name }}</span>
                   <a :href="`mailto:${appointment.email}`" class="text-primary">{{ appointment.email }}</a>
                   <span v-if="appointment.phone" class="text-muted">{{ appointment.phone }}</span>
                   <p v-if="appointment.note" class="whitespace-pre-wrap text-muted">
@@ -130,6 +165,32 @@ async function saveHours(settings: CalendarSettings) {
               </li>
             </ul>
           </section>
+        </template>
+
+        <template v-else-if="tab === 'locations'">
+          <p class="text-sm text-muted">
+            {{ t('appointments.locations.intro') }}
+          </p>
+          <UEmpty v-if="!locations.length" icon="i-lucide-map-pin" :description="t('appointments.locations.empty')" />
+          <ul v-else class="flex flex-col divide-y divide-default rounded-md border border-default">
+            <li v-for="location in locations" :key="location.id" class="flex items-center justify-between gap-4 p-3" data-testid="appointment-location">
+              <span class="font-medium text-highlighted">{{ location.name }}</span>
+              <UButton
+                v-if="can('appointments.manage')"
+                :label="t('appointments.locations.remove')"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                @click="removeLocation(location)"
+              />
+            </li>
+          </ul>
+          <form v-if="can('appointments.manage')" class="flex items-end gap-2" @submit.prevent="addLocation">
+            <UFormField :label="t('appointments.locations.name')" class="flex-1">
+              <UInput v-model="newLocation" :maxlength="120" class="w-full" />
+            </UFormField>
+            <UButton type="submit" :label="t('appointments.locations.add')" :disabled="!newLocation.trim()" />
+          </form>
         </template>
 
         <template v-else-if="hours">

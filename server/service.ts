@@ -1,13 +1,15 @@
 import { timingSafeEqual } from 'node:crypto'
-import { and, asc, eq, gte, lt } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   addDays,
   assertCan,
+  assignVisitorGroup,
   availableSlots,
   cancelBooking,
   ensureCalendar,
   getPluginSettings,
+  inScope,
   localParts,
   normalizeUuid,
   notFound,
@@ -21,11 +23,12 @@ import {
   zonedInstant,
   type Calendar,
   type CalendarSettings,
+  type PluginVisitor,
   type ServiceContext,
   type Slot
 } from '@shadestack/plugin-sdk/server'
-import { BookInput, SlotsQuery, type Appointment } from '../shared/schema'
-import { appointmentsBookings } from './appointments.sql'
+import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema'
+import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
 
 /*
@@ -39,8 +42,9 @@ type Row = typeof appointmentsBookings.$inferSelect
 /** Bookings faster than this after the form loaded are bots. */
 const MIN_FILL_MS = 3000
 
-const toAppointment = (row: Row): Appointment => ({
+const toAppointment = (row: Row, locations: ReadonlyMap<string, string> = new Map()): Appointment => ({
   id: row.id,
+  location: row.locationId ? { id: row.locationId, name: locations.get(row.locationId) ?? '' } : null,
   start: toIso(row.startsAt),
   end: toIso(row.endsAt),
   name: row.name,
@@ -51,6 +55,24 @@ const toAppointment = (row: Row): Appointment => ({
   consent: row.consent ?? null,
   createdAt: toIso(row.createdAt)
 })
+
+/** The names of the locations rows refer to, by id. */
+async function locationNames(db: ServiceContext['db'], rows: readonly Row[]): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.flatMap(row => (row.locationId ? [row.locationId] : [])))]
+  if (!ids.length) return new Map()
+  const found = await db.select().from(appointmentsLocations).where(inArray(appointmentsLocations.id, ids))
+  return new Map(found.map(location => [location.id, location.name]))
+}
+
+/** Rows as appointments, with their locations' names. */
+async function appointmentsOf(db: ServiceContext['db'], rows: readonly Row[]): Promise<Appointment[]> {
+  const names = await locationNames(db, rows)
+  return rows.map(row => toAppointment(row, names))
+}
+
+/** The business's locations, by name. */
+const allLocations = async (db: ServiceContext['db']): Promise<Location[]> =>
+  db.select({ id: appointmentsLocations.id, name: appointmentsLocations.name }).from(appointmentsLocations).orderBy(asc(appointmentsLocations.name), asc(appointmentsLocations.id))
 
 /** The plugin's one calendar. */
 export const calendarOf = (ctx: ServiceContext): Promise<Calendar> => ensureCalendar(ctx, 'appointments', 'default', 'Appointments')
@@ -92,7 +114,7 @@ const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext =
  * Free times between two local dates (in the site's time zone), with that time zone for showing them, and the last
  * date that can be booked (`lastDate`), so the booking block knows when there is no "later". **Public.**
  */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, slots: Slot[] }> {
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, locations: Location[], slots: Slot[] }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
   const today = localParts(now, calendar.timeZone).date
@@ -100,7 +122,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
   const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
   const slots = from <= to ? await availableSlots(ctx, calendar.id, { from, to }, now) : []
   const requireConsent = (await getPluginSettings(ctx, 'appointments')).requireConsent === true
-  return { timeZone: calendar.timeZone, from, to, lastDate: addDays(today, calendar.settings.daysAhead), requireConsent, slots }
+  return { timeZone: calendar.timeZone, from, to, lastDate: addDays(today, calendar.settings.daysAhead), requireConsent, locations: await allLocations(ctx.db), slots }
 }
 
 /**
@@ -119,6 +141,11 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   if ((await getPluginSettings(ctx, 'appointments')).requireConsent === true && !parsed.consent) {
     throw validation('Invalid input', [{ path: 'consent', message: 'Agree to how your details are used to book' }])
   }
+  // Where: one of the business's locations, when it has any.
+  const locations = await allLocations(ctx.db)
+  if (locations.length && !locations.some(location => location.id === parsed.location)) {
+    throw validation('Invalid input', [{ path: 'location', message: 'Choose a location' }])
+  }
 
   const calendar = await calendarOf(ctx)
   const id = crypto.randomUUID()
@@ -127,6 +154,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
     const [inserted] = await tx.insert(appointmentsBookings).values({
       id,
       bookingId: booking.id,
+      locationId: locations.length ? parsed.location! : null,
       startsAt: new Date(booking.start),
       endsAt: new Date(booking.end),
       name: parsed.name,
@@ -205,7 +233,7 @@ export async function listAppointments(ctx: ServiceContext, options: { all?: boo
   const rows = await ctx.db.select().from(appointmentsBookings)
     .where(and(gte(appointmentsBookings.startsAt, startOfDay), options.all ? undefined : eq(appointmentsBookings.status, 'confirmed')))
     .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
-  return rows.map(toAppointment)
+  return appointmentsOf(ctx.db, rows)
 }
 
 /**
@@ -217,19 +245,109 @@ export async function cancelAppointment(ctx: ServiceContext, id: string): Promis
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key)) : []
   if (!current) throw notFound('Appointment not found')
-  if (current.status === 'canceled') return toAppointment(current)
+  return cancelRow(ctx, current, { action: 'appointments.manage', summary: 'Canceled an appointment' })
+}
+
+/** Cancels an appointment the caller may cancel: the record and its time in one transaction, audited; the visitor emailed. */
+async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: string, summary: string, meta?: Record<string, unknown> }): Promise<Appointment> {
+  const names = await locationNames(ctx.db, [current])
+  if (current.status === 'canceled') return toAppointment(current, names)
   const row = await ctx.db.transaction(async (tx) => {
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
     await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), current.bookingId, 'appointments')
-    await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment', targetId: current.id, summary: 'Canceled an appointment' })
+    await recordAudit(tx, ctx, { action: audit.action, targetType: 'appointment', targetId: current.id, summary: audit.summary, ...(audit.meta ? { meta: audit.meta } : {}) })
     return updated!
   })
   try {
-    await notifyCanceled(ctx, { ...toAppointment(row), locale: row.locale }, await emailContext(ctx, await calendarOf(ctx)))
+    await notifyCanceled(ctx, { ...toAppointment(row, names), locale: row.locale }, await emailContext(ctx, await calendarOf(ctx)))
   } catch (error) {
     console.error('[appointments] cancellation email failed', error)
   }
-  return toAppointment(row)
+  return toAppointment(row, names)
+}
+
+// ─── locations ───────────────────────────────────────────────────────────────────────────────────
+
+/** The business's locations, by name. Permission `appointments.read`. */
+export async function listLocations(ctx: ServiceContext): Promise<Location[]> {
+  assertCan(ctx.actor, 'appointments.read')
+  return allLocations(ctx.db)
+}
+
+/** Adds a location. Permission `appointments.manage`. Audited. */
+export async function createLocation(ctx: ServiceContext, input: unknown): Promise<Location> {
+  assertCan(ctx.actor, 'appointments.manage')
+  const { name } = parseInput(LocationInput, input)
+  return ctx.db.transaction(async (tx) => {
+    const [row] = await tx.insert(appointmentsLocations).values({ name }).returning()
+    await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment-location', targetId: row!.id, summary: `Added the location ${name}` })
+    return { id: row!.id, name: row!.name }
+  })
+}
+
+/**
+ * Removes a location. Permission `appointments.manage`. NOT_FOUND. Its appointments stay, without a location; the
+ * staff and managers given their group for it see nothing of it any more.
+ */
+export async function deleteLocation(ctx: ServiceContext, id: string): Promise<void> {
+  assertCan(ctx.actor, 'appointments.manage')
+  const key = normalizeUuid(id)
+  await ctx.db.transaction(async (tx) => {
+    const [row] = key ? await tx.delete(appointmentsLocations).where(eq(appointmentsLocations.id, key)).returning() : []
+    if (!row) throw notFound('Location not found')
+    await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment-location', targetId: row.id, summary: `Removed the location ${row.name}` })
+  })
+}
+
+// ─── staff and managers on the site (SHADE decision 0070) ────────────────────────────────────────
+
+/**
+ * The locations where the signed-in visitor is staff or a manager, with what they may do there: from their groups,
+ * which SHADE read for this request. Nothing for a visitor without one.
+ */
+export async function staffLocations(ctx: ServiceContext, visitor: PluginVisitor | undefined): Promise<StaffLocation[]> {
+  const scopes = new Map<string, Set<string>>()
+  for (const group of visitor?.groups ?? []) {
+    if (group.scope) scopes.set(group.scope, new Set([...scopes.get(group.scope) ?? [], ...group.abilities]))
+  }
+  if (!scopes.size) return []
+  const rows = await ctx.db.select().from(appointmentsLocations).where(inArray(appointmentsLocations.id, [...scopes.keys()])).orderBy(asc(appointmentsLocations.name))
+  return rows.map(row => ({ id: row.id, name: row.name, manage: scopes.get(row.id)!.has('bookings.manage'), assign: scopes.get(row.id)!.has('staff.assign') }))
+}
+
+/**
+ * The appointments from the start of today on at the locations where the visitor may read them (`bookings.read`), with
+ * the time zone they are shown in:
+ * `inScope` keeps a staff member of one location from reading another's. Canceled ones too, marked.
+ */
+export async function staffAppointments(ctx: ServiceContext, visitor: PluginVisitor | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
+  const where = inScope(appointmentsBookings.locationId, visitor, 'bookings.read')
+  const calendar = await calendarOf(ctx)
+  const rows = await ctx.db.select().from(appointmentsBookings)
+    .where(and(where, gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
+    .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
+  return { timeZone: calendar.timeZone, appointments: await appointmentsOf(ctx.db, rows) }
+}
+
+/**
+ * A staff member cancels an appointment at a location where they may (`bookings.manage`); another location's is not
+ * found, as an unknown one. The visitor who booked is emailed. Audited, naming the staff member's account.
+ */
+export async function staffCancel(ctx: ServiceContext, visitor: PluginVisitor | undefined, id: string): Promise<Appointment> {
+  const where = inScope(appointmentsBookings.locationId, visitor, 'bookings.manage')
+  const key = normalizeUuid(id)
+  const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key))) : []
+  if (!current) throw notFound('Appointment not found')
+  return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { visitor: visitor?.id } })
+}
+
+/**
+ * A manager gives or takes the staff group of one of their locations (`staff.assign`), by the person's account address.
+ * SHADE checks that they may: only staff, only in a location where they are a manager, never themselves.
+ */
+export async function changeStaff(ctx: ServiceContext, visitor: PluginVisitor | undefined, input: unknown): Promise<{ changed: boolean }> {
+  const change = parseInput(StaffMemberInput, input)
+  return assignVisitorGroup(ctx, visitor, { visitor: { email: change.email }, group: 'staff', scope: change.location, ...(change.take ? { take: true } : {}) })
 }
 
 /** The opening hours, and the site's time zone they are in. Permission `appointments.read`. */

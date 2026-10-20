@@ -4,6 +4,7 @@
  * - The free times load in the browser from the visitor API (its address is in the page's `shade-visitor-api`
  *   meta tag), so they are always current on a static site. They are radio buttons grouped per day: keyboard and
  *   screen reader friendly without a calendar widget.
+ * - When the business has locations, a choice of location first (required then).
  * - Then a short form (name, email, phone, note) posted as JSON; the result shows in an aria-live region.
  * - A honeypot field bots fill in; styled with theme variables only.
  */
@@ -18,8 +19,8 @@ const locale = (context.locale ?? 'nl').slice(0, 2)
 
 /** The block's own words, in the page's language (Dutch and English, decision 0019; English otherwise). */
 const WORDS = {
-  nl: { times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.', consent: 'Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.', website: 'Laat dit veld leeg' },
-  en: { times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.', consent: 'I agree to my details being used for this appointment.', website: 'Leave this field empty' }
+  nl: { location: 'Vestiging', chooseLocation: 'Kies een vestiging', times: 'Kies een tijd', loading: 'Vrije tijden laden…', none: 'Er zijn de komende tijd geen vrije tijden.', later: 'Later', earlier: 'Eerder', name: 'Naam', email: 'E-mail', phone: 'Telefoon (optioneel)', note: 'Opmerking (optioneel)', pick: 'Kies eerst een tijd.', sending: 'Bezig met boeken…', taken: 'Die tijd is net geboekt. Kies een andere tijd.', tooMany: 'Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.', failed: 'Het boeken is niet gelukt. Controleer de velden en probeer het opnieuw.', offline: 'Het boeken is niet gelukt. Probeer het later opnieuw.', consent: 'Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.', website: 'Laat dit veld leeg' },
+  en: { location: 'Location', chooseLocation: 'Choose a location', times: 'Choose a time', loading: 'Loading free times…', none: 'There are no free times coming up.', later: 'Later', earlier: 'Earlier', name: 'Name', email: 'Email', phone: 'Phone (optional)', note: 'Note (optional)', pick: 'Choose a time first.', sending: 'Booking…', taken: 'That time was just booked. Please choose another.', tooMany: 'You just booked a few times. Please try again in a few minutes.', failed: 'The booking did not go through. Check the fields and try again.', offline: 'The booking did not go through. Please try again later.', consent: 'I agree to my details being used for this appointment.', website: 'Leave this field empty' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 ---
@@ -36,6 +37,12 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
     data-words={JSON.stringify(words)}
     novalidate
   >
+    <div class="booking__field" data-location hidden>
+      <label for={field('location')}>{words.location} <span aria-hidden="true">*</span></label>
+      <select id={field('location')} name="location">
+        <option value="">{words.chooseLocation}</option>
+      </select>
+    </div>
     <fieldset class="booking__times">
       <legend>{words.times}</legend>
       <div class="booking__days" data-days-list>{words.loading}</div>
@@ -97,7 +104,15 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
         const query = new URLSearchParams({ offset: String(offset), days: String(span) })
         const response = await fetch(`${api}/api/v1/visitor/appointments/slots?${query}`)
         if (!response.ok) throw new Error(String(response.status))
-        const { timeZone, to, lastDate, requireConsent, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, requireConsent?: boolean, slots: Slot[] }
+        const { timeZone, to, lastDate, requireConsent, locations, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, requireConsent?: boolean, locations?: { id: string, name: string }[], slots: Slot[] }
+        // The business's locations: one must be chosen when there are any.
+        const where = form.querySelector<HTMLElement>('[data-location]')!
+        const select = where.querySelector('select')!
+        if (locations?.length && select.options.length === 1) {
+          for (const location of locations) select.append(new Option(location.name, location.id))
+        }
+        where.hidden = !locations?.length
+        select.required = !!locations?.length
         // The business requires consent: the checkbox shows even when the block has no label of its own.
         if (requireConsent) {
           const consent = form.querySelector<HTMLElement>('[data-consent]')!
@@ -166,6 +181,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
         note: String(data.get('note') ?? ''),
         website: String(data.get('website') ?? ''),
         locale,
+        ...(data.get('location') ? { location: String(data.get('location')) } : {}),
         elapsedMs: Date.now() - loadedAt,
         // The consent the visitor ticked, as the text they saw: kept with the appointment (known issue 2.8).
         ...(() => {
@@ -298,6 +314,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
     gap: var(--space-1);
   }
   .booking__field input,
+  .booking__field select,
   .booking__field textarea {
     font: inherit;
     padding: var(--space-2) var(--space-3);
@@ -305,6 +322,10 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
     border-radius: var(--radius);
     background: var(--color-background);
     color: var(--color-text);
+  }
+  /* The location choice shows only when the business has locations: `hidden` wins over the field's display. */
+  .booking__field[hidden] {
+    display: none;
   }
   .booking__honeypot {
     position: absolute;

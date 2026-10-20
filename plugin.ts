@@ -1,17 +1,21 @@
 import { lt, sql } from 'drizzle-orm'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { bookingBlock } from './shared/block'
+import { staffBlock } from './shared/staff-block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
-import { appointmentsBookings } from './server/appointments.sql'
+import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql'
 import { routes } from './server/routes'
 import { upcomingCount } from './server/service'
 
 export * from './shared/block'
+export * from './shared/staff-block'
 export * from './shared/schema'
 
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
- * bookings in the admin. The first plugin on the scheduling service (decision 0012); confirmations by email.
+ * bookings in the admin. The first plugin on the scheduling service (decision 0012); confirmations by email. A
+ * business with locations has staff and managers on the site (SHADE decision 0070): staff see and cancel the
+ * appointments of their location, managers also give and take the staff group there.
  */
 export default definePlugin({
   name: 'appointments',
@@ -36,11 +40,17 @@ export default definePlugin({
   },
 
   db: {
-    tables: { appointmentsBookings },
+    tables: { appointmentsBookings, appointmentsLocations },
     migrationsFolder: 'migrations'
   },
 
   server: { routes },
+
+  // Given per location by an admin on the visitor's screen; a manager gives and takes staff in their own location.
+  visitorGroups: {
+    staff: { scope: 'locations', abilities: ['bookings.read', 'bookings.manage'] },
+    manager: { scope: 'locations', includes: ['staff'], abilities: ['staff.assign'], assigns: ['staff'] }
+  },
 
   admin: {
     locales: 'admin/locales',
@@ -61,7 +71,7 @@ export default definePlugin({
   },
 
   blocks: {
-    definitions: [bookingBlock]
+    definitions: [bookingBlock, staffBlock]
   },
 
   // Switching off with appointments in the next day would leave visitors without word (decision 0011).
