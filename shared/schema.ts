@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { ConsentText, GivenConsent, Id, Timestamp } from '@shadecms/plugin-sdk/shared'
+import { ConsentText, GivenConsent, Id, Timestamp } from '@shadestack/plugin-sdk/shared'
 
 /** The plugin's permission names, registered at runtime by the loader (manifest `permissions`). */
 export const APPOINTMENTS_ACTIONS = [
@@ -7,7 +7,7 @@ export const APPOINTMENTS_ACTIONS = [
   'appointments.manage'
 ] as const
 
-declare module '@shadecms/plugin-sdk/shared' {
+declare module '@shadestack/plugin-sdk/shared' {
   interface ActionRegistry {
     'appointments.read': true
     'appointments.manage': true

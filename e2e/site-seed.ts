@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm'
-import { ensureCalendar, updateCalendar, type ServiceContext } from '@shadecms/plugin-sdk/server'
+import { ensureCalendar, updateCalendar, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createEntry,
   publishEntry,
   tables
-} from '@shadecms/plugin-sdk/testing'
+} from '@shadestack/plugin-sdk/testing'
 
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):

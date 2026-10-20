@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { setUpEmail } from '@shadecms/e2e/helpers'
+import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   // Email must be set up before the plugin can be switched on.
