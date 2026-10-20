@@ -1,3 +1,5 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/brand/shade-logo-white.svg"><img src=".github/brand/shade-logo-ink.svg" alt="SHADE" height="40"></picture>
+
 # Appointments
 
 A SHADE plugin (`appointments`): visitors book a free time on the website, the business keeps its opening hours and
