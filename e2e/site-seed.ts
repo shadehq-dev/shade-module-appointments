@@ -50,8 +50,8 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
     people[email] = person!
   }
   await ctx.db.insert(tables.visitorMemberships).values([
-    { visitorId: people[STAFF.manager]!.id, groupName: 'appointments:manager', scope: zuid!.id },
-    { visitorId: people[STAFF.staff]!.id, groupName: 'appointments:staff', scope: noord!.id }
+    { visitorId: people[STAFF.manager]!.id, groupName: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
+    { visitorId: people[STAFF.staff]!.id, groupName: 'appointments:staff', scope: noord!.id, scopeTable: 'locations' }
   ])
 
   const page = await createEntry(ctx, 'pages', { data: { title: 'Maak een afspraak', slug: 'maak-een-afspraak', content: [

@@ -28,6 +28,7 @@ import {
   noopHooks,
   pluginContext,
   setPluginSwitch,
+  visitorRouteContext,
   type EmailDriver,
   type TestDatabase
 } from '@shadestack/plugin-sdk/testing'
@@ -295,7 +296,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   /** A confirmed visitor account, with these groups of the plugin (as an admin gives them on the visitor's screen). */
   async function member(email: string, groups: { group: 'staff' | 'manager', scope: string }[] = []) {
     const [account] = await test.db.insert(tables.visitors).values({ email, name: email.split('@')[0]!, emailVerified: true }).returning()
-    for (const { group, scope } of groups) await test.db.insert(tables.visitorMemberships).values({ visitorId: account!.id, groupName: `appointments:${group}`, scope })
+    for (const { group, scope } of groups) await test.db.insert(tables.visitorMemberships).values({ visitorId: account!.id, groupName: `appointments:${group}`, scope, scopeTable: 'locations' })
     return account!
   }
   /** The visitor as a staff route gets them: SHADE reads their groups for each request. */
@@ -345,15 +346,15 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const max = await member('max@example.org')
     const manager = asVisitor(mia, [{ group: 'manager', scope: zuid.id }])
     expect(await staffLocations(context(null), manager)).toEqual([{ id: zuid.id, name: 'Zuid', manage: true, assign: true }])
-    expect(await changeStaff(context(null), manager, { email: 'max@example.org', location: zuid.id })).toEqual({ changed: true })
+    expect(await changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id })).toEqual({ changed: true })
     const groups = async () => (await test.db.select().from(tables.visitorMemberships).where(eq(tables.visitorMemberships.visitorId, max.id))).map(row => [row.groupName, row.scope])
     expect(await groups()).toEqual([['appointments:staff', zuid.id]])
-    await expect(changeStaff(context(null), manager, { email: 'max@example.org', location: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(context(null), manager, { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(context(null), manager, { email: 'nobody@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'nobody@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
     // Staff give nothing.
-    await expect(changeStaff(context(null), asVisitor(max, [{ group: 'staff', scope: zuid.id }]), { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect(await changeStaff(context(null), manager, { email: 'max@example.org', location: zuid.id, take: true })).toEqual({ changed: true })
+    await expect(changeStaff(visitorRouteContext(context(null), max), asVisitor(max, [{ group: 'staff', scope: zuid.id }]), { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id, take: true })).toEqual({ changed: true })
     expect(await groups()).toEqual([])
   })
 })

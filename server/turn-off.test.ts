@@ -170,7 +170,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     const [mia] = await test.db.insert(tables.visitors).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
     const [zuid] = await test.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
     await test.db.insert(tables.visitorMemberships).values([
-      { visitorId: mia!.id, groupName: 'appointments:manager', scope: zuid!.id },
+      { visitorId: mia!.id, groupName: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
       { visitorId: mia!.id, groupName: 'other:fan', scope: null }
     ])
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
