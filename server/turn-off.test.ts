@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
+// Pages with blocks are the website plugin's (decision 0059): loaded beside this one.
+import website from 'shade-plugin-website'
+import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import {
   createEntry,
@@ -57,9 +60,9 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
   beforeAll(async () => {
     test = await createTestDatabase()
     // The content model first: loading the plugins registers it again with theirs (SHADE's cleanup step 6).
-    registerCollections(builtinCollections)
-    registerCollectionActions(builtinCollections)
-    await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
+    registerCollections([...builtinCollections, ...websiteCollections])
+    registerCollectionActions([...builtinCollections, ...websiteCollections])
+    await loadPlugins([website, appointments], { db: test.db, migrate: true, pluginsDir })
   })
   afterAll(async () => {
     setPluginSwitch([], [])
@@ -70,6 +73,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
   beforeEach(async () => {
     await test.db.delete(tables.plugins)
     await test.db.delete(appointmentsBookings)
+    await test.db.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
     await refreshPluginSwitch(test.db)
     // Appointments need email and somewhere to send bookings before they can be switched on.
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
@@ -93,13 +97,13 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
   it('reports what switching off affects', async () => {
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    const page = await createEntry(admin(), 'pages', { data: { title: 'Afspraak', slug: 'afspraak-1', content: [form('f1')] } })
+    const page = await createEntry(admin(), PAGES, { data: { title: 'Afspraak', slug: 'afspraak-1', content: [form('f1')] } })
     await submission()
 
     const impact = await getPluginImpact(admin(), 'appointments')
     expect(impact).toMatchObject({
       enabled: true,
-      blocks: [{ collection: 'pages', id: page.id, title: 'Afspraak', in: ['latest'] }],
+      blocks: [{ collection: PAGES, id: page.id, title: 'Afspraak', in: ['latest'] }],
       data: [{ table: 'appointments_bookings', rows: 1 }, { table: 'appointments_locations', rows: 0 }],
       guards: [],
       holdsData: true
@@ -108,7 +112,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
   it('asks for the name when data is kept, and can remove the blocks', async () => {
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    const page = await createEntry(admin(), 'pages', { data: { title: 'Afspraak', slug: 'afspraak-2', content: [form('f1')] } })
+    const page = await createEntry(admin(), PAGES, { data: { title: 'Afspraak', slug: 'afspraak-2', content: [form('f1')] } })
     await submission()
 
     // The plain switch refuses: the data needs the typed confirmation.
@@ -118,9 +122,9 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     const after = await turnOffPlugin(admin(), 'appointments', { blocks: 'remove', confirm: 'appointments' })
     expect(after).toMatchObject({ enabled: false, blocks: [], holdsData: true })
     expect(isPluginOn('appointments')).toBe(false)
-    expect(((await getEntry(admin(), 'pages', page.id)).data.content as NodeTree).nodes).toEqual([])
+    expect(((await getEntry(admin(), PAGES, page.id)).data.content as NodeTree).nodes).toEqual([])
     // Off, data kept.
-    expect((await listPlugins(admin()))[0]).toMatchObject({ enabled: false, holdsData: true })
+    expect((await listPlugins(admin())).find(plugin => plugin.name === 'appointments')).toMatchObject({ enabled: false, holdsData: true })
   })
 
   it('keeps hidden blocks in pages by default, but off the site', async () => {
@@ -129,16 +133,17 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
       values: { siteName: 'Zuid', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
     }).onConflictDoNothing()
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    const page = await createEntry(admin(), 'pages', { data: { title: 'Afspraak', slug: 'afspraak-3', content: [form('f1')] } })
-    await publishEntry(admin(), 'pages', page.id, {})
-    expect((await getPublicPage(admin(), 'afspraak-3')).content).toHaveLength(1)
+    const page = await createEntry(admin(), PAGES, { data: { title: 'Afspraak', slug: 'afspraak-3', content: [form('f1')] } })
+    await publishEntry(admin(), PAGES, page.id, {})
+    const content = async () => (await getPublicPage(admin(), 'afspraak-3') as { content: unknown[] }).content
+    expect(await content()).toHaveLength(1)
 
     await setPluginEnabled(admin(), 'appointments', { enabled: false })
-    expect(((await getEntry(admin(), 'pages', page.id)).data.content as NodeTree).nodes).toHaveLength(1)
+    expect(((await getEntry(admin(), PAGES, page.id)).data.content as NodeTree).nodes).toHaveLength(1)
     // The site never gets a block whose plugin is off; it comes back when the plugin does.
-    expect((await getPublicPage(admin(), 'afspraak-3')).content).toEqual([])
+    expect(await content()).toEqual([])
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    expect((await getPublicPage(admin(), 'afspraak-3')).content).toHaveLength(1)
+    expect(await content()).toHaveLength(1)
     await setPluginEnabled(admin(), 'appointments', { enabled: false })
   })
 
@@ -156,7 +161,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
     expect(backup).toMatchObject({ plugin: 'appointments', rows: 1 })
     expect(await test.db.select().from(appointmentsBookings)).toEqual([])
-    expect(await test.db.select().from(tables.plugins)).toEqual([])
+    expect((await test.db.select().from(tables.plugins)).map(row => row.name)).toEqual(['website'])
     expect((await listPluginBackups(admin())).map(item => item.id)).toEqual([backup.id])
     expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { appointments_bookings: [{ note: 'Hallo' }] } })
 
