@@ -50,7 +50,7 @@ export async function notifyBooked(
     text: words.confirm(oneLine(appointment.name), when, context.siteName, context.cancelUrl).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   }, 'appointments')
-  // The business's notification, in each recipient's own language (decision 0019).
+  // The business's notification, in each recipient's own language (decision 0018).
   for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
     const dutch = language === 'nl'
     const businessWhen = whenText(appointment, context.timeZone, language)

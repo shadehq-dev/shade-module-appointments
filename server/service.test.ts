@@ -90,7 +90,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await refreshPluginSwitch(test.db)
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0055).
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
   const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => pluginContext({
     db: test.db,
     actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
@@ -281,7 +281,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
-  // ─── locations, staff and managers (SHADE decision 0070) ──────────────────────────────────────
+  // ─── locations, staff and managers (SHADE decision 0011) ──────────────────────────────────────
 
   /** Two locations, with an appointment booked at each. */
   async function twoLocations() {

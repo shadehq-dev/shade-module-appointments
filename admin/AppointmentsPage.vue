@@ -3,7 +3,7 @@
  * Admin page of the appointments plugin, at /plugins/appointments/appointments: the appointments from today on (cancel
  * one: the visitor gets an email; *Show canceled* lists those too), and the opening hours visitors can book in (the
  * scheduling service's editor), and the business's locations: visitors choose one when booking, and staff and managers
- * of a location see its appointments on the site (SHADE decision 0070; give them their group on the visitor's screen).
+ * of a location see its appointments on the site (SHADE decision 0011; give them their group on the visitor's screen).
  * Times are in the site's time zone.
  */
 import type { CalendarSettings } from '@shadestack/plugin-sdk/shared'

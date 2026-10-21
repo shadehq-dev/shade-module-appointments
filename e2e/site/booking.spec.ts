@@ -30,7 +30,7 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   const first = form.getByRole('radio').first()
   await expect(first).toBeVisible()
   const start = await first.getAttribute('value')
-  // The form with its times meets WCAG 2.1 AA (decision 0019), like SHADE's own pages.
+  // The form with its times meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
   await expectAccessible(page)
   await first.check()
   // The business has locations (e2e/site-seed.ts): one is chosen.

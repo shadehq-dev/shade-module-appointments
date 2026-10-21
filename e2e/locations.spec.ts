@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /*
- * The business's locations (SHADE decision 0070's scope for the staff and manager groups): an admin adds one, a
+ * The business's locations (SHADE decision 0011's scope for the staff and manager groups): an admin adds one, a
  * visitor must then choose it when booking, and removing it leaves its appointments without a location. Leaves no
  * location behind, so the other tests book as before.
  */

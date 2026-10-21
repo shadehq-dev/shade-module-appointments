@@ -14,7 +14,7 @@ declare module '@shadestack/plugin-sdk/shared' {
   }
 }
 
-/** A location of the business: the scope of the staff and manager groups (SHADE decision 0070). */
+/** A location of the business: the scope of the staff and manager groups (SHADE decision 0011). */
 export const Location = z.object({
   id: Id,
   name: z.string()
@@ -80,7 +80,7 @@ export const ListAppointmentsQuery = z.object({
 })
 
 /**
- * What a manager on the site sends to give or take the staff group of one of their locations (SHADE decision 0070): the
+ * What a manager on the site sends to give or take the staff group of one of their locations (SHADE decision 0011): the
  * person's account by email address. Core checks that they may.
  */
 export const StaffMemberInput = z.object({

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
-// Pages with blocks are the website plugin's (decision 0059): loaded beside this one.
+// Pages with blocks are the website plugin's (decision 0013): loaded beside this one.
 import website from 'shade-plugin-website'
 import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
@@ -171,7 +171,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
   })
 
-  it('takes its visitor groups with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0070)', async () => {
+  it('takes its visitor groups with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
     const [mia] = await test.db.insert(tables.visitors).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
     const [zuid] = await test.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
     await test.db.insert(tables.visitorMemberships).values([

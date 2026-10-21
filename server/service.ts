@@ -32,7 +32,7 @@ import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
 
 /*
- * Appointments (decision 0012: the first plugin on the scheduling service). Visitors book a free time on the
+ * Appointments (decision 0010: the first plugin on the scheduling service). Visitors book a free time on the
  * site; the business sees the appointments in the admin and sets its opening hours there. Confirmations go out by
  * email.
  */
@@ -299,7 +299,7 @@ export async function deleteLocation(ctx: ServiceContext, id: string): Promise<v
   })
 }
 
-// ─── staff and managers on the site (SHADE decision 0070) ────────────────────────────────────────
+// ─── staff and managers on the site (SHADE decision 0011) ────────────────────────────────────────
 
 /**
  * The locations where the signed-in visitor is staff or a manager, with what they may do there: from their groups,
