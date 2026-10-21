@@ -1,4 +1,4 @@
-import { parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
+import { hasCapability, notFound, parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
 import { BookInput, ListAppointmentsQuery, LocationInput, SlotsQuery, StaffMemberInput } from '../shared/schema'
 import {
   book,
@@ -24,6 +24,16 @@ import { cancelPage } from './cancel-page'
  * site's booking and staff blocks), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
  * ability of the visitor's groups (SHADE decision 0011), which SHADE checks before the handler runs.
  */
+
+/**
+ * The staff routes are account features: the users capability is optional (guests book without an account), so they
+ * answer only while it is on (SHADE decision 0008), whatever else lets the request through.
+ */
+const withUsers = (handler: PluginRoute['handler']): PluginRoute['handler'] => async (ctx, request) => {
+  if (!await hasCapability(ctx, 'users')) throw notFound('Not found')
+  return handler(ctx, request)
+}
+
 export const routes: PluginRoute[] = [
   {
     method: 'GET',
@@ -61,14 +71,14 @@ export const routes: PluginRoute[] = [
     path: '/staff/locations',
     auth: 'visitor',
     doc: { summary: 'The locations where the signed-in visitor is staff or a manager, and what they may do there' },
-    handler: (ctx, request) => staffLocations(ctx, request.visitor)
+    handler: withUsers((ctx, request) => staffLocations(ctx, request.visitor))
   },
   {
     method: 'GET',
     path: '/staff/appointments',
     auth: { visitor: 'bookings.read' },
     doc: { summary: 'The appointments from today on at the locations of the visitor' },
-    handler: (ctx, request) => staffAppointments(ctx, request.visitor)
+    handler: withUsers((ctx, request) => staffAppointments(ctx, request.visitor))
   },
   {
     method: 'POST',
@@ -76,7 +86,7 @@ export const routes: PluginRoute[] = [
     auth: { visitor: 'bookings.manage' },
     rateLimit: { limit: 30, windowMs: 60_000, key: 'visitor' },
     doc: { summary: 'Cancels an appointment at one of the locations of the visitor' },
-    handler: (ctx, request) => staffCancel(ctx, request.visitor, request.params.id ?? '')
+    handler: withUsers((ctx, request) => staffCancel(ctx, request.visitor, request.params.id ?? ''))
   },
   {
     method: 'POST',
@@ -84,7 +94,7 @@ export const routes: PluginRoute[] = [
     auth: { visitor: 'staff.assign' },
     rateLimit: { limit: 20, windowMs: 60_000, key: 'visitor' },
     doc: { summary: 'A manager gives or takes the staff group of one of their locations', body: StaffMemberInput },
-    handler: (ctx, request) => changeStaff(ctx, request.visitor, request.body)
+    handler: withUsers((ctx, request) => changeStaff(ctx, request.visitor, request.body))
   },
   {
     method: 'GET',
