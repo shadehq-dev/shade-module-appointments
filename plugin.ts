@@ -23,7 +23,9 @@ export default definePlugin({
   shade: '^0.1.0',
   description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
 
-  services: ['email'],
+  // What it may do (SHADE decision 0008): its public and user routes, booking confirmations by email, its user roles
+  // (staff and managers per location) and the bookings' personal data. Email is set up before it can be switched on.
+  capabilities: { http: {}, email: {}, users: {}, personalData: {} },
 
   settings: {
     fields: [
