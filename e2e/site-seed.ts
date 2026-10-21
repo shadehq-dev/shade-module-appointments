@@ -26,6 +26,9 @@ export const STAFF = {
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
   await ctx.db.update(tables.plugins).set({ settings: { recipients: 'kapper@voorbeeld.test' } }).where(eq(tables.plugins.name, 'appointments'))
+  // Its staff routes need the optional users capability on, as an admin switches it on the Plugins page.
+  await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'appointments', capability: 'users', state: 'active', params: {} })
+    .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
   const calendar = await ensureCalendar(ctx, 'appointments', 'default', 'Appointments')
   const day = [{ from: '08:00', to: '20:00' }]
   await updateCalendar(ctx, calendar.id, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })

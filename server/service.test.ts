@@ -19,7 +19,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type PluginVisitor, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { hasCapability, SYSTEM_ACTOR_ID, type PluginVisitor, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   createTestDatabase,
@@ -132,6 +132,15 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // The time is gone; booking it again is refused.
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).not.toBe(slot.start)
     await expect(book(context(null), { start: slot.start, name: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'CONFLICT' })
+  })
+
+  it('takes guest bookings with user accounts off: its users capability is optional, and off (SHADE decision 0008)', async () => {
+    expect(appointments.capabilities?.users).toEqual({ need: 'optional' })
+    // Switched on although user accounts are off: only email has to be set up.
+    await open()
+    expect(await hasCapability(context(null), 'users')).toBe(false)
+    const slot = await firstSlot()
+    expect(await book(context(null), { start: slot.start, name: 'Gast', email: 'gast@example.org', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.12' })).toEqual({ ok: true })
   })
 
   it('requires consent when the business says so', async () => {
