@@ -25,7 +25,7 @@ pnpm test:site   # its booking block on SHADE's built site (content from e2e/sit
 ```
 
 The browser tests need SHADE built first (`pnpm --dir ../../shade build`, or `pnpm build` in `shade/apps/admin`
-and `shade/apps/api`) and Postgres (`SHADE_TEST_DATABASE_URL`). Its Dutch block labels and error messages are in
+and `shade/apps/api`), Postgres (`SHADE_TEST_DATABASE_URL`) and Redis (SHADE's test Redis, which starts on its own while Docker runs; or `E2E_REDIS_URL`). Its Dutch block labels and error messages are in
 `admin/locales/labels.nl.json` and `errors.nl.json`, next to its admin texts.
 
 ## Releasing it
