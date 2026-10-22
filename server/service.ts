@@ -98,11 +98,11 @@ export function cancelToken(ctx: ServiceContext, id: string): string | null {
   return ctx.vault ? ctx.vault.hash(`appointment-cancel|${id}`) : null
 }
 
-/** The link in the confirmation email that lets the visitor cancel, on the visitor routes; null when unavailable. */
+/** The link in the confirmation email that lets the visitor cancel, on the user API; null when unavailable. */
 export function cancelUrl(ctx: ServiceContext, id: string): string | null {
   const token = cancelToken(ctx, id)
-  const base = ctx.visitorUrl ?? ctx.publicUrl
-  return token && base ? `${base.replace(/\/+$/, '')}/api/v1/visitor/appointments/cancel?${new URLSearchParams({ id, token })}` : null
+  const base = ctx.userUrl ?? ctx.publicUrl
+  return token && base ? `${base.replace(/\/+$/, '')}/api/v1/user/appointments/cancel?${new URLSearchParams({ id, token })}` : null
 }
 
 /** The context with its database handle swapped for a transaction (the lazy getters stay intact). */

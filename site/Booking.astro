@@ -1,7 +1,7 @@
 ---
 /**
  * Appointment booking block for the site.
- * - The free times load in the browser from the visitor API (its address is in the page's `shade-visitor-api`
+ * - The free times load in the browser from the user API (its address is in the page's `shade-user-api`
  *   meta tag), so they are always current on a static site. They are radio buttons grouped per day: keyboard and
  *   screen reader friendly without a calendar widget.
  * - When the business has locations, a choice of location first (required then).
@@ -84,7 +84,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 <script>
   interface Slot { start: string, end: string, left: number }
   const loadedAt = Date.now()
-  const api = document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''
+  const api = document.querySelector<HTMLMetaElement>('meta[name="shade-user-api"]')?.content ?? ''
 
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-booking]')) {
     const words = JSON.parse(form.dataset.words ?? '{}') as Record<string, string>
@@ -102,7 +102,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       try {
         // Days counted from the business's today (the site's time zone), not the visitor's clock.
         const query = new URLSearchParams({ offset: String(offset), days: String(span) })
-        const response = await fetch(`${api}/api/v1/visitor/appointments/slots?${query}`)
+        const response = await fetch(`${api}/api/v1/user/appointments/slots?${query}`)
         if (!response.ok) throw new Error(String(response.status))
         const { timeZone, to, lastDate, requireConsent, locations, slots } = await response.json() as { timeZone: string, to: string, lastDate: string, requireConsent?: boolean, locations?: { id: string, name: string }[], slots: Slot[] }
         // The business's locations: one must be chosen when there are any.
@@ -194,7 +194,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       status.dataset.state = ''
       status.textContent = words.sending ?? ''
       try {
-        const response = await fetch(`${api}/api/v1/visitor/appointments/book`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        const response = await fetch(`${api}/api/v1/user/appointments/book`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         if (response.ok) {
           form.reset()
           status.dataset.state = 'success'

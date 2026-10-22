@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { defineBlock } from '@shadestack/plugin-sdk/shared'
 
-/** The booking block: free times from the calendar, and a short form. Posts to `/api/v1/visitor/appointments/book`. */
+/** The booking block: free times from the calendar, and a short form. Posts to `/api/v1/user/appointments/book`. */
 export const bookingBlock = defineBlock({
   type: 'appointments.booking',
   label: 'Appointment booking',
