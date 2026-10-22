@@ -19,7 +19,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { hasCapability, SYSTEM_ACTOR_ID, type PluginVisitor, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { hasCapability, SYSTEM_ACTOR_ID, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   createTestDatabase,
@@ -28,7 +28,7 @@ import {
   noopHooks,
   pluginContext,
   setPluginSwitch,
-  visitorRouteContext,
+  userRouteContext,
   type EmailDriver,
   type TestDatabase
 } from '@shadestack/plugin-sdk/testing'
@@ -84,7 +84,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     sent = []
     await test.db.delete(appointmentsBookings)
     await test.db.delete(appointmentsLocations)
-    await test.db.delete(tables.visitors)
+    await test.db.delete(tables.users)
     await test.db.delete(tables.calendarBookings)
     await test.db.delete(tables.plugins)
     await refreshPluginSwitch(test.db)
@@ -302,17 +302,17 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await book(context(null), { start: second!.start, location: noord.id, name: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
     return { zuid, noord }
   }
-  /** A confirmed visitor account, with these groups of the plugin (as an admin gives them on the visitor's screen). */
-  async function member(email: string, groups: { group: 'staff' | 'manager', scope: string }[] = []) {
-    const [account] = await test.db.insert(tables.visitors).values({ email, name: email.split('@')[0]!, emailVerified: true }).returning()
-    for (const { group, scope } of groups) await test.db.insert(tables.visitorMemberships).values({ visitorId: account!.id, groupName: `appointments:${group}`, scope, scopeTable: 'locations' })
+  /** A confirmed user account, with these roles of the plugin (as an admin gives them on the user's screen). */
+  async function member(email: string, roles: { role: 'staff' | 'manager', scope: string }[] = []) {
+    const [account] = await test.db.insert(tables.users).values({ email, name: email.split('@')[0]!, emailVerified: true }).returning()
+    for (const { role, scope } of roles) await test.db.insert(tables.userMemberships).values({ userId: account!.id, role: `appointments:${role}`, scope, scopeTable: 'locations' })
     return account!
   }
-  /** The visitor as a staff route gets them: SHADE reads their groups for each request. */
-  const asVisitor = (account: { id: string, email: string }, groups: { group: 'staff' | 'manager', scope: string }[]): PluginVisitor => ({
+  /** The user as a staff route gets them: SHADE reads their roles for each request. */
+  const asUser = (account: { id: string, email: string }, roles: { role: 'staff' | 'manager', scope: string }[]): PluginUser => ({
     id: account.id,
     email: account.email,
-    groups: groups.map(({ group, scope }) => ({ group, scope, abilities: group === 'manager' ? ['bookings.manage', 'bookings.read', 'staff.assign'] : ['bookings.manage', 'bookings.read'] }))
+    roles: roles.map(({ role, scope }) => ({ role, scope, abilities: role === 'manager' ? ['bookings.manage', 'bookings.read', 'staff.assign'] : ['bookings.manage', 'bookings.read'] }))
   })
 
   it('needs a location to book once the business has locations; admins add and remove them', async () => {
@@ -333,8 +333,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
   it('shows staff the appointments of their own location only, and lets them cancel only there', async () => {
     const { zuid, noord } = await twoLocations()
-    const sam = await member('sam@example.org', [{ group: 'staff', scope: noord.id }])
-    const visitor = asVisitor(sam, [{ group: 'staff', scope: noord.id }])
+    const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
+    const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
     expect(await staffLocations(context(null), visitor)).toEqual([{ id: noord.id, name: 'Noord', manage: true, assign: false }])
     expect((await staffAppointments(context(null), visitor)).appointments.map(appointment => appointment.name)).toEqual(['Kees Noord'])
     const [piet] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Piet Zuid'))
@@ -343,27 +343,27 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await expect(staffCancel(context(null), visitor, piet!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(await staffCancel(context(null), visitor, kees!.id)).toMatchObject({ name: 'Kees Noord', status: 'canceled', location: { name: 'Noord' } })
     expect(sent.at(-1)!.to).toEqual(['kees@example.org'])
-    // A visitor without a group sees nothing; no visitor at all is refused.
-    expect((await staffAppointments(context(null), asVisitor(sam, []))).appointments).toEqual([])
+    // A user without a role sees nothing; no user at all is refused.
+    expect((await staffAppointments(context(null), asUser(sam, []))).appointments).toEqual([])
     await expect(staffAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     expect(zuid.id).not.toBe(noord.id)
   })
 
-  it('lets a manager give and take the staff group in their own location only, never the manager group', async () => {
+  it('lets a manager give and take the staff role in their own location only, never the manager role', async () => {
     const { zuid, noord } = await twoLocations()
-    const mia = await member('mia@example.org', [{ group: 'manager', scope: zuid.id }])
+    const mia = await member('mia@example.org', [{ role: 'manager', scope: zuid.id }])
     const max = await member('max@example.org')
-    const manager = asVisitor(mia, [{ group: 'manager', scope: zuid.id }])
+    const manager = asUser(mia, [{ role: 'manager', scope: zuid.id }])
     expect(await staffLocations(context(null), manager)).toEqual([{ id: zuid.id, name: 'Zuid', manage: true, assign: true }])
-    expect(await changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id })).toEqual({ changed: true })
-    const groups = async () => (await test.db.select().from(tables.visitorMemberships).where(eq(tables.visitorMemberships.visitorId, max.id))).map(row => [row.groupName, row.scope])
-    expect(await groups()).toEqual([['appointments:staff', zuid.id]])
-    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'nobody@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id })).toEqual({ changed: true })
+    const roles = async () => (await test.db.select().from(tables.userMemberships).where(eq(tables.userMemberships.userId, max.id))).map(row => [row.role, row.scope])
+    expect(await roles()).toEqual([['appointments:staff', zuid.id]])
+    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', location: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'nobody@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
     // Staff give nothing.
-    await expect(changeStaff(visitorRouteContext(context(null), max), asVisitor(max, [{ group: 'staff', scope: zuid.id }]), { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect(await changeStaff(visitorRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id, take: true })).toEqual({ changed: true })
-    expect(await groups()).toEqual([])
+    await expect(changeStaff(userRouteContext(context(null), max), asUser(max, [{ role: 'staff', scope: zuid.id }]), { email: 'mia@example.org', location: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', location: zuid.id, take: true })).toEqual({ changed: true })
+    expect(await roles()).toEqual([])
   })
 })

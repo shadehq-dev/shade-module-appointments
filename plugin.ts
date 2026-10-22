@@ -15,7 +15,7 @@ export * from './shared/schema'
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
  * bookings in the admin. The first plugin on the scheduling service (decision 0010); confirmations by email. A
  * business with locations has staff and managers on the site (SHADE decision 0011): staff see and cancel the
- * appointments of their location, managers also give and take the staff group there.
+ * appointments of their location, managers also give and take the staff role there.
  */
 export default definePlugin({
   name: 'appointments',
@@ -50,10 +50,13 @@ export default definePlugin({
 
   server: { routes },
 
-  // Given per location by an admin on the visitor's screen; a manager gives and takes staff in their own location.
-  visitorGroups: {
-    staff: { scope: 'locations', abilities: ['bookings.read', 'bookings.manage'] },
-    manager: { scope: 'locations', includes: ['staff'], abilities: ['staff.assign'], assigns: ['staff'] }
+  // User roles (SHADE decision 0011): given per location by an admin on the user's screen; a manager gives and takes
+  // staff in their own location.
+  users: {
+    roles: {
+      staff: { scope: 'locations', can: ['bookings.read', 'bookings.manage'] },
+      manager: { scope: 'locations', includes: ['staff'], can: ['staff.assign'], canGive: ['staff'] }
+    }
   },
 
   admin: {

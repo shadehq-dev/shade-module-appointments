@@ -6,8 +6,8 @@ import { STAFF } from '../site-seed'
 
 /*
  * Staff and managers of a location on SHADE's built site (SHADE decision 0011), with e2e/site-seed.ts's people: Ann
- * manages Zuid, Sam is staff of Noord, Max has no group. They sign in on the site's account page and use the staff
- * block on /medewerkers; SHADE checks their groups on every request. Run with `pnpm test:site` after building SHADE.
+ * manages Zuid, Sam is staff of Noord, Max has no role. They sign in on the site's account page and use the staff
+ * block on /medewerkers; SHADE checks their roles on every request. Run with `pnpm test:site` after building SHADE.
  */
 
 const { visitor } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { visitor: { email: string, password: string } }
@@ -27,7 +27,7 @@ async function signIn(page: Page, email: string) {
   await expect(page.getByText('Ingelogd als')).toBeVisible()
 }
 
-test('without signing in, or without a group, the staff page shows no appointments', async ({ page }) => {
+test('without signing in, or without a role, the staff page shows no appointments', async ({ page }) => {
   await page.goto('/medewerkers')
   const block = page.locator('[data-staff]')
   await expect(block.getByRole('status')).toHaveText('Log in om de afspraken van je vestiging te zien.')
@@ -46,7 +46,7 @@ test('a staff member sees and cancels the appointments of their own location onl
   const block = page.locator('[data-staff]')
   const noord = block.locator('[data-location="Noord"]')
   await expect(noord).toContainText('Kees Noord')
-  // Zuid's appointment never reaches them, and they cannot give the staff group.
+  // Zuid's appointment never reaches them, and they cannot give the staff role.
   await expect(block).not.toContainText('Piet Zuid')
   await expect(block.locator('[data-location="Zuid"]')).toHaveCount(0)
   await expect(block.locator('form[data-members]')).toBeHidden()

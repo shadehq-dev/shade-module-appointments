@@ -22,7 +22,7 @@ import { cancelPage } from './cancel-page'
 /**
  * Thin: parse, call the service, return. `public` and visitor routes are served at /api/v1/visitor/appointments/* (the
  * site's booking and staff blocks), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
- * ability of the visitor's groups (SHADE decision 0011), which SHADE checks before the handler runs.
+ * ability of the user's roles (SHADE decision 0011), which SHADE checks before the handler runs.
  */
 
 /**
@@ -69,32 +69,32 @@ export const routes: PluginRoute[] = [
   {
     method: 'GET',
     path: '/staff/locations',
-    auth: 'visitor',
-    doc: { summary: 'The locations where the signed-in visitor is staff or a manager, and what they may do there' },
-    handler: withUsers((ctx, request) => staffLocations(ctx, request.visitor))
+    auth: 'user',
+    doc: { summary: 'The locations where the user is staff or a manager, and what they may do there' },
+    handler: withUsers((ctx, request) => staffLocations(ctx, request.user))
   },
   {
     method: 'GET',
     path: '/staff/appointments',
-    auth: { visitor: 'bookings.read' },
-    doc: { summary: 'The appointments from today on at the locations of the visitor' },
-    handler: withUsers((ctx, request) => staffAppointments(ctx, request.visitor))
+    auth: { user: 'bookings.read' },
+    doc: { summary: 'The appointments from today on at the locations of the user' },
+    handler: withUsers((ctx, request) => staffAppointments(ctx, request.user))
   },
   {
     method: 'POST',
     path: '/staff/appointments/:id/cancel',
-    auth: { visitor: 'bookings.manage' },
-    rateLimit: { limit: 30, windowMs: 60_000, key: 'visitor' },
-    doc: { summary: 'Cancels an appointment at one of the locations of the visitor' },
-    handler: withUsers((ctx, request) => staffCancel(ctx, request.visitor, request.params.id ?? ''))
+    auth: { user: 'bookings.manage' },
+    rateLimit: { limit: 30, windowMs: 60_000, key: 'user' },
+    doc: { summary: 'Cancels an appointment at one of the locations of the user' },
+    handler: withUsers((ctx, request) => staffCancel(ctx, request.user, request.params.id ?? ''))
   },
   {
     method: 'POST',
     path: '/staff/members',
-    auth: { visitor: 'staff.assign' },
-    rateLimit: { limit: 20, windowMs: 60_000, key: 'visitor' },
-    doc: { summary: 'A manager gives or takes the staff group of one of their locations', body: StaffMemberInput },
-    handler: withUsers((ctx, request) => changeStaff(ctx, request.visitor, request.body))
+    auth: { user: 'staff.assign' },
+    rateLimit: { limit: 20, windowMs: 60_000, key: 'user' },
+    doc: { summary: 'A manager gives or takes the staff role of one of their locations', body: StaffMemberInput },
+    handler: withUsers((ctx, request) => changeStaff(ctx, request.user, request.body))
   },
   {
     method: 'GET',
