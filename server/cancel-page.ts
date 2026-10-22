@@ -2,7 +2,7 @@ import type { Appointment } from '../shared/schema'
 import { whenText } from './notify'
 
 /**
- * The page a visitor's cancel link opens (on the visitor routes, so it works without the site): what the appointment
+ * The page a visitor's cancel link opens (on the user API, so it works without the site): what the appointment
  * is and a button to cancel it, then the outcome. Plain HTML without scripts or styles of its own (the API's
  * Content-Security-Policy allows none), in the language they booked in.
  */

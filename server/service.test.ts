@@ -159,12 +159,12 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('lets visitors cancel their own appointment with the link from their confirmation', async () => {
     await open()
     const slot = await firstSlot()
-    const visitor = Object.create(context(null), { visitorUrl: { value: 'https://example.org' } }) as ServiceContext
+    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
     await book(visitor, { start: slot.start, name: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [stored] = await test.db.select().from(appointmentsBookings)
     const token = cancelToken(visitor, stored!.id)!
-    // The confirmation holds the link, on the visitor routes.
-    expect(sent[0]!.text).toContain(`https://example.org/api/v1/visitor/appointments/cancel?id=${stored!.id}&token=${token}`)
+    // The confirmation holds the link, on the user API.
+    expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${token}`)
 
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('confirmed')

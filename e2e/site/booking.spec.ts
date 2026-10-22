@@ -26,7 +26,7 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
   await page.goto('/maak-een-afspraak')
   const form = page.locator('form[data-booking]')
-  // Free times load from the visitor API, grouped per day.
+  // Free times load from the user API, grouped per day.
   const first = form.getByRole('radio').first()
   await expect(first).toBeVisible()
   const start = await first.getAttribute('value')

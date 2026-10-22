@@ -1,7 +1,7 @@
 ---
 /**
  * The staff block (SHADE decision 0011): for staff and managers of the business's locations, signed in on the site.
- * - Everything loads in the browser from the visitor API with the visitor's session (`credentials: 'include'`), so
+ * - Everything loads in the browser from the user API with the visitor's session (`credentials: 'include'`), so
  *   nothing personal is built into the static page.
  * - The locations where the visitor is staff or a manager, the appointments there from today on (another location's
  *   never reach them: SHADE checks their groups, the plugin narrows to their locations), and a cancel button where
@@ -53,7 +53,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 <script>
   interface Location { id: string, name: string, manage: boolean, assign: boolean }
   interface Appointment { id: string, start: string, end: string, name: string, email: string, phone: string, note: string, status: 'confirmed' | 'canceled', location: { id: string, name: string } | null }
-  const visitorApi = `${document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''}/api/v1/visitor/appointments/staff`
+  const userApi = `${document.querySelector<HTMLMetaElement>('meta[name="shade-user-api"]')?.content ?? ''}/api/v1/user/appointments/staff`
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-staff]')) {
     const words = JSON.parse(root.dataset.words ?? '{}') as Record<string, string>
@@ -66,7 +66,7 @@ const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
       status.dataset.state = state
       status.textContent = text
     }
-    const call = (path: string, body?: unknown) => fetch(`${visitorApi}${path}`, {
+    const call = (path: string, body?: unknown) => fetch(`${userApi}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       credentials: 'include',
       headers: body === undefined ? {} : { 'content-type': 'application/json' },

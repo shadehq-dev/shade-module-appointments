@@ -24,10 +24,10 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   // A visitor books the first free time (the public route the site's block uses).
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   const later = new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10)
-  const { slots } = await (await page.request.get(`/api/v1/visitor/appointments/slots?from=${tomorrow}&to=${later}`)).json() as { slots: { start: string }[] }
+  const { slots } = await (await page.request.get(`/api/v1/user/appointments/slots?from=${tomorrow}&to=${later}`)).json() as { slots: { start: string }[] }
   const name = `Ann ${Date.now()}`
   const start = slots[0]!.start
-  const booked = await page.request.post('/api/v1/visitor/appointments/book', { data: { start, name, email: 'ann@example.test', elapsedMs: 9000 } })
+  const booked = await page.request.post('/api/v1/user/appointments/book', { data: { start, name, email: 'ann@example.test', elapsedMs: 9000 } })
   expect(booked.ok()).toBe(true)
 
   await page.getByRole('tab', { name: 'Upcoming' }).click()
@@ -48,9 +48,9 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
 
 test('shows the appointments of today and tomorrow in the sidebar, and refuses overlapping hours', async ({ page }) => {
   // The plugin is on and open every day from the test above; book the first time tomorrow or later.
-  const { slots } = await (await page.request.get('/api/v1/visitor/appointments/slots?offset=0&days=3')).json() as { slots: { start: string }[] }
+  const { slots } = await (await page.request.get('/api/v1/user/appointments/slots?offset=0&days=3')).json() as { slots: { start: string }[] }
   const soon = slots.find(slot => new Date(slot.start).getTime() - Date.now() < 36 * 3600_000)!
-  expect((await page.request.post('/api/v1/visitor/appointments/book', { data: { start: soon.start, name: 'Bob Badge', email: 'bob@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
+  expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: soon.start, name: 'Bob Badge', email: 'bob@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
   const { count } = await (await page.request.get('/api/plugins/appointments/appointments/soon-count')).json() as { count: number }
   expect(count).toBeGreaterThan(0)
 

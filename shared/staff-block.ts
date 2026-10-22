@@ -4,7 +4,7 @@ import { defineBlock } from '@shadestack/plugin-sdk/shared'
 /**
  * The staff block: on a page for the business's staff, a signed-in staff member sees and cancels the appointments of
  * their location, and a manager also gives and takes the staff role there (SHADE decision 0011). Reads
- * `/api/v1/visitor/appointments/staff/*` with the visitor's session; SHADE checks their groups on every request.
+ * `/api/v1/user/appointments/staff/*` with the visitor's session; SHADE checks their groups on every request.
  */
 export const staffBlock = defineBlock({
   type: 'appointments.staff',
