@@ -171,19 +171,19 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
   })
 
-  it('takes its visitor groups with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
-    const [mia] = await test.db.insert(tables.visitors).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
+  it('takes its user roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
+    const [mia] = await test.db.insert(tables.users).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
     const [zuid] = await test.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
-    await test.db.insert(tables.visitorMemberships).values([
-      { visitorId: mia!.id, groupName: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
-      { visitorId: mia!.id, groupName: 'other:fan', scope: null }
+    await test.db.insert(tables.userMemberships).values([
+      { userId: mia!.id, role: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
+      { userId: mia!.id, role: 'other:fan', scope: null }
     ])
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
-    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { visitor_memberships: [{ groupName: 'appointments:manager', scope: zuid!.id }] } })
-    // Installed again, nobody has its groups until they are given again.
-    expect((await test.db.select().from(tables.visitorMemberships)).map(row => row.groupName)).toEqual(['other:fan'])
+    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { user_memberships: [{ role: 'appointments:manager', scope: zuid!.id }] } })
+    // Installed again, nobody has its roles until they are given again.
+    expect((await test.db.select().from(tables.userMemberships)).map(row => row.role)).toEqual(['other:fan'])
     await deletePluginBackup(admin(), backup.id)
-    await test.db.delete(tables.visitors)
+    await test.db.delete(tables.users)
   })
 
   it('stops at a guard that blocks', async () => {
@@ -200,7 +200,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
   it('tells the other admins in their language, and runs the uninstall hook after the backup', async () => {
     const sent: { to: string[], subject: string, text: string }[] = []
     const withMail = (): ServiceContext => Object.assign(Object.create(admin()), { mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) } })
-    await test.db.insert(tables.users).values([
+    await test.db.insert(tables.teamMembers).values([
       { email: 'bea@example.org', name: 'Bea', role: 'admin', locale: 'nl' },
       { email: 'cas@example.org', name: 'Cas', role: 'admin', active: false },
       { email: 'dirk@example.org', name: 'Dirk', role: 'editor' }
@@ -231,7 +231,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     } finally {
       delete appointments.onUninstall
       await test.db.delete(tables.pluginBackups)
-      await test.db.delete(tables.users)
+      await test.db.delete(tables.teamMembers)
     }
   })
 })

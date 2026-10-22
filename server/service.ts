@@ -4,7 +4,7 @@ import * as z from 'zod'
 import {
   addDays,
   assertCan,
-  assignVisitorGroup,
+  assignUserRole,
   availableSlots,
   cancelBooking,
   ensureCalendar,
@@ -23,7 +23,7 @@ import {
   zonedInstant,
   type Calendar,
   type CalendarSettings,
-  type PluginVisitor,
+  type PluginUser,
   type ServiceContext,
   type Slot
 } from '@shadestack/plugin-sdk/server'
@@ -287,7 +287,7 @@ export async function createLocation(ctx: ServiceContext, input: unknown): Promi
 
 /**
  * Removes a location. Permission `appointments.manage`. NOT_FOUND. Its appointments stay, without a location; the
- * staff and managers given their group for it see nothing of it any more.
+ * staff and managers given their role for it see nothing of it any more.
  */
 export async function deleteLocation(ctx: ServiceContext, id: string): Promise<void> {
   assertCan(ctx.actor, 'appointments.manage')
@@ -302,13 +302,13 @@ export async function deleteLocation(ctx: ServiceContext, id: string): Promise<v
 // ─── staff and managers on the site (SHADE decision 0011) ────────────────────────────────────────
 
 /**
- * The locations where the signed-in visitor is staff or a manager, with what they may do there: from their groups,
- * which SHADE read for this request. Nothing for a visitor without one.
+ * The locations where the user is staff or a manager, with what they may do there: from their roles, which SHADE
+ * read for this request. Nothing for a user without one.
  */
-export async function staffLocations(ctx: ServiceContext, visitor: PluginVisitor | undefined): Promise<StaffLocation[]> {
+export async function staffLocations(ctx: ServiceContext, user: PluginUser | undefined): Promise<StaffLocation[]> {
   const scopes = new Map<string, Set<string>>()
-  for (const group of visitor?.groups ?? []) {
-    if (group.scope) scopes.set(group.scope, new Set([...scopes.get(group.scope) ?? [], ...group.abilities]))
+  for (const role of user?.roles ?? []) {
+    if (role.scope) scopes.set(role.scope, new Set([...scopes.get(role.scope) ?? [], ...role.abilities]))
   }
   if (!scopes.size) return []
   const rows = await ctx.db.select().from(appointmentsLocations).where(inArray(appointmentsLocations.id, [...scopes.keys()])).orderBy(asc(appointmentsLocations.name))
@@ -316,12 +316,12 @@ export async function staffLocations(ctx: ServiceContext, visitor: PluginVisitor
 }
 
 /**
- * The appointments from the start of today on at the locations where the visitor may read them (`bookings.read`), with
+ * The appointments from the start of today on at the locations where the user may read them (`bookings.read`), with
  * the time zone they are shown in:
  * `inScope` keeps a staff member of one location from reading another's. Canceled ones too, marked.
  */
-export async function staffAppointments(ctx: ServiceContext, visitor: PluginVisitor | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
-  const where = inScope(appointmentsBookings.locationId, visitor, 'bookings.read')
+export async function staffAppointments(ctx: ServiceContext, user: PluginUser | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
+  const where = inScope(appointmentsBookings.locationId, user, 'bookings.read')
   const calendar = await calendarOf(ctx)
   const rows = await ctx.db.select().from(appointmentsBookings)
     .where(and(where, gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
@@ -333,21 +333,21 @@ export async function staffAppointments(ctx: ServiceContext, visitor: PluginVisi
  * A staff member cancels an appointment at a location where they may (`bookings.manage`); another location's is not
  * found, as an unknown one. The visitor who booked is emailed. Audited, naming the staff member's account.
  */
-export async function staffCancel(ctx: ServiceContext, visitor: PluginVisitor | undefined, id: string): Promise<Appointment> {
-  const where = inScope(appointmentsBookings.locationId, visitor, 'bookings.manage')
+export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string): Promise<Appointment> {
+  const where = inScope(appointmentsBookings.locationId, user, 'bookings.manage')
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key))) : []
   if (!current) throw notFound('Appointment not found')
-  return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { visitor: visitor?.id } })
+  return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { user: user?.id } })
 }
 
 /**
- * A manager gives or takes the staff group of one of their locations (`staff.assign`), by the person's account address.
+ * A manager gives or takes the staff role of one of their locations (`staff.assign`), by the person's account address.
  * SHADE checks that they may: only staff, only in a location where they are a manager, never themselves.
  */
-export async function changeStaff(ctx: ServiceContext, visitor: PluginVisitor | undefined, input: unknown): Promise<{ changed: boolean }> {
+export async function changeStaff(ctx: ServiceContext, user: PluginUser | undefined, input: unknown): Promise<{ changed: boolean }> {
   const change = parseInput(StaffMemberInput, input)
-  return assignVisitorGroup(ctx, visitor, { visitor: { email: change.email }, group: 'staff', scope: change.location, ...(change.take ? { take: true } : {}) })
+  return assignUserRole(ctx, user, { user: { email: change.email }, role: 'staff', scope: change.location, ...(change.take ? { take: true } : {}) })
 }
 
 /** The opening hours, and the site's time zone they are in. Permission `appointments.read`. */

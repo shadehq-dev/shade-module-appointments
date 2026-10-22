@@ -13,7 +13,7 @@ export const STAFF = {
   manager: 'ann@voorbeeld.test',
   /** Staff of Noord. */
   staff: 'sam@voorbeeld.test',
-  /** No group: the manager makes them staff. */
+  /** No role: the manager makes them staff. */
   newcomer: 'max@voorbeeld.test'
 }
 
@@ -21,8 +21,8 @@ export const STAFF = {
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):
  * where new bookings are reported, open every day 08:00–20:00 in half hours, two locations with an appointment each,
  * a booking block on /maak-een-afspraak and a staff block on /medewerkers. Ann (SHADE's site visitor) manages Zuid,
- * Sam is staff of Noord, Max has no group; Sam and Max sign in with Ann's password (their account rows copy hers),
- * and their groups are given here as an admin gives them on the visitor's screen.
+ * Sam is staff of Noord, Max has no role; Sam and Max sign in with Ann's password (their account rows copy hers),
+ * and their roles are given here as an admin gives them on the user's screen.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
   await ctx.db.update(tables.plugins).set({ settings: { recipients: 'kapper@voorbeeld.test' } }).where(eq(tables.plugins.name, 'appointments'))
@@ -44,17 +44,17 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   }
 
   // The staff: Ann manages Zuid; Sam and Max get accounts that sign in with Ann's password.
-  const [ann] = await ctx.db.select().from(tables.visitors).where(eq(tables.visitors.email, STAFF.manager))
-  const [credential] = await ctx.db.select().from(tables.visitorAccounts).where(and(eq(tables.visitorAccounts.userId, ann!.id), eq(tables.visitorAccounts.providerId, 'credential')))
+  const [ann] = await ctx.db.select().from(tables.users).where(eq(tables.users.email, STAFF.manager))
+  const [credential] = await ctx.db.select().from(tables.userAccounts).where(and(eq(tables.userAccounts.userId, ann!.id), eq(tables.userAccounts.providerId, 'credential')))
   const people = { [STAFF.manager]: ann! }
   for (const [email, name] of [[STAFF.staff, 'Sam Noord'], [STAFF.newcomer, 'Max Nieuw']] as const) {
-    const [person] = await ctx.db.insert(tables.visitors).values({ email, name, emailVerified: true }).returning()
-    await ctx.db.insert(tables.visitorAccounts).values({ accountId: person!.id, providerId: 'credential', userId: person!.id, password: credential!.password })
+    const [person] = await ctx.db.insert(tables.users).values({ email, name, emailVerified: true }).returning()
+    await ctx.db.insert(tables.userAccounts).values({ accountId: person!.id, providerId: 'credential', userId: person!.id, password: credential!.password })
     people[email] = person!
   }
-  await ctx.db.insert(tables.visitorMemberships).values([
-    { visitorId: people[STAFF.manager]!.id, groupName: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
-    { visitorId: people[STAFF.staff]!.id, groupName: 'appointments:staff', scope: noord!.id, scopeTable: 'locations' }
+  await ctx.db.insert(tables.userMemberships).values([
+    { userId: people[STAFF.manager]!.id, role: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
+    { userId: people[STAFF.staff]!.id, role: 'appointments:staff', scope: noord!.id, scopeTable: 'locations' }
   ])
 
   const page = await createEntry(ctx, 'website-pages', { data: { title: 'Maak een afspraak', slug: 'maak-een-afspraak', content: [
