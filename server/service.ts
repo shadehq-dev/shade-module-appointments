@@ -101,7 +101,7 @@ export function cancelToken(ctx: ServiceContext, id: string): string | null {
 /** The link in the confirmation email that lets the visitor cancel, on the user API; null when unavailable. */
 export function cancelUrl(ctx: ServiceContext, id: string): string | null {
   const token = cancelToken(ctx, id)
-  const base = ctx.userUrl ?? ctx.publicUrl
+  const base = ctx.userUrl ?? ctx.apiUrl
   return token && base ? `${base.replace(/\/+$/, '')}/api/v1/user/appointments/cancel?${new URLSearchParams({ id, token })}` : null
 }
 
