@@ -95,7 +95,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     db: test.db,
     actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
     via: role ? 'admin' : 'api',
-    get storage(): never {
+    get files(): never {
       throw new Error('unused')
     },
     rebuild: { request: () => {}, flush: async () => {} },
