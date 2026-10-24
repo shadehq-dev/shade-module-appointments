@@ -87,7 +87,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     get storage(): never {
       throw new Error('unused')
     },
-    deploy: { request: () => {}, flush: async () => {} },
+    rebuild: { request: () => {}, flush: async () => {} },
     hooks: noopHooks,
     vault
   })
