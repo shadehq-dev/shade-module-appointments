@@ -13,7 +13,7 @@ export * from './shared/schema'
 
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
- * bookings in the admin. The first plugin on the scheduling service (decision 0010); confirmations by email. A
+ * bookings in the admin. The first plugin on core's calendars (decision 0010); confirmations by email. A
  * business with locations has staff and managers on the site (SHADE decision 0011): staff see and cancel the
  * appointments of their location, managers also give and take the staff role there.
  */

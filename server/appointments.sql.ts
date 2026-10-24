@@ -12,12 +12,12 @@ export const appointmentsLocations = pgTable('appointments_locations', {
 })
 
 /**
- * Appointments: who booked and why. The time itself is a booking in the scheduling service's calendar
+ * Appointments: who booked and why. The time itself is a booking in one of core's calendars
  * (`booking_id`), which keeps slots from being overbooked.
  */
 export const appointmentsBookings = pgTable('appointments_bookings', {
   id: id(),
-  /** The calendar booking holding the time (scheduling service). */
+  /** The calendar booking holding the time (core's calendars). */
   bookingId: uuid('booking_id').notNull(),
   /** Where it takes place, when the business has locations; null otherwise (or once the location is removed). */
   locationId: uuid('location_id').references(() => appointmentsLocations.id, { onDelete: 'set null' }),
