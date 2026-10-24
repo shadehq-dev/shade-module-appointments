@@ -25,14 +25,14 @@ import {
   type CalendarSettings,
   type PluginUser,
   type ServiceContext,
-  type Slot
+  type TimeSlot
 } from '@shadestack/plugin-sdk/server'
 import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
 
 /*
- * Appointments (decision 0010: the first plugin on the scheduling service). Visitors book a free time on the
+ * Appointments (decision 0010: the first plugin on core's calendars). Visitors book a free time on the
  * site; the business sees the appointments in the admin and sets its opening hours there. Confirmations go out by
  * email.
  */
@@ -114,7 +114,7 @@ const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext =
  * Free times between two local dates (in the site's time zone), with that time zone for showing them, and the last
  * date that can be booked (`lastDate`), so the booking block knows when there is no "later". **Public.**
  */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, locations: Location[], slots: Slot[] }> {
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, locations: Location[], slots: TimeSlot[] }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
   const today = localParts(now, calendar.timeZone).date
@@ -129,7 +129,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
  * A visitor books a time. **Public**: no permission check; these are the protection:
  * - honeypot or a form filled in under 3 seconds → pretend success, store nothing;
  * - the route's rate limit (per IP);
- * - the scheduling service only accepts a free slot (CONFLICT otherwise: the visitor picks another).
+ * - calendars only accept a free slot (CONFLICT otherwise: the visitor picks another).
  * The slot and the appointment are written in one transaction: both or neither. Only a keyed hash of the IP is kept. Emails go out after the booking is stored; a failure is logged, never
  * shown to the visitor.
  */
