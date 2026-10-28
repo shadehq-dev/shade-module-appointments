@@ -1,10 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { addDays, ensureCalendar, localParts, reserveSlot, updateCalendar, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import {
-  createEntry,
-  publishEntry,
-  tables
-} from '@shadestack/plugin-sdk/testing'
+import { tables } from '@shadestack/plugin-sdk/testing'
 import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql'
 
 /** The people of the staff tests (site/staff.spec.ts). Ann is SHADE's site visitor, with the password it made. */
@@ -19,8 +15,8 @@ export const STAFF = {
 
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):
- * where new bookings are reported, open every day 08:00–20:00 in half hours, two locations with an appointment each,
- * a booking block on /maak-een-afspraak and a staff block on /medewerkers. Ann (SHADE's site visitor) manages Zuid,
+ * where new bookings are reported, open every day 08:00–20:00 in half hours, two locations with an appointment each.
+ * Its booking and staff blocks are off website pages until editor plan C4 and C5 (pages are built from elements). Ann (SHADE's site visitor) manages Zuid,
  * Sam is staff of Noord, Max has no role; Sam and Max sign in with Ann's password (their account rows copy hers),
  * and their roles are given here as an admin gives them on the user's screen.
  */
@@ -57,12 +53,4 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
     { userId: people[STAFF.staff]!.id, role: 'appointments:staff', scope: noord!.id, scopeTable: 'locations' }
   ])
 
-  const page = await createEntry(ctx, 'website-pages', { data: { title: 'Maak een afspraak', slug: 'maak-een-afspraak', content: [
-    { id: 'booking', type: 'appointments.booking', variant: 'card', props: { headline: 'Maak een afspraak', intro: '', days: '7', submitLabel: 'Boek', successMessage: 'Je afspraak staat vast.', consentLabel: '' } }
-  ] } })
-  await publishEntry(ctx, 'website-pages', page.id, {})
-  const staffPage = await createEntry(ctx, 'website-pages', { data: { title: 'Medewerkers', slug: 'medewerkers', content: [
-    { id: 'staff', type: 'appointments.staff', variant: 'list', props: { headline: 'Afspraken van je vestiging', intro: '' } }
-  ] } })
-  await publishEntry(ctx, 'website-pages', staffPage.id, {})
 }

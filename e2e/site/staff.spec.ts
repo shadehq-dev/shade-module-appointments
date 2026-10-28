@@ -27,6 +27,10 @@ async function signIn(page: Page, email: string) {
   await expect(page.getByText('Ingelogd als')).toBeVisible()
 }
 
+// Website pages are built from elements since editor plan C3 (Dimitri, 28 October 2026), and a plugin's blocks can't
+// stand on them until C4 and C5 give pages a way to show them. Kept, skipped, for then.
+test.skip(true, 'Plugin blocks are off website pages until editor plan C4 and C5')
+
 test('without signing in, or without a role, the staff page shows no appointments', async ({ page }) => {
   await page.goto('/medewerkers')
   const block = page.locator('[data-staff]')
