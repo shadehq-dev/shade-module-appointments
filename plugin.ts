@@ -3,6 +3,7 @@ import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql'
 import { routes } from './server/routes'
+import { STARTERS } from './server/starters'
 import { upcomingCount } from './server/service'
 
 export * from './shared/schema'
@@ -45,6 +46,10 @@ export default definePlugin({
   },
 
   server: { routes },
+
+  // The Booking and Staff starters it gives the website editor (SHADE decision 0009): only while the website plugin is
+  // installed and on, and never a requirement; a site on another frontend calls the same routes.
+  contributes: { website: { starters: STARTERS } },
 
   // User roles (SHADE decision 0011): given per location by an admin on the user's screen; a manager gives and takes
   // staff in their own location.

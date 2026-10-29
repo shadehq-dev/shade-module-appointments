@@ -4,8 +4,10 @@ import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 
 /*
- * The booking block on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content
- * (SHADE's e2e/plugin-config.ts). Run with `pnpm test:site` after building SHADE.
+ * The Booking starter on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content
+ * (SHADE's e2e/plugin-config.ts): the website plugin's site seed adds it to the library and puts it on its own page,
+ * /appointments-booking, with its defaults. An interactive part that loads the free times from the user API and sends
+ * its form there. Run with `pnpm test:site` after building SHADE.
  */
 
 // SHADE's site tests switch a consent banner on; this visitor has chosen already.
@@ -13,45 +15,57 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('shade-consent', JSON.stringify({ asked: ['test-consent.embed'], granted: [], at: new Date().toISOString() })))
 })
 
-// The plugin's blocks were removed with SHADE's blocks (editor plan C9, 29 October 2026); the step after C9 brings
-// them back as starter components the plugin gives the website editor. Kept, skipped, for then.
-test.skip(true, 'The plugin blocks come back as starter components after editor plan C9')
+test('pages through the free times, grouped per day, a location first', async ({ page }) => {
+  await page.goto('/appointments-booking')
+  await expect(page.getByRole('heading', { name: 'Maak een afspraak' })).toBeVisible()
+  const first = page.getByRole('radio').first()
+  await expect(first).toBeVisible()
+  // The business has locations (e2e/site-seed.ts): one is chosen from them.
+  await expect(page.getByLabel('Vestiging').locator('option')).toHaveText(['Kies een vestiging', 'Noord', 'Zuid'])
+  // Each day as the page's language writes it, its times below it.
+  await expect(page.getByRole('group').nth(1)).toContainText(/(maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)/)
+  const today = await first.getAttribute('value')
+  await expect(page.getByRole('button', { name: 'Eerder' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Later' }).click()
+  await expect(page.getByRole('radio').first()).not.toHaveAttribute('value', today!)
+  await page.getByRole('button', { name: 'Eerder' }).click()
+  await expect(page.getByRole('radio').first()).toHaveAttribute('value', today!)
+  // The form with its times meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
+  await expectAccessible(page)
+})
 
-test('booking without a time says so and goes to the times', async ({ page }) => {
-  await page.goto('/maak-een-afspraak')
-  const form = page.locator('form[data-booking]')
-  await expect(form.getByRole('radio').first()).toBeVisible()
-  await form.getByRole('button', { name: 'Boek' }).click()
-  await expect(form.getByRole('status')).toHaveText('Kies eerst een tijd.')
-  await expect(form.getByRole('radio').first()).toBeFocused()
+test('booking without the details sends nothing and goes to what is missing', async ({ page }) => {
+  await page.goto('/appointments-booking')
+  await expect(page.getByRole('radio').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Boek' }).click()
+  await expect(page.getByLabel('Vestiging')).toBeFocused()
+  await expect(page.getByRole('status')).toHaveText('')
 })
 
 test('a visitor books an appointment at a free time', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
-  await page.goto('/maak-een-afspraak')
-  const form = page.locator('form[data-booking]')
-  // Free times load from the user API, grouped per day.
-  const first = form.getByRole('radio').first()
+  await page.goto('/appointments-booking')
+  const first = page.getByRole('radio').first()
   await expect(first).toBeVisible()
   const start = await first.getAttribute('value')
-  // The form with its times meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
-  await expectAccessible(page)
+  await page.getByLabel('Vestiging').selectOption({ label: 'Zuid' })
   await first.check()
-  // The business has locations (e2e/site-seed.ts): one is chosen.
-  await form.getByLabel('Vestiging').selectOption({ label: 'Zuid' })
-  await form.getByLabel('Naam').fill('Ann de Vries')
-  await form.getByLabel('E-mail').fill('ann@example.test')
+  await page.getByLabel('Naam').fill('Ann de Vries')
+  await page.getByLabel('E-mail').fill('ann@example.test')
+  // A form sent within three seconds is a bot's: the plugin drops it quietly.
   await page.waitForTimeout(3100)
-  await form.getByRole('button', { name: 'Boek' }).click()
-  await expect(form.getByRole('status')).toHaveText('Je afspraak staat vast.')
-  // That time is no longer offered.
-  await expect(form.locator(`input[value="${start}"]`)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Boek' }).click()
+  // The booking waits for the confirmation email's first try, here to a mail server that doesn't exist.
+  await expect(page.getByRole('status')).toHaveText('Je afspraak staat vast; een bevestiging komt per e-mail.', { timeout: 30_000 })
+  // The times load again, without the one booked.
+  await expect(page.locator(`input[value="${start}"]`)).toHaveCount(0)
 
   await page.goto(`${api}/login`)
   await page.getByLabel('Email').fill(admin.email)
   await page.getByLabel('Password').fill(admin.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).not.toHaveURL(/\/login/)
-  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string, location: { name: string } | null }[]
-  expect(appointments.filter(appointment => appointment.name === 'Ann de Vries')).toMatchObject([{ start, location: { name: 'Zuid' } }])
+  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string, locale: string | null, location: { name: string } | null }[]
+  expect(appointments.filter(appointment => appointment.name === 'Ann de Vries').map(appointment => ({ ...appointment, start: new Date(appointment.start).toISOString() })))
+    .toMatchObject([{ start: new Date(start!).toISOString(), location: { name: 'Zuid' } }])
 })

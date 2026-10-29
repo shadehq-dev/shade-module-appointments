@@ -1,5 +1,6 @@
+import * as z from 'zod'
 import { hasCapability, notFound, parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { BookInput, ListAppointmentsQuery, LocationInput, SlotsQuery, StaffMemberInput } from '../shared/schema'
+import { BookInput, ListAppointmentsQuery, LocationInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema'
 import {
   book,
   cancelAppointment,
@@ -22,7 +23,8 @@ import { cancelPage } from './cancel-page'
 /**
  * Thin: parse, call the service, return. `public` and user routes are served at /api/v1/user/appointments/* (the
  * site's booking and staff parts), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
- * ability of the user's roles (SHADE decision 0011), which SHADE checks before the handler runs.
+ * ability of the user's roles (SHADE decision 0011), which SHADE checks before the handler runs. The routes the
+ * Booking and Staff starters call say what they answer (`answer`, SHADE decision 0014): SHADE sends only that.
  */
 
 /**
@@ -40,6 +42,8 @@ export const routes: PluginRoute[] = [
     path: '/slots',
     auth: 'public',
     rateLimit: { limit: 120, windowMs: 10 * 60_000, key: 'ip' },
+    doc: { summary: 'The free times per day, the locations, and whether consent is asked', query: SlotsQuery },
+    answer: SlotsAnswer,
     handler: (ctx, request) => listSlots(ctx, parseInput(SlotsQuery, request.query))
   },
   {
@@ -47,6 +51,8 @@ export const routes: PluginRoute[] = [
     path: '/book',
     auth: 'public',
     rateLimit: { limit: 5, windowMs: 10 * 60_000, key: 'ip' },
+    doc: { summary: 'Books a free time', body: BookInput },
+    answer: z.object({ ok: z.literal(true) }),
     handler: (ctx, request) => book(ctx, parseInput(BookInput, request.body), { ip: request.ip })
   },
   // The cancel link in a visitor's confirmation email: GET shows the appointment and a button, POST cancels it.
@@ -71,22 +77,43 @@ export const routes: PluginRoute[] = [
     path: '/staff/locations',
     auth: 'user',
     doc: { summary: 'The locations where the user is staff or a manager, and what they may do there' },
-    handler: withUsers((ctx, request) => staffLocations(ctx, request.user))
+    answer: StaffLocationsAnswer,
+    handler: withUsers(async (ctx, request) => {
+      const locations = await staffLocations(ctx, request.user)
+      return { locations, assignable: locations.filter(location => location.assign).map(({ id, name }) => ({ id, name })) }
+    })
   },
   {
     method: 'GET',
     path: '/staff/appointments',
     auth: { user: 'bookings.read' },
     doc: { summary: 'The appointments from today on at the locations of the user' },
-    handler: withUsers((ctx, request) => staffAppointments(ctx, request.user))
+    answer: StaffAppointmentsAnswer,
+    handler: withUsers(async (ctx, request) => {
+      const managed = new Set((await staffLocations(ctx, request.user)).filter(location => location.manage).map(location => location.id))
+      const { appointments } = await staffAppointments(ctx, request.user)
+      return {
+        appointments: appointments.map(appointment => ({
+          ...appointment,
+          location: appointment.location?.name ?? null,
+          canceled: appointment.status === 'canceled',
+          cancel: appointment.status !== 'canceled' && !!appointment.location && managed.has(appointment.location.id)
+        }))
+      }
+    })
   },
   {
+    // The appointment in the body, so a page's button inside its list of appointments can name it.
     method: 'POST',
-    path: '/staff/appointments/:id/cancel',
+    path: '/staff/cancel',
     auth: { user: 'bookings.manage' },
     rateLimit: { limit: 30, windowMs: 60_000, key: 'user' },
-    doc: { summary: 'Cancels an appointment at one of the locations of the user' },
-    handler: withUsers((ctx, request) => staffCancel(ctx, request.user, request.params.id ?? ''))
+    doc: { summary: 'Cancels an appointment at one of the locations of the user', body: StaffCancelInput },
+    answer: z.object({ ok: z.literal(true) }),
+    handler: withUsers(async (ctx, request) => {
+      await staffCancel(ctx, request.user, parseInput(StaffCancelInput, request.body).id)
+      return { ok: true as const }
+    })
   },
   {
     method: 'POST',
@@ -94,7 +121,11 @@ export const routes: PluginRoute[] = [
     auth: { user: 'staff.assign' },
     rateLimit: { limit: 20, windowMs: 60_000, key: 'user' },
     doc: { summary: 'A manager gives or takes the staff role of one of their locations', body: StaffMemberInput },
-    handler: withUsers((ctx, request) => changeStaff(ctx, request.user, request.body))
+    answer: z.object({ ok: z.literal(true) }),
+    handler: withUsers(async (ctx, request) => {
+      await changeStaff(ctx, request.user, request.body)
+      return { ok: true as const }
+    })
   },
   {
     method: 'GET',
