@@ -37,13 +37,13 @@ export const Appointment = z.object({
   phone: z.string(),
   note: z.string(),
   status: z.enum(['confirmed', 'canceled']),
-  /** The consent the visitor gave when booking, if the block asked. */
+  /** The consent the visitor gave when booking, if the site asked. */
   consent: GivenConsent.nullable(),
   createdAt: Timestamp
 })
 export type Appointment = z.infer<typeof Appointment>
 
-/** What the booking block posts. Untrusted: from anonymous visitors. */
+/** What the site's booking form posts. Untrusted: from anonymous visitors. */
 export const BookInput = z.object({
   start: z.iso.datetime({ offset: true }),
   name: z.string().trim().min(1).max(120),
@@ -64,7 +64,7 @@ export const BookInput = z.object({
 export type BookInput = z.infer<typeof BookInput>
 
 /**
- * Which days to show free times for. The booking block pages by `offset` (days after today) and `days`, so "today"
+ * Which days to show free times for. The booking form pages by `offset` (days after today) and `days`, so "today"
  * is the business's, in the site's time zone, not the visitor's; `from`/`to` (local dates) also work.
  */
 export const SlotsQuery = z.object({

@@ -1,21 +1,16 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../plugin'
-// Pages with blocks are the website plugin's (decision 0013): loaded beside this one.
+// Pages are the website plugin's (decision 0013): loaded beside this one.
 import website from 'shade-plugin-website'
-import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
+import { websiteCollections } from 'shade-plugin-website/collections'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import {
-  createEntry,
   deletePluginBackup,
   exportPluginData,
-  getEntry,
   getPluginBackup,
-  getPluginImpact,
-  getPublicPage,
   listPluginBackups,
   listPlugins,
-  publishEntry,
   refreshPluginSwitch,
   setPluginEnabled,
   tables,
@@ -24,8 +19,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type BlockNode, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import type { NodeTree } from '@shadestack/plugin-sdk/shared'
+import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -45,13 +39,6 @@ import {
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
-
-const form = (id: string): BlockNode => ({
-  id,
-  type: 'appointments.booking',
-  variant: 'card',
-  props: { headline: 'Maak een afspraak', intro: '', days: '7', submitLabel: 'Boek', successMessage: 'Je afspraak staat vast.', consentLabel: '' }
-})
 
 // The guided turn-off and uninstall (features/plugin-manager/server/turn-off.ts), on the appointments plugin.
 describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => {
@@ -94,60 +81,6 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
   // A past appointment: data the plugin keeps, but nothing a guard worries about.
   const submission = () => test.db.insert(appointmentsBookings).values({ bookingId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', email: 'ann@example.org', note: 'Hallo' })
-
-  // Plugin blocks are off website pages until editor plan C4 and C5, so nothing holds one to report or remove; these
-  // come back with them.
-  it.skip('reports what switching off affects', async () => {
-    await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    const page = await createEntry(admin(), PAGES, { data: { title: 'Afspraak', slug: 'afspraak-1', content: [form('f1')] } })
-    await submission()
-
-    const impact = await getPluginImpact(admin(), 'appointments')
-    expect(impact).toMatchObject({
-      enabled: true,
-      blocks: [{ collection: PAGES, id: page.id, title: 'Afspraak', in: ['latest'] }],
-      data: [{ table: 'appointments_bookings', rows: 1 }, { table: 'appointments_locations', rows: 0 }],
-      guards: [],
-      holdsData: true
-    })
-  })
-
-  it.skip('asks for the name when data is kept, and can remove the blocks', async () => {
-    await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    const page = await createEntry(admin(), PAGES, { data: { title: 'Afspraak', slug: 'afspraak-2', content: [form('f1')] } })
-    await submission()
-
-    // The plain switch refuses: the data needs the typed confirmation.
-    await expect(setPluginEnabled(admin(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'VALIDATION' })
-    await expect(turnOffPlugin(admin(), 'appointments', { confirm: 'afspraak' })).rejects.toMatchObject({ code: 'VALIDATION' })
-
-    const after = await turnOffPlugin(admin(), 'appointments', { blocks: 'remove', confirm: 'appointments' })
-    expect(after).toMatchObject({ enabled: false, blocks: [], holdsData: true })
-    expect(isPluginOn('appointments')).toBe(false)
-    expect(((await getEntry(admin(), PAGES, page.id)).data.content as NodeTree).nodes).toEqual([])
-    // Off, data kept.
-    expect((await listPlugins(admin())).find(plugin => plugin.name === 'appointments')).toMatchObject({ enabled: false, holdsData: true })
-  })
-
-  it.skip('keeps hidden blocks in pages by default, but off the site', async () => {
-    await test.db.insert(tables.settings).values({
-      id: 1,
-      values: { siteName: 'Zuid', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
-    }).onConflictDoNothing()
-    await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    const page = await createEntry(admin(), PAGES, { data: { title: 'Afspraak', slug: 'afspraak-3', content: [form('f1')] } })
-    await publishEntry(admin(), PAGES, page.id, {})
-    const content = async () => (await getPublicPage(admin(), 'afspraak-3') as { content: unknown[] }).content
-    expect(await content()).toHaveLength(1)
-
-    await setPluginEnabled(admin(), 'appointments', { enabled: false })
-    expect(((await getEntry(admin(), PAGES, page.id)).data.content as NodeTree).nodes).toHaveLength(1)
-    // The site never gets a block whose plugin is off; it comes back when the plugin does.
-    expect(await content()).toEqual([])
-    await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    expect(await content()).toHaveLength(1)
-    await setPluginEnabled(admin(), 'appointments', { enabled: false })
-  })
 
   it('exports, then uninstalls with a backup', async () => {
     await submission()

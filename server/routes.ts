@@ -21,7 +21,7 @@ import { cancelPage } from './cancel-page'
 
 /**
  * Thin: parse, call the service, return. `public` and user routes are served at /api/v1/user/appointments/* (the
- * site's booking and staff blocks), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
+ * site's booking and staff parts), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
  * ability of the user's roles (SHADE decision 0011), which SHADE checks before the handler runs.
  */
 
