@@ -46,14 +46,15 @@ export type Appointment = z.infer<typeof Appointment>
 /** What the site's booking form posts. Untrusted: from anonymous visitors. */
 export const BookInput = z.object({
   start: z.iso.datetime({ offset: true }),
-  name: z.string().trim().min(1).max(120),
+  /** The visitor's name (`fullName`: a form's control can't be called `name` in a browser). */
+  fullName: z.string().trim().min(1).max(120),
   email: z.email().max(254),
   phone: z.string().trim().max(40).default(''),
   note: z.string().trim().max(1000).default(''),
   /** The page's language, for the confirmation email. */
   locale: z.string().max(10).optional(),
-  /** Where, when the business has locations (then required): one of `GET /slots`'s `locations`. */
-  location: Id.optional(),
+  /** Where, when the business has locations (then required): one of `GET /slots`'s `locations` (`locationId`: a form's control can't be called `location`). */
+  locationId: Id.optional(),
   /** Honeypot: people leave it empty; the service drops filled-in bookings quietly. */
   website: z.string().max(500).optional(),
   /** Milliseconds the form was open; very fast bookings are bots. */
@@ -85,10 +86,54 @@ export const ListAppointmentsQuery = z.object({
  */
 export const StaffMemberInput = z.object({
   email: z.email().max(254),
-  location: Id,
+  locationId: Id,
   take: z.boolean().optional()
-}).strict()
+})
 export type StaffMemberInput = z.infer<typeof StaffMemberInput>
+
+/**
+ * What `GET /slots` answers (SHADE decision 0014): the free times grouped per day (the business's days), each day and
+ * time as ISO text a page writes in its own language; whether there are earlier or later days to page to; the
+ * locations to choose from, and whether the visitor must agree to how their details are used. Also, for other
+ * frontends, the time zone, the dates asked and the last bookable one, and the free times in one list.
+ */
+export const SlotsAnswer = z.object({
+  timeZone: z.string(),
+  from: z.iso.date(),
+  to: z.iso.date(),
+  lastDate: z.iso.date(),
+  slots: z.array(z.object({ start: z.iso.datetime({ offset: true }), end: z.iso.datetime({ offset: true }), left: z.number() })),
+  // Each day and time also as text (`id`), for a page's keys and the value a visitor's choice sends.
+  days: z.array(z.object({ id: z.string(), date: z.iso.date(), times: z.array(z.object({ id: z.string(), start: z.iso.datetime({ offset: true }) })) })),
+  earlier: z.boolean(),
+  later: z.boolean(),
+  locations: z.array(z.object({ id: z.string(), name: z.string() })),
+  requireConsent: z.boolean()
+})
+
+/** What a signed-in visitor's `GET /staff/locations` answers a page: their locations, and those where they give the staff role. */
+export const StaffLocationsAnswer = z.object({
+  locations: z.array(z.object({ id: z.string(), name: z.string(), manage: z.boolean(), assign: z.boolean() })),
+  assignable: z.array(z.object({ id: z.string(), name: z.string() }))
+})
+
+/** What `GET /staff/appointments` answers a page: the appointments from today, each with whether the visitor may cancel it. */
+export const StaffAppointmentsAnswer = z.object({
+  appointments: z.array(z.object({
+    id: z.string(),
+    start: z.iso.datetime({ offset: true }),
+    location: z.string().nullable(),
+    name: z.string(),
+    email: z.string(),
+    phone: z.string(),
+    note: z.string(),
+    canceled: z.boolean(),
+    cancel: z.boolean()
+  }))
+})
+
+/** What a staff member sends to cancel an appointment of one of their locations. */
+export const StaffCancelInput = z.object({ id: Id })
 
 /** A location as a signed-in staff member or manager sees it on the site: what they may do there. */
 export interface StaffLocation extends Location {

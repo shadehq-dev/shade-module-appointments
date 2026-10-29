@@ -114,7 +114,7 @@ const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext =
  * Free times between two local dates (in the site's time zone), with that time zone for showing them, and the last
  * date that can be booked (`lastDate`), so the booking form knows when there is no "later". **Public.**
  */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, locations: Location[], slots: TimeSlot[] }> {
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, locations: Location[], slots: TimeSlot[], days: { id: string, date: string, times: { id: string, start: string }[] }[], earlier: boolean, later: boolean }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
   const today = localParts(now, calendar.timeZone).date
@@ -122,7 +122,15 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
   const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
   const slots = from <= to ? await availableSlots(ctx, calendar.id, { from, to }, now) : []
   const requireConsent = (await getPluginSettings(ctx, 'appointments')).requireConsent === true
-  return { timeZone: calendar.timeZone, from, to, lastDate: addDays(today, calendar.settings.daysAhead), requireConsent, locations: await allLocations(ctx.db), slots }
+  const lastDate = addDays(today, calendar.settings.daysAhead)
+  // Per day of the business (its time zone), for a page to show grouped.
+  const days: { id: string, date: string, times: { id: string, start: string }[] }[] = []
+  for (const slot of slots) {
+    const date = localParts(new Date(slot.start), calendar.timeZone).date
+    if (days.at(-1)?.date !== date) days.push({ id: date, date, times: [] })
+    days.at(-1)!.times.push({ id: slot.start, start: slot.start })
+  }
+  return { timeZone: calendar.timeZone, from, to, lastDate, requireConsent, locations: await allLocations(ctx.db), slots, days, earlier: from > today, later: to < lastDate }
 }
 
 /**
@@ -143,7 +151,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   }
   // Where: one of the business's locations, when it has any.
   const locations = await allLocations(ctx.db)
-  if (locations.length && !locations.some(location => location.id === parsed.location)) {
+  if (locations.length && !locations.some(location => location.id === parsed.locationId)) {
     throw validation('Invalid input', [{ path: 'location', message: 'Choose a location' }])
   }
 
@@ -154,10 +162,10 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
     const [inserted] = await tx.insert(appointmentsBookings).values({
       id,
       bookingId: booking.id,
-      locationId: locations.length ? parsed.location! : null,
+      locationId: locations.length ? parsed.locationId! : null,
       startsAt: new Date(booking.start),
       endsAt: new Date(booking.end),
-      name: parsed.name,
+      name: parsed.fullName,
       email: parsed.email,
       phone: parsed.phone,
       note: parsed.note,
@@ -347,7 +355,7 @@ export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefi
  */
 export async function changeStaff(ctx: ServiceContext, user: PluginUser | undefined, input: unknown): Promise<{ changed: boolean }> {
   const change = parseInput(StaffMemberInput, input)
-  return assignUserRole(ctx, user, { user: { email: change.email }, role: 'staff', scope: change.location, ...(change.take ? { take: true } : {}) })
+  return assignUserRole(ctx, user, { user: { email: change.email }, role: 'staff', scope: change.locationId, ...(change.take ? { take: true } : {}) })
 }
 
 /** The opening hours, and the site's time zone they are in. Permission `appointments.read`. */

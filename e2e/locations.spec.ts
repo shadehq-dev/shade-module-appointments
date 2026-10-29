@@ -20,9 +20,9 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   const { slots, locations } = await (await page.request.get('/api/v1/user/appointments/slots?offset=1&days=7')).json() as { slots: { start: string }[], locations: { id: string, name: string }[] }
   expect(locations.map(item => item.name)).toEqual(['Zuid'])
   const name = `Lotte ${Date.now()}`
-  const without = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, name, email: 'lotte@example.test', elapsedMs: 9000 } })
+  const without = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })
   expect(without.status()).toBe(422)
-  expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, location: locations[0]!.id, name, email: 'lotte@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
+  expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, locationId: locations[0]!.id, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
   await page.reload()
   await expect(page.getByTestId('appointment').filter({ hasText: name })).toContainText('Zuid')
 
