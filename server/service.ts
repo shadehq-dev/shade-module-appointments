@@ -112,7 +112,7 @@ const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext =
 
 /**
  * Free times between two local dates (in the site's time zone), with that time zone for showing them, and the last
- * date that can be booked (`lastDate`), so the booking block knows when there is no "later". **Public.**
+ * date that can be booked (`lastDate`), so the booking form knows when there is no "later". **Public.**
  */
 export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, locations: Location[], slots: TimeSlot[] }> {
   const parsed = parseInput(SlotsQuery, query)
@@ -137,7 +137,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   const parsed = parseInput(BookInput, input)
   // A bot fills the hidden field, is too fast, or leaves out the time the form was open (the site always sends it).
   if (parsed.website || parsed.elapsedMs === undefined || parsed.elapsedMs < MIN_FILL_MS) return { ok: true }
-  // The business requires consent (the plugin's *Require consent* setting): the block sends the text the visitor ticked.
+  // The business requires consent (the plugin's *Require consent* setting): the site sends the text the visitor ticked.
   if ((await getPluginSettings(ctx, 'appointments')).requireConsent === true && !parsed.consent) {
     throw validation('Invalid input', [{ path: 'consent', message: 'Agree to how your details are used to book' }])
   }

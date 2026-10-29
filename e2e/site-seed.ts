@@ -16,7 +16,7 @@ export const STAFF = {
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):
  * where new bookings are reported, open every day 08:00–20:00 in half hours, two locations with an appointment each.
- * Its booking and staff blocks are off website pages until editor plan C4 and C5 (pages are built from elements). Ann (SHADE's site visitor) manages Zuid,
+ * Its booking and staff blocks were removed with SHADE's blocks (editor plan C9) and come back as starter components. Ann (SHADE's site visitor) manages Zuid,
  * Sam is staff of Noord, Max has no role; Sam and Max sign in with Ann's password (their account rows copy hers),
  * and their roles are given here as an admin gives them on the user's screen.
  */

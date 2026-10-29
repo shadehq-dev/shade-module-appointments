@@ -16,7 +16,7 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   const location = page.getByTestId('appointment-location').filter({ hasText: 'Zuid' })
   await expect(location).toBeVisible()
 
-  // Booking now needs one of the locations, which the booking block gets with the free times.
+  // Booking now needs one of the locations, which the booking form gets with the free times.
   const { slots, locations } = await (await page.request.get('/api/v1/user/appointments/slots?offset=1&days=7')).json() as { slots: { start: string }[], locations: { id: string, name: string }[] }
   expect(locations.map(item => item.name)).toEqual(['Zuid'])
   const name = `Lotte ${Date.now()}`

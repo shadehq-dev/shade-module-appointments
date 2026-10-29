@@ -1,14 +1,10 @@
 import { lt, sql } from 'drizzle-orm'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
-import { bookingBlock } from './shared/block'
-import { staffBlock } from './shared/staff-block'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql'
 import { routes } from './server/routes'
 import { upcomingCount } from './server/service'
 
-export * from './shared/block'
-export * from './shared/staff-block'
 export * from './shared/schema'
 
 /**
@@ -75,10 +71,6 @@ export default definePlugin({
     grants: {
       editor: ['appointments.read', 'appointments.manage']
     }
-  },
-
-  blocks: {
-    definitions: [bookingBlock, staffBlock]
   },
 
   // Switching off with appointments in the next day would leave visitors without word (decision 0007).

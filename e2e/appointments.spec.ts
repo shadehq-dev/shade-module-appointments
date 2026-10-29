@@ -21,7 +21,7 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   await page.getByRole('button', { name: 'Save opening hours' }).click()
   await expect(page.getByText('Opening hours saved').first()).toBeVisible()
 
-  // A visitor books the first free time (the public route the site's block uses).
+  // A visitor books the first free time (the public route the site's booking form uses).
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   const later = new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10)
   const { slots } = await (await page.request.get(`/api/v1/user/appointments/slots?from=${tomorrow}&to=${later}`)).json() as { slots: { start: string }[] }

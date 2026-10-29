@@ -8,7 +8,7 @@ describe('appointments manifest', () => {
     expect(() => validatePlugin(appointments)).not.toThrow()
   })
 
-  it('has its texts in English and Dutch: admin texts, block labels and error messages', () => {
+  it('has its texts in English and Dutch: admin texts, labels and error messages', () => {
     expect(checkPluginTexts(appointments, fileURLToPath(new URL('.', import.meta.url)))).toEqual([])
   })
 })
