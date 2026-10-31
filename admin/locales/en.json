@@ -23,7 +23,9 @@
       "recipients": "Send new appointments to",
       "recipientsHelp": "Email addresses, separated by commas, spaces or new lines. Empty: only the visitor gets an email.",
       "requireConsent": "Require consent",
-      "requireConsentHelp": "Visitors must tick that they agree to how their details are used before booking; bookings without it are refused. The booking block shows its own consent text, or \"I agree to my details being used for this appointment.\""
+      "requireConsentHelp": "Visitors must tick that they agree to how their details are used before booking; bookings without it are refused. The booking block shows its own consent text, or \"I agree to my details being used for this appointment.\"",
+      "reminderHours": "Reminder (hours before)",
+      "reminderHoursHelp": "How many hours before an appointment the visitor gets a reminder by email, with the cancel link (0 to 168). 0: no reminders. An appointment booked later than that gets none."
     },
     "plugin": {
       "title": "Appointments",

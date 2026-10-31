@@ -23,7 +23,9 @@
       "recipients": "Nieuwe afspraken sturen naar",
       "recipientsHelp": "E-mailadressen, gescheiden door komma's, spaties of nieuwe regels. Leeg: alleen de bezoeker krijgt een e-mail.",
       "requireConsent": "Toestemming verplicht",
-      "requireConsentHelp": "Bezoekers moeten aanvinken dat ze akkoord gaan met het gebruik van hun gegevens voor ze boeken; boekingen zonder worden geweigerd. Het boekingsblok toont zijn eigen tekst, of \"Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.\""
+      "requireConsentHelp": "Bezoekers moeten aanvinken dat ze akkoord gaan met het gebruik van hun gegevens voor ze boeken; boekingen zonder worden geweigerd. Het boekingsblok toont zijn eigen tekst, of \"Ik ga akkoord met het gebruik van mijn gegevens voor deze afspraak.\"",
+      "reminderHours": "Herinnering (uren vooraf)",
+      "reminderHoursHelp": "Hoeveel uur voor een afspraak de bezoeker een herinnering per e-mail krijgt, met de annuleerlink (0 tot 168). 0: geen herinneringen. Een afspraak die later geboekt wordt, krijgt er geen."
     },
     "plugin": {
       "title": "Afspraken",
