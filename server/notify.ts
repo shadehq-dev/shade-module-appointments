@@ -1,4 +1,4 @@
-import { languageGroups, sendEmail, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { languageGroups, sendEmail, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import type { Appointment } from '../shared/schema'
 
 /** Header-safe: no line breaks in values that end up in headers. */
@@ -19,6 +19,8 @@ const WORDS = {
     confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} staat vast:`, '', when, '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
     canceledByVisitor: (name: string, when: string) => `${name} heeft de afspraak van ${when} geannuleerd. De tijd is weer vrij.`,
     cancelSubject: (site: string) => `Je afspraak bij ${site} is geannuleerd`,
+    reminderSubject: (site: string) => `Herinnering: je afspraak bij ${site}`,
+    reminder: (name: string, when: string, site: string, location?: string, cancelUrl?: string) => [`Beste ${name},`, '', `Een herinnering aan je afspraak bij ${site}:`, '', when, ...(location ? [`Locatie: ${location}`] : []), '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
     cancel: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} op ${when} is geannuleerd.`, '', 'Antwoord op deze e-mail als je een nieuwe afspraak wilt maken.']
   },
   en: {
@@ -26,11 +28,31 @@ const WORDS = {
     confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Dear ${name},`, '', `Your appointment at ${site} is booked:`, '', when, '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
     canceledByVisitor: (name: string, when: string) => `${name} canceled their appointment of ${when}. The time is free again.`,
     cancelSubject: (site: string) => `Your appointment at ${site} is canceled`,
+    reminderSubject: (site: string) => `Reminder: your appointment at ${site}`,
+    reminder: (name: string, when: string, site: string, location?: string, cancelUrl?: string) => [`Dear ${name},`, '', `A reminder of your appointment at ${site}:`, '', when, ...(location ? [`Location: ${location}`] : []), '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
     cancel: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} on ${when} is canceled.`, '', 'Reply to this email if you would like another appointment.']
   }
 }
 
 const wordsFor = (locale: string | null) => (locale?.startsWith('nl') ? WORDS.nl : WORDS.en)
+
+/**
+ * The visitor's reminder (Dimitri, 31 October 2026): when, where (when the business has locations), and the same
+ * cancel link as the confirmation, in their language; a reply reaches the business. Sent at its time by SHADE's notify.
+ */
+export function reminderMessage(
+  appointment: Pick<Appointment, 'start' | 'end' | 'name' | 'email'> & { locale: string | null },
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string, cancelUrl?: string, location?: string }
+): NotificationMessage {
+  const locale = appointment.locale ?? context.defaultLocale
+  const words = wordsFor(locale)
+  return {
+    to: { email: appointment.email },
+    subject: oneLine(words.reminderSubject(context.siteName)).slice(0, 200),
+    text: words.reminder(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName, context.location && oneLine(context.location), context.cancelUrl).join('\n'),
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+  }
+}
 
 /**
  * The visitor's confirmation (reply-to: the first recipient, so a reply reaches the business) and the business's

@@ -12,6 +12,7 @@ import {
   listPlugins,
   purgeExpired,
   refreshPluginSwitch,
+  sendDueNotifications,
   setPluginEnabled,
   tables,
   turnOffPlugin,
@@ -221,6 +222,44 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
     await open()
     expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!.start).toBe(slot.start)
+  })
+
+  it('plans a reminder with each booking, sends it a day before, and calls it off when the appointment is cancelled', async () => {
+    await open()
+    const reminders = () => test.db.select().from(tables.notifications).where(eq(tables.notifications.plugin, 'appointments'))
+    await test.db.delete(tables.notifications)
+    // Three days ahead: its reminder, a day before, is still to come at any time of day.
+    const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    await book(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    const [stored] = await test.db.select().from(appointmentsBookings)
+    const [reminder] = await reminders()
+    expect(reminder).toMatchObject({ key: `reminder:${stored!.id}`, status: 'scheduled', recipient: 'ann@example.org', subject: 'Herinnering: je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
+    expect(reminder!.sendAt.getTime()).toBe(new Date(slot.start).getTime() - 24 * 60 * 60_000)
+    // When, and the same cancel link as the confirmation.
+    expect(reminder!.body).toContain(whenText({ start: slot.start, end: stored!.endsAt.toISOString() }, 'Europe/Amsterdam', 'nl'))
+    expect(reminder!.body).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${cancelToken(visitor, stored!.id)}`)
+    // SHADE sends it when it is due.
+    sent = []
+    const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
+    expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
+    expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: 'Herinnering: je afspraak bij Kapsalon Zuid' }])
+
+    // A second booking, cancelled by the business: its reminder is called off with it.
+    const next = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    await book(context(null), { start: next.start, fullName: 'Bob', email: 'bob@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    const bob = (await listAppointments(context('editor'))).find(appointment => appointment.name === 'Bob')!
+    await cancelAppointment(context('editor'), bob.id)
+    expect((await reminders()).find(row => row.key === `reminder:${bob.id}`)).toMatchObject({ status: 'cancelled' })
+
+    // Reminders switched off (0), or an appointment sooner than its reminder would be: none planned.
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', reminderHours: 0 } })
+    const third = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    await book(context(null), { start: third.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', reminderHours: 168 } })
+    const fourth = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    await book(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
+    expect(await reminders()).toHaveLength(2)
   })
 
   it('lists and cancels appointments for the business, freeing the time', async () => {

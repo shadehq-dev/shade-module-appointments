@@ -24,7 +24,8 @@ export default definePlugin({
   // personal data, and, optional, its user roles and routes (staff and managers per location, signed in on the site).
   // Guests book without an account, so it works with users' accounts off; its staff routes answer only while the
   // users capability is on. Email is set up before it can be switched on.
-  capabilities: { http: {}, email: {}, users: { need: 'optional' }, personalData: {} },
+  // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026).
+  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, users: { need: 'optional' }, personalData: {} },
 
   settings: {
     fields: [
@@ -36,7 +37,9 @@ export default definePlugin({
         maxLength: 1000
       },
       // Like a form's consent setting (decision 9) and the shop's terms (decision 11): enforced by the server.
-      { kind: 'toggle', name: 'requireConsent', label: 'appointments.settings.requireConsent', help: 'appointments.settings.requireConsentHelp', defaultValue: false }
+      { kind: 'toggle', name: 'requireConsent', label: 'appointments.settings.requireConsent', help: 'appointments.settings.requireConsentHelp', defaultValue: false },
+      // When the visitor's reminder goes (Dimitri, 31 October 2026): a day before by default; 0 sends none.
+      { kind: 'number', name: 'reminderHours', label: 'appointments.settings.reminderHours', help: 'appointments.settings.reminderHoursHelp', min: 0, max: 168, defaultValue: 24 }
     ]
   },
 

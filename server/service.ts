@@ -7,12 +7,14 @@ import {
   assignUserRole,
   availableSlots,
   cancelBooking,
+  cancelNotification,
   ensureCalendar,
   getPluginSettings,
   inScope,
   localParts,
   normalizeUuid,
   notFound,
+  notify,
   parseInput,
   readSiteSettings,
   recordAudit,
@@ -29,7 +31,7 @@ import {
 } from '@shadestack/plugin-sdk/server'
 import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
-import { notifyBooked, notifyCanceled, notifyCanceledByVisitor } from './notify'
+import { notifyBooked, notifyCanceled, notifyCanceledByVisitor, reminderMessage } from './notify'
 
 /*
  * Appointments (decision 0010: the first plugin on core's calendars). Visitors book a free time on the
@@ -105,6 +107,14 @@ export function cancelUrl(ctx: ServiceContext, id: string): string | null {
   return token && base ? `${base.replace(/\/+$/, '')}/api/v1/user/appointments/cancel?${new URLSearchParams({ id, token })}` : null
 }
 
+/** How many hours before an appointment its reminder goes (the *Reminder* setting; 0: none). */
+export const DEFAULT_REMINDER_HOURS = 24
+const reminderHoursOf = (settings: Record<string, unknown>) =>
+  (typeof settings.reminderHours === 'number' && Number.isInteger(settings.reminderHours) && settings.reminderHours >= 0 ? settings.reminderHours : DEFAULT_REMINDER_HOURS)
+
+/** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
+const reminderKey = (id: string) => `reminder:${id}`
+
 /** The context with its database handle swapped for a transaction (the lazy getters stay intact). */
 const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext => Object.create(ctx, { db: { value: tx } }) as ServiceContext
 
@@ -157,6 +167,9 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
 
   const calendar = await calendarOf(ctx)
   const id = crypto.randomUUID()
+  const [context, settings] = await Promise.all([emailContext(ctx, calendar), getPluginSettings(ctx, 'appointments')])
+  const link = cancelUrl(ctx, id)
+  const reminderHours = reminderHoursOf(settings)
   const row = await ctx.db.transaction(async (tx) => {
     const booking = await reserveSlot(within(ctx, tx as unknown as ServiceContext['db']), { calendarId: calendar.id, start: parsed.start, source: 'appointments', reference: id })
     const [inserted] = await tx.insert(appointmentsBookings).values({
@@ -175,12 +188,17 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       consent: parsed.consent ? { text: parsed.consent, at: new Date().toISOString() } : null
     }).returning()
     await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking' })
+    // Its reminder, planned with it (Dimitri, 31 October 2026): none when the appointment is sooner than that.
+    const at = new Date(inserted!.startsAt.getTime() - reminderHours * 60 * 60_000)
+    if (reminderHours > 0 && at.getTime() > Date.now()) {
+      const location = locations.find(candidate => candidate.id === inserted!.locationId)?.name
+      await notify(within(ctx, tx as unknown as ServiceContext['db']), reminderMessage({ ...toAppointment(inserted!), locale: inserted!.locale }, { ...context, ...(link ? { cancelUrl: link } : {}), ...(location ? { location } : {}) }), { key: reminderKey(id), at })
+    }
     return inserted!
   })
 
   try {
-    const link = cancelUrl(ctx, row.id)
-    await notifyBooked(ctx, { ...toAppointment(row), locale: row.locale }, { ...await emailContext(ctx, calendar), ...(link ? { cancelUrl: link } : {}) })
+    await notifyBooked(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, ...(link ? { cancelUrl: link } : {}) })
   } catch (error) {
     console.error('[appointments] confirmation email failed', error)
   }
@@ -212,6 +230,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
     const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
     if (!after) return null
     await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), row.bookingId, 'appointments')
+    await cancelNotification(within(ctx, tx as unknown as ServiceContext['db']), reminderKey(row.id))
     await recordAudit(tx, ctx, { action: 'appointments.cancel-own', targetType: 'appointment', targetId: row.id, summary: 'A visitor canceled their appointment' })
     return after
   })
@@ -263,6 +282,7 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   const row = await ctx.db.transaction(async (tx) => {
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
     await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), current.bookingId, 'appointments')
+    await cancelNotification(within(ctx, tx as unknown as ServiceContext['db']), reminderKey(current.id))
     await recordAudit(tx, ctx, { action: audit.action, targetType: 'appointment', targetId: current.id, summary: audit.summary, ...(audit.meta ? { meta: audit.meta } : {}) })
     return updated!
   })
