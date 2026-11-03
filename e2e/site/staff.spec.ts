@@ -22,7 +22,8 @@ test.beforeEach(async ({ page }) => {
 /** Signs in on the site's account page, as the person would (they all have Ann's password, the seed's doing). */
 async function signIn(page: Page, email: string) {
   await page.goto('/account')
-  const form = page.locator('form[data-form="sign-in"]')
+  // The website plugin's Sign in starter (an island since 31 October 2026): the page's one form.
+  const form = page.getByRole('main')
   await form.getByLabel('E-mail').fill(email)
   await form.getByLabel('Wachtwoord').fill(visitor.password)
   await form.getByRole('button', { name: 'Inloggen' }).click()
