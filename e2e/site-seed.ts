@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { addDays, ensureCalendar, localParts, reserveSlot, updateCalendar, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { tables } from '@shadestack/plugin-sdk/testing'
+import { pluginContext, tables } from '@shadestack/plugin-sdk/testing'
 import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql'
 
 /** The people of the staff tests (site/staff.spec.ts). Ann is SHADE's site visitor, with the password it made. */
@@ -25,9 +25,11 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   // Its staff routes need the optional users capability on, as an admin switches it on the Plugins page.
   await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'appointments', capability: 'users', state: 'active', params: {} })
     .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
-  const calendar = await ensureCalendar(ctx, 'appointments', 'default', 'Appointments')
+  // The calendar is the plugin's own: its calls run with the context SHADE gives the plugin's code.
+  const plugin = pluginContext(ctx, 'appointments')
+  const calendar = await ensureCalendar(plugin, 'default', 'Appointments')
   const day = [{ from: '08:00', to: '20:00' }]
-  await updateCalendar(ctx, calendar.id, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
+  await updateCalendar(plugin, calendar.id, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
 
   const [zuid] = await ctx.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
   const [noord] = await ctx.db.insert(appointmentsLocations).values({ name: 'Noord' }).returning()
@@ -35,7 +37,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   const tomorrow = addDays(localParts(new Date(), calendar.timeZone).date, 1)
   for (const [location, time, name, email] of [[zuid!, '10:00', 'Piet Zuid', 'piet@example.test'], [noord!, '10:30', 'Kees Noord', 'kees@example.test']] as const) {
     const id = crypto.randomUUID()
-    const booking = await reserveSlot(ctx, { calendarId: calendar.id, start: zonedInstant(tomorrow, time, calendar.timeZone).toISOString(), source: 'appointments', reference: id })
+    const booking = await reserveSlot(plugin, { calendarId: calendar.id, start: zonedInstant(tomorrow, time, calendar.timeZone).toISOString(), reference: id })
     await ctx.db.insert(appointmentsBookings).values({ id, bookingId: booking.id, locationId: location.id, startsAt: new Date(booking.start), endsAt: new Date(booking.end), name, email, locale: 'nl' })
   }
 

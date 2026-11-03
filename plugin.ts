@@ -25,7 +25,7 @@ export default definePlugin({
   // Guests book without an account, so it works with users' accounts off; its staff routes answer only while the
   // users capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026).
-  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, users: { need: 'optional' }, personalData: {} },
+  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {} },
 
   settings: {
     fields: [
@@ -110,7 +110,7 @@ export default definePlugin({
         .map(row => ({ start: row.startsAt.toISOString(), end: row.endsAt.toISOString(), name: row.name, email: row.email, phone: row.phone, note: row.note, status: row.status, consent: row.consent, createdAt: row.createdAt.toISOString() })),
       erase: async (ctx, email) => {
         const rows = await ctx.db.delete(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
-        for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId, 'appointments')
+        for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId)
         return rows.length
       }
     }

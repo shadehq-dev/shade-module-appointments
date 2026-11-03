@@ -77,7 +77,7 @@ const allLocations = async (db: ServiceContext['db']): Promise<Location[]> =>
   db.select({ id: appointmentsLocations.id, name: appointmentsLocations.name }).from(appointmentsLocations).orderBy(asc(appointmentsLocations.name), asc(appointmentsLocations.id))
 
 /** The plugin's one calendar. */
-export const calendarOf = (ctx: ServiceContext): Promise<Calendar> => ensureCalendar(ctx, 'appointments', 'default', 'Appointments')
+export const calendarOf = (ctx: ServiceContext): Promise<Calendar> => ensureCalendar(ctx, 'default', 'Appointments')
 
 const Address = z.email().max(254)
 
@@ -171,7 +171,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   const link = cancelUrl(ctx, id)
   const reminderHours = reminderHoursOf(settings)
   const row = await ctx.db.transaction(async (tx) => {
-    const booking = await reserveSlot(within(ctx, tx as unknown as ServiceContext['db']), { calendarId: calendar.id, start: parsed.start, source: 'appointments', reference: id })
+    const booking = await reserveSlot(within(ctx, tx as unknown as ServiceContext['db']), { calendarId: calendar.id, start: parsed.start, reference: id })
     const [inserted] = await tx.insert(appointmentsBookings).values({
       id,
       bookingId: booking.id,
@@ -229,7 +229,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
   const updated = await ctx.db.transaction(async (tx) => {
     const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
     if (!after) return null
-    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), row.bookingId, 'appointments')
+    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), row.bookingId)
     await cancelNotification(within(ctx, tx as unknown as ServiceContext['db']), reminderKey(row.id))
     await recordAudit(tx, ctx, { action: 'appointments.cancel-own', targetType: 'appointment', targetId: row.id, summary: 'A visitor canceled their appointment' })
     return after
@@ -281,7 +281,7 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   if (current.status === 'canceled') return toAppointment(current, names)
   const row = await ctx.db.transaction(async (tx) => {
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
-    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), current.bookingId, 'appointments')
+    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), current.bookingId)
     await cancelNotification(within(ctx, tx as unknown as ServiceContext['db']), reminderKey(current.id))
     await recordAudit(tx, ctx, { action: audit.action, targetType: 'appointment', targetId: current.id, summary: audit.summary, ...(audit.meta ? { meta: audit.meta } : {}) })
     return updated!
