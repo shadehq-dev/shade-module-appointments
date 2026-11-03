@@ -22,6 +22,7 @@ import {
   toIso,
   updateCalendar,
   validation,
+  withDb,
   zonedInstant,
   type Calendar,
   type CalendarSettings,
@@ -115,9 +116,6 @@ const reminderHoursOf = (settings: Record<string, unknown>) =>
 /** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
 const reminderKey = (id: string) => `reminder:${id}`
 
-/** The context with its database handle swapped for a transaction (the lazy getters stay intact). */
-const within = (ctx: ServiceContext, tx: ServiceContext['db']): ServiceContext => Object.create(ctx, { db: { value: tx } }) as ServiceContext
-
 // ─── visitors ────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -171,7 +169,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   const link = cancelUrl(ctx, id)
   const reminderHours = reminderHoursOf(settings)
   const row = await ctx.db.transaction(async (tx) => {
-    const booking = await reserveSlot(within(ctx, tx as unknown as ServiceContext['db']), { calendarId: calendar.id, start: parsed.start, reference: id })
+    const booking = await reserveSlot(withDb(ctx, tx), { calendarId: calendar.id, start: parsed.start, reference: id })
     const [inserted] = await tx.insert(appointmentsBookings).values({
       id,
       bookingId: booking.id,
@@ -192,7 +190,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
     const at = new Date(inserted!.startsAt.getTime() - reminderHours * 60 * 60_000)
     if (reminderHours > 0 && at.getTime() > Date.now()) {
       const location = locations.find(candidate => candidate.id === inserted!.locationId)?.name
-      await notify(within(ctx, tx as unknown as ServiceContext['db']), reminderMessage({ ...toAppointment(inserted!), locale: inserted!.locale }, { ...context, ...(link ? { cancelUrl: link } : {}), ...(location ? { location } : {}) }), { key: reminderKey(id), at })
+      await notify(withDb(ctx, tx), reminderMessage({ ...toAppointment(inserted!), locale: inserted!.locale }, { ...context, ...(link ? { cancelUrl: link } : {}), ...(location ? { location } : {}) }), { key: reminderKey(id), at })
     }
     return inserted!
   })
@@ -229,8 +227,8 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
   const updated = await ctx.db.transaction(async (tx) => {
     const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
     if (!after) return null
-    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), row.bookingId)
-    await cancelNotification(within(ctx, tx as unknown as ServiceContext['db']), reminderKey(row.id))
+    await cancelBooking(withDb(ctx, tx), row.bookingId)
+    await cancelNotification(withDb(ctx, tx), reminderKey(row.id))
     await recordAudit(tx, ctx, { action: 'appointments.cancel-own', targetType: 'appointment', targetId: row.id, summary: 'A visitor canceled their appointment' })
     return after
   })
@@ -281,8 +279,8 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   if (current.status === 'canceled') return toAppointment(current, names)
   const row = await ctx.db.transaction(async (tx) => {
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
-    await cancelBooking(within(ctx, tx as unknown as ServiceContext['db']), current.bookingId)
-    await cancelNotification(within(ctx, tx as unknown as ServiceContext['db']), reminderKey(current.id))
+    await cancelBooking(withDb(ctx, tx), current.bookingId)
+    await cancelNotification(withDb(ctx, tx), reminderKey(current.id))
     await recordAudit(tx, ctx, { action: audit.action, targetType: 'appointment', targetId: current.id, summary: audit.summary, ...(audit.meta ? { meta: audit.meta } : {}) })
     return updated!
   })
