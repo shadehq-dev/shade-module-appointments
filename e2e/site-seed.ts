@@ -5,23 +5,23 @@ import { appointmentsBookings, appointmentsLocations } from '../server/appointme
 
 /** The people of the staff tests (site/staff.spec.ts). Ann is SHADE's site visitor, with the password it made. */
 export const STAFF = {
-  /** A manager of Werf. */
-  manager: 'ann@werf.test',
+  /** A manager of Zuid. */
+  manager: 'ann@voorbeeld.test',
   /** Staff of Noord. */
-  staff: 'sam@werf.test',
+  staff: 'sam@voorbeeld.test',
   /** No role: the manager makes them staff. */
-  newcomer: 'max@werf.test'
+  newcomer: 'max@voorbeeld.test'
 }
 
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):
  * where new bookings are reported, open every day 08:00–20:00 in half hours, two locations with an appointment each.
- * The website plugin's site seed puts this plugin's Booking and Staff starters on pages of their own. Ann (SHADE's site visitor) manages Werf,
+ * The website plugin's site seed puts this plugin's Booking and Staff starters on pages of their own. Ann (SHADE's site visitor) manages Zuid,
  * Sam is staff of Noord, Max has no role; Sam and Max sign in with Ann's password (their account rows copy hers),
  * and their roles are given here as an admin gives them on the user's screen.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
-  await ctx.db.update(tables.plugins).set({ settings: { recipients: 'kapper@werf.test' } }).where(eq(tables.plugins.name, 'appointments'))
+  await ctx.db.update(tables.plugins).set({ settings: { recipients: 'kapper@voorbeeld.test' } }).where(eq(tables.plugins.name, 'appointments'))
   // Its staff routes need the optional users capability on, as an admin switches it on the Plugins page.
   await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'appointments', capability: 'users', state: 'active', params: {} })
     .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
@@ -29,17 +29,17 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   const day = [{ from: '08:00', to: '20:00' }]
   await updateCalendar(ctx, calendar.id, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
 
-  const [werf] = await ctx.db.insert(appointmentsLocations).values({ name: 'Werf' }).returning()
+  const [zuid] = await ctx.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
   const [noord] = await ctx.db.insert(appointmentsLocations).values({ name: 'Noord' }).returning()
   // An appointment at each, tomorrow morning.
   const tomorrow = addDays(localParts(new Date(), calendar.timeZone).date, 1)
-  for (const [location, time, name, email] of [[werf!, '10:00', 'Piet Werf', 'piet@example.test'], [noord!, '10:30', 'Kees Noord', 'kees@example.test']] as const) {
+  for (const [location, time, name, email] of [[zuid!, '10:00', 'Piet Zuid', 'piet@example.test'], [noord!, '10:30', 'Kees Noord', 'kees@example.test']] as const) {
     const id = crypto.randomUUID()
     const booking = await reserveSlot(ctx, { calendarId: calendar.id, start: zonedInstant(tomorrow, time, calendar.timeZone).toISOString(), source: 'appointments', reference: id })
     await ctx.db.insert(appointmentsBookings).values({ id, bookingId: booking.id, locationId: location.id, startsAt: new Date(booking.start), endsAt: new Date(booking.end), name, email, locale: 'nl' })
   }
 
-  // The staff: Ann manages Werf; Sam and Max get accounts that sign in with Ann's password.
+  // The staff: Ann manages Zuid; Sam and Max get accounts that sign in with Ann's password.
   const [ann] = await ctx.db.select().from(tables.users).where(eq(tables.users.email, STAFF.manager))
   const [credential] = await ctx.db.select().from(tables.userAccounts).where(and(eq(tables.userAccounts.userId, ann!.id), eq(tables.userAccounts.providerId, 'credential')))
   const people = { [STAFF.manager]: ann! }
@@ -49,7 +49,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
     people[email] = person!
   }
   await ctx.db.insert(tables.userMemberships).values([
-    { userId: people[STAFF.manager]!.id, role: 'appointments:manager', scope: werf!.id, scopeTable: 'locations' },
+    { userId: people[STAFF.manager]!.id, role: 'appointments:manager', scope: zuid!.id, scopeTable: 'locations' },
     { userId: people[STAFF.staff]!.id, role: 'appointments:staff', scope: noord!.id, scopeTable: 'locations' }
   ])
 

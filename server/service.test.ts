@@ -75,7 +75,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
     await test.db.insert(tables.settings).values({
       id: 1,
-      values: { siteName: 'Kapsalon Werf', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+      values: { siteName: 'Kapsalon Zuid', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
     })
   })
   afterAll(async () => {
@@ -110,8 +110,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
   /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
   async function open() {
-    await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Werf', fromAddress: 'site@werf.test', smtp: { host: 'smtp.werf.test', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@werf.test' } })
+    await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test' } })
     await setPluginEnabled(context(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
     await updateOpeningHours(context(), { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
@@ -127,8 +127,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const [stored] = await test.db.select().from(appointmentsBookings)
     expect(stored).toMatchObject({ name: 'Ann de Vries', status: 'confirmed', locale: 'nl', consent: { text: 'Ik ga akkoord.' } })
     expect(stored!.ipHash).not.toContain('203.0.113.9')
-    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@werf.test']])
-    expect(sent[0]).toMatchObject({ subject: 'Je afspraak bij Kapsalon Werf', replyTo: 'kapper@werf.test' })
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
+    expect(sent[0]).toMatchObject({ subject: 'Je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
     expect(sent[1]).toMatchObject({ replyTo: 'ann@example.org' })
 
     // The time is gone; booking it again is refused.
@@ -159,14 +159,14 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
   it('requires consent when the business says so', async () => {
     await open()
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@werf.test', requireConsent: true } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: true } })
     try {
       const slot = await firstSlot()
       expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
       await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
       expect(await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: null })).toEqual({ ok: true })
     } finally {
-      await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@werf.test', requireConsent: false } })
+      await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: false } })
     }
   })
 
@@ -184,7 +184,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('confirmed')
     sent = []
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
-    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@werf.test']])
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
     expect(sent[1]!.text).toContain('Ann de Vries heeft de afspraak van')
     // The time is free again, and a second click says so.
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
@@ -234,7 +234,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await book(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [stored] = await test.db.select().from(appointmentsBookings)
     const [reminder] = await reminders()
-    expect(reminder).toMatchObject({ key: `reminder:${stored!.id}`, status: 'scheduled', recipient: 'ann@example.org', subject: 'Herinnering: je afspraak bij Kapsalon Werf', replyTo: 'kapper@werf.test' })
+    expect(reminder).toMatchObject({ key: `reminder:${stored!.id}`, status: 'scheduled', recipient: 'ann@example.org', subject: 'Herinnering: je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
     expect(reminder!.sendAt.getTime()).toBe(new Date(slot.start).getTime() - 24 * 60 * 60_000)
     // When, and the same cancel link as the confirmation.
     expect(reminder!.body).toContain(whenText({ start: slot.start, end: stored!.endsAt.toISOString() }, 'Europe/Amsterdam', 'nl'))
@@ -243,7 +243,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     sent = []
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
-    expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: 'Herinnering: je afspraak bij Kapsalon Werf' }])
+    expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: 'Herinnering: je afspraak bij Kapsalon Zuid' }])
 
     // A second booking, cancelled by the business: its reminder is called off with it.
     const next = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
@@ -253,10 +253,10 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await reminders()).find(row => row.key === `reminder:${bob.id}`)).toMatchObject({ status: 'cancelled' })
 
     // Reminders switched off (0), or an appointment sooner than its reminder would be: none planned.
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@werf.test', reminderHours: 0 } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', reminderHours: 0 } })
     const third = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await book(context(null), { start: third.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@werf.test', reminderHours: 168 } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', reminderHours: 168 } })
     const fourth = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await book(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
     expect(await reminders()).toHaveLength(2)
@@ -273,7 +273,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     sent = []
     await cancelAppointment(context('editor'), appointment!.id)
     expect(await listAppointments(context('editor'))).toEqual([])
-    expect(sent[0]).toMatchObject({ to: ['ann@example.org'], subject: 'Your appointment at Kapsalon Werf is canceled' })
+    expect(sent[0]).toMatchObject({ to: ['ann@example.org'], subject: 'Your appointment at Kapsalon Zuid is canceled' })
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
@@ -347,12 +347,12 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   /** Two locations, with an appointment booked at each. */
   async function twoLocations() {
     await open()
-    const werf = await createLocation(context(), { name: 'Werf' })
+    const zuid = await createLocation(context(), { name: 'Zuid' })
     const noord = await createLocation(context(), { name: 'Noord' })
     const [first, second] = (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots
-    await book(context(null), { start: first!.start, locationId: werf.id, fullName: 'Piet Werf', email: 'piet@example.org', elapsedMs: 9000 }, { ip: null })
+    await book(context(null), { start: first!.start, locationId: zuid.id, fullName: 'Piet Zuid', email: 'piet@example.org', elapsedMs: 9000 }, { ip: null })
     await book(context(null), { start: second!.start, locationId: noord.id, fullName: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
-    return { werf, noord }
+    return { zuid, noord }
   }
   /** A confirmed user account, with these roles of the plugin (as an admin gives them on the user's screen). */
   async function member(email: string, roles: { role: 'staff' | 'manager', scope: string }[] = []) {
@@ -370,26 +370,26 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('needs a location to book once the business has locations; admins add and remove them', async () => {
     await open()
     const slot = await firstSlot()
-    await expect(createLocation(context('ai'), { name: 'Werf' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    const werf = await createLocation(context(), { name: 'Werf' })
-    expect(await listLocations(context('editor'))).toEqual([{ id: werf.id, name: 'Werf' }])
-    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).locations).toEqual([{ id: werf.id, name: 'Werf' }])
+    await expect(createLocation(context('ai'), { name: 'Zuid' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    const zuid = await createLocation(context(), { name: 'Zuid' })
+    expect(await listLocations(context('editor'))).toEqual([{ id: zuid.id, name: 'Zuid' }])
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).locations).toEqual([{ id: zuid.id, name: 'Zuid' }])
     await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'location' }] })
-    expect(await book(context(null), { start: slot.start, locationId: werf.id, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
-    expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: { id: werf.id, name: 'Werf' } }])
-    await deleteLocation(context(), werf.id)
+    expect(await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
+    expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: { id: zuid.id, name: 'Zuid' } }])
+    await deleteLocation(context(), zuid.id)
     // Its appointments stay, without a location.
     expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: null }])
-    await expect(deleteLocation(context(), werf.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(deleteLocation(context(), zuid.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
   it('shows staff the appointments of their own location only, and lets them cancel only there', async () => {
-    const { werf, noord } = await twoLocations()
+    const { zuid, noord } = await twoLocations()
     const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
     const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
     expect(await staffLocations(context(null), visitor)).toEqual([{ id: noord.id, name: 'Noord', manage: true, assign: false }])
     expect((await staffAppointments(context(null), visitor)).appointments.map(appointment => appointment.name)).toEqual(['Kees Noord'])
-    const [piet] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Piet Werf'))
+    const [piet] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Piet Zuid'))
     const [kees] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Kees Noord'))
     // Another location's appointment is not found, as an unknown one.
     await expect(staffCancel(context(null), visitor, piet!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
@@ -398,24 +398,24 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // A user without a role sees nothing; no user at all is refused.
     expect((await staffAppointments(context(null), asUser(sam, []))).appointments).toEqual([])
     await expect(staffAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
-    expect(werf.id).not.toBe(noord.id)
+    expect(zuid.id).not.toBe(noord.id)
   })
 
   it('lets a manager give and take the staff role in their own location only, never the manager role', async () => {
-    const { werf, noord } = await twoLocations()
-    const mia = await member('mia@example.org', [{ role: 'manager', scope: werf.id }])
+    const { zuid, noord } = await twoLocations()
+    const mia = await member('mia@example.org', [{ role: 'manager', scope: zuid.id }])
     const max = await member('max@example.org')
-    const manager = asUser(mia, [{ role: 'manager', scope: werf.id }])
-    expect(await staffLocations(context(null), manager)).toEqual([{ id: werf.id, name: 'Werf', manage: true, assign: true }])
-    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: werf.id })).toEqual({ changed: true })
+    const manager = asUser(mia, [{ role: 'manager', scope: zuid.id }])
+    expect(await staffLocations(context(null), manager)).toEqual([{ id: zuid.id, name: 'Zuid', manage: true, assign: true }])
+    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id })).toEqual({ changed: true })
     const roles = async () => (await test.db.select().from(tables.userMemberships).where(eq(tables.userMemberships.userId, max.id))).map(row => [row.role, row.scope])
-    expect(await roles()).toEqual([['appointments:staff', werf.id]])
+    expect(await roles()).toEqual([['appointments:staff', zuid.id]])
     await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'mia@example.org', locationId: werf.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'nobody@example.org', locationId: werf.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'nobody@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
     // Staff give nothing.
-    await expect(changeStaff(userRouteContext(context(null), max), asUser(max, [{ role: 'staff', scope: werf.id }]), { email: 'mia@example.org', locationId: werf.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: werf.id, take: true })).toEqual({ changed: true })
+    await expect(changeStaff(userRouteContext(context(null), max), asUser(max, [{ role: 'staff', scope: zuid.id }]), { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id, take: true })).toEqual({ changed: true })
     expect(await roles()).toEqual([])
   })
 })

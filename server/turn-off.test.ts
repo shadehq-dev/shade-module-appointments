@@ -63,7 +63,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     await test.db.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
     await refreshPluginSwitch(test.db)
     // Appointments need email and somewhere to send bookings before they can be switched on.
-    await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Werf', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
+    await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
     await updatePluginSettings(admin(), 'appointments', { values: { recipients: 'info@example.org' } })
   })
 
@@ -108,13 +108,13 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
   it('takes its user roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
     const [mia] = await test.db.insert(tables.users).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
-    const [werf] = await test.db.insert(appointmentsLocations).values({ name: 'Werf' }).returning()
+    const [voorbeeld] = await test.db.insert(appointmentsLocations).values({ name: 'Voorbeeld' }).returning()
     await test.db.insert(tables.userMemberships).values([
-      { userId: mia!.id, role: 'appointments:manager', scope: werf!.id, scopeTable: 'locations' },
+      { userId: mia!.id, role: 'appointments:manager', scope: voorbeeld!.id, scopeTable: 'locations' },
       { userId: mia!.id, role: 'other:fan', scope: null }
     ])
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
-    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { user_memberships: [{ role: 'appointments:manager', scope: werf!.id }] } })
+    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { user_memberships: [{ role: 'appointments:manager', scope: voorbeeld!.id }] } })
     // Installed again, nobody has its roles until they are given again.
     expect((await test.db.select().from(tables.userMemberships)).map(row => row.role)).toEqual(['other:fan'])
     await deletePluginBackup(admin(), backup.id)
