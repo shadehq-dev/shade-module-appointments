@@ -71,7 +71,7 @@ export async function notifyBooked(
     subject: oneLine(words.confirmSubject(context.siteName)).slice(0, 200),
     text: words.confirm(oneLine(appointment.name), when, context.siteName, context.cancelUrl).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
-  }, 'appointments')
+  })
   // The business's notification, in each recipient's own language (decision 0018).
   for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
     const dutch = language === 'nl'
@@ -92,7 +92,7 @@ export async function notifyBooked(
           : 'It is in the Appointments page of your SHADE admin. Reply to this email to answer them.'
       ].join('\n'),
       replyTo: oneLine(appointment.email)
-    }, 'appointments')
+    })
   }
 }
 
@@ -109,7 +109,7 @@ export async function notifyCanceled(
     subject: oneLine(words.cancelSubject(context.siteName)).slice(0, 200),
     text: words.cancel(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
-  }, 'appointments')
+  })
 }
 
 /** Tells the business a visitor canceled their own appointment (with the link from their confirmation email). */
@@ -121,6 +121,6 @@ export async function notifyCanceledByVisitor(
   for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
     const words = wordsFor(language)
     const line = words.canceledByVisitor(oneLine(appointment.name), whenText(appointment, context.timeZone, language))
-    await sendEmail(ctx, { to, subject: line.slice(0, 200), text: line, replyTo: oneLine(appointment.email) }, 'appointments')
+    await sendEmail(ctx, { to, subject: line.slice(0, 200), text: line, replyTo: oneLine(appointment.email) })
   }
 }
