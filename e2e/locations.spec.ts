@@ -10,21 +10,21 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Locations' }).click()
   await expect(page.getByText('No locations: appointments are the business\'s as a whole.')).toBeVisible()
-  await page.getByLabel('Name of the location').fill('Zuid')
+  await page.getByLabel('Name of the location').fill('Werf')
   await page.getByRole('button', { name: 'Add location' }).click()
   await expect(page.getByText('Location added').first()).toBeVisible()
-  const location = page.getByTestId('appointment-location').filter({ hasText: 'Zuid' })
+  const location = page.getByTestId('appointment-location').filter({ hasText: 'Werf' })
   await expect(location).toBeVisible()
 
   // Booking now needs one of the locations, which the booking form gets with the free times.
   const { slots, locations } = await (await page.request.get('/api/v1/user/appointments/slots?offset=1&days=7')).json() as { slots: { start: string }[], locations: { id: string, name: string }[] }
-  expect(locations.map(item => item.name)).toEqual(['Zuid'])
+  expect(locations.map(item => item.name)).toEqual(['Werf'])
   const name = `Lotte ${Date.now()}`
   const without = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })
   expect(without.status()).toBe(422)
   expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, locationId: locations[0]!.id, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
   await page.reload()
-  await expect(page.getByTestId('appointment').filter({ hasText: name })).toContainText('Zuid')
+  await expect(page.getByTestId('appointment').filter({ hasText: name })).toContainText('Werf')
 
   await page.getByRole('tab', { name: 'Locations' }).click()
   await location.getByRole('button', { name: 'Remove' }).click()

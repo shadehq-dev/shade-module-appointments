@@ -6,7 +6,7 @@ import { STAFF } from '../site-seed'
 
 /*
  * Staff and managers of a location on SHADE's built site (SHADE decision 0011), with e2e/site-seed.ts's people: Ann
- * manages Zuid, Sam is staff of Noord, Max has no role. They sign in on the site's account page and use the Staff
+ * manages Werf, Sam is staff of Noord, Max has no role. They sign in on the site's account page and use the Staff
  * starter, which the website plugin's site seed puts on /appointments-staff; SHADE checks their roles on every request.
  * Run with `pnpm test:site` after building SHADE.
  */
@@ -39,7 +39,7 @@ test('without signing in, or without a role, the staff page shows no appointment
   await page.goto(STAFF_PAGE)
   await expect(page.getByText('Je account is geen medewerker van een vestiging.')).toBeVisible()
   await expect(page.locator('main')).not.toContainText('Kees Noord')
-  await expect(page.locator('main')).not.toContainText('Piet Zuid')
+  await expect(page.locator('main')).not.toContainText('Piet Werf')
 })
 
 test('a staff member sees and cancels the appointments of their own location only', async ({ page }) => {
@@ -47,8 +47,8 @@ test('a staff member sees and cancels the appointments of their own location onl
   await page.goto(STAFF_PAGE)
   const item = page.getByRole('listitem').filter({ hasText: 'Kees Noord' })
   await expect(item).toContainText('Noord')
-  // Zuid's appointment never reaches them, and they cannot give the staff role.
-  await expect(page.locator('main')).not.toContainText('Piet Zuid')
+  // Werf's appointment never reaches them, and they cannot give the staff role.
+  await expect(page.locator('main')).not.toContainText('Piet Werf')
   await expect(page.getByRole('button', { name: 'Medewerker maken' })).toHaveCount(0)
   await expectAccessible(page)
 
@@ -61,29 +61,29 @@ test('a staff member sees and cancels the appointments of their own location onl
 test('a manager sees their location and makes someone staff there, who then sees it too', async ({ page, browser }) => {
   await signIn(page, STAFF.manager)
   await page.goto(STAFF_PAGE)
-  await expect(page.getByRole('listitem').filter({ hasText: 'Piet Zuid' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Piet Werf' })).toBeVisible()
   await expect(page.locator('main')).not.toContainText('Kees Noord')
 
   // Only their own locations to choose from.
-  await expect(page.getByLabel('Vestiging').locator('option')).toHaveText(['Zuid'])
+  await expect(page.getByLabel('Vestiging').locator('option')).toHaveText(['Werf'])
   const email = page.getByLabel('E-mailadres van hun account')
   // The staff form's own status, below it.
   const status = page.getByRole('status').last()
-  await email.fill('niemand@voorbeeld.test')
+  await email.fill('niemand@werf.test')
   await page.getByRole('button', { name: 'Medewerker maken' }).click()
   await expect(status).toHaveText('Dat is niet gelukt. Heeft deze persoon een account met dit e-mailadres?')
   await email.fill(STAFF.newcomer)
   await page.getByRole('button', { name: 'Medewerker maken' }).click()
   await expect(status).toHaveText('Gelukt.')
 
-  // Max, in their own browser, now sees Zuid's appointments and nothing of Noord.
+  // Max, in their own browser, now sees Werf's appointments and nothing of Noord.
   const other = await browser.newContext()
   try {
     const max = await other.newPage()
     await max.addInitScript(() => localStorage.setItem('shade-consent', JSON.stringify({ asked: ['test-consent.embed'], granted: [], at: new Date().toISOString() })))
     await signIn(max, STAFF.newcomer)
     await max.goto(STAFF_PAGE)
-    await expect(max.getByRole('listitem').filter({ hasText: 'Piet Zuid' })).toBeVisible()
+    await expect(max.getByRole('listitem').filter({ hasText: 'Piet Werf' })).toBeVisible()
     await expect(max.locator('main')).not.toContainText('Kees Noord')
 
     // The manager takes it back; Max's session sees nothing on its next request.

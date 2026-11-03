@@ -21,7 +21,7 @@ test('pages through the free times, grouped per day, a location first', async ({
   const first = page.getByRole('radio').first()
   await expect(first).toBeVisible()
   // The business has locations (e2e/site-seed.ts): one is chosen from them.
-  await expect(page.getByLabel('Vestiging').locator('option')).toHaveText(['Kies een vestiging', 'Noord', 'Zuid'])
+  await expect(page.getByLabel('Vestiging').locator('option')).toHaveText(['Kies een vestiging', 'Noord', 'Werf'])
   // Each day as the page's language writes it, its times below it.
   await expect(page.getByRole('group').nth(1)).toContainText(/(maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)/)
   const today = await first.getAttribute('value')
@@ -48,7 +48,7 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   const first = page.getByRole('radio').first()
   await expect(first).toBeVisible()
   const start = await first.getAttribute('value')
-  await page.getByLabel('Vestiging').selectOption({ label: 'Zuid' })
+  await page.getByLabel('Vestiging').selectOption({ label: 'Werf' })
   await first.check()
   await page.getByLabel('Naam').fill('Ann de Vries')
   await page.getByLabel('E-mail').fill('ann@example.test')
@@ -67,5 +67,5 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   await expect(page).not.toHaveURL(/\/login/)
   const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string, locale: string | null, location: { name: string } | null }[]
   expect(appointments.filter(appointment => appointment.name === 'Ann de Vries').map(appointment => ({ ...appointment, start: new Date(appointment.start).toISOString() })))
-    .toMatchObject([{ start: new Date(start!).toISOString(), location: { name: 'Zuid' } }])
+    .toMatchObject([{ start: new Date(start!).toISOString(), location: { name: 'Werf' } }])
 })
