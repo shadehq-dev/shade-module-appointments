@@ -1,4 +1,5 @@
 import type { TreeNode } from '@shadestack/plugin-sdk/shared'
+import { binary, bound, call, each, el, kw, lit, literal, not, num, on, path, px, radius, rem, row, show, sides, stack, style, v, when, words } from '@shadestack/plugin-sdk/build'
 
 /*
  * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Staff, the
@@ -16,33 +17,17 @@ import type { TreeNode } from '@shadestack/plugin-sdk/shared'
  */
 
 type Words = { en: string, nl: string }
-type Expression = Record<string, unknown>
-type Value = { kind: 'literal', value: unknown } | { kind: 'binding', expression: Expression }
+type Expression = Parameters<typeof binary>[1]
+type Value = ReturnType<typeof literal> | ReturnType<typeof bound>
 
 // ─── formulas, as the tree stores them ─────────────────────────────────────────────────────────────────────────────
 
-const path = (root: string, ...keys: string[]): Expression => ({ type: 'path', root, keys })
-const lit = (value: string | number | boolean | null): Expression => ({ type: 'literal', value })
-const call = (name: string, ...args: Expression[]): Expression => ({ type: 'call', name, args })
-const op = (operator: string, left: Expression, right: Expression): Expression => ({ type: 'binary', operator, left, right })
-const not = (operand: Expression): Expression => ({ type: 'unary', operator: '!', operand })
-const is = (state: string, status: string) => op('==', path('state', state), lit(status))
+const is = (state: string, status: string) => binary('==', path('state', state), lit(status))
 /** A value that may be nothing, as on/off: nothing is off. */
-const flag = (expression: Expression) => op('??', expression, lit(false))
-
-const literal = (value: unknown): Value => ({ kind: 'literal', value })
-const bound = (expression: Expression): Value => ({ kind: 'binding', expression })
+const flag = (expression: Expression) => binary('??', expression, lit(false))
 
 // ─── nodes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const el = (id: string, tag: string, children: TreeNode[] = [], attributes?: Record<string, Value>, events?: unknown[]): TreeNode =>
-  ({ id, type: 'element', tag, ...(attributes ? { attributes } : {}), ...(events ? { events } : {}), children }) as TreeNode
-const words = (id: string, value: Words): TreeNode => ({ id, type: 'text', value: literal(value) }) as TreeNode
-const show = (id: string, expression: Expression): TreeNode => ({ id, type: 'text', value: bound(expression) }) as TreeNode
-const when = (id: string, condition: Expression, then: TreeNode[]): TreeNode => ({ id, type: 'if', condition: bound(condition), then }) as TreeNode
-const each = (id: string, source: Expression, item: string, key: Expression, children: TreeNode[], empty?: TreeNode[]): TreeNode =>
-  ({ id, type: 'each', source: bound(source), item, key, children, ...(empty ? { empty } : {}) }) as unknown as TreeNode
-const on = (event: string, ...actions: unknown[]) => ({ on: event, actions })
 const route = (method: 'GET' | 'POST', path: string, extra: Record<string, unknown> = {}) => ({ action: 'callRoute', plugin: 'appointments', route: path, method, ...extra })
 
 /** A labelled field: its words, then its control. */
@@ -60,19 +45,7 @@ const intro = (prefix: string): TreeNode => el(`${prefix}-head`, 'div', [
 
 // ─── styles, from the theme's variables ─────────────────────────────────────────────────────────────────────────────
 
-type Declarations = Record<string, unknown>
-const v = (name: string) => ({ kind: 'var', name })
-const kw = (value: string) => ({ kind: 'keyword', value })
-const px = (value: number) => ({ kind: 'length', value, unit: 'px' })
-const rem = (value: number) => ({ kind: 'length', value, unit: 'rem' })
-const num = (value: number) => ({ kind: 'number', value })
-const style = (declarations: Declarations) => ({ rules: [{ declarations }] })
-const stack = (gap: string): Declarations => ({ 'display': kw('grid'), 'row-gap': v(gap), 'column-gap': v(gap) })
-const row = (gap: string): Declarations => ({ 'display': kw('flex'), 'flex-wrap': kw('wrap'), 'align-items': kw('center'), 'row-gap': v(gap), 'column-gap': v(gap) })
-const sides = (prefix: 'padding' | 'margin', block: unknown, inline: unknown = block): Declarations =>
-  ({ [`${prefix}-top`]: block, [`${prefix}-bottom`]: block, [`${prefix}-left`]: inline, [`${prefix}-right`]: inline })
-const radius = (value: unknown): Declarations =>
-  ({ 'border-top-left-radius': value, 'border-top-right-radius': value, 'border-bottom-right-radius': value, 'border-bottom-left-radius': value })
+type Declarations = Parameters<typeof style>[0]
 const border = (): Declarations => Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [
   [`border-${side}-width`, px(1)], [`border-${side}-style`, kw('solid')], [`border-${side}-color`, v('color-border')]
 ]))
@@ -134,7 +107,7 @@ const booking = {
             el('booking-times', 'fieldset', [
               el('booking-times-legend', 'legend', [words('booking-times-text', { en: 'Choose a time', nl: 'Kies een tijd' })]),
               when('booking-loading', is('loading', 'sending'), [el('booking-loading-text', 'p', [words('booking-loading-words', { en: 'Loading free times…', nl: 'Vrije tijden laden…' })])]),
-              when('booking-offline', op('||', is('loading', 'failed'), is('loading', 'busy')), [
+              when('booking-offline', binary('||', is('loading', 'failed'), is('loading', 'busy')), [
                 el('booking-offline-text', 'p', [words('booking-offline-words', { en: 'The free times could not be loaded. Please try again later.', nl: 'De vrije tijden konden niet worden geladen. Probeer het later opnieuw.' })])
               ]),
               when('booking-days-if', is('loading', 'done'), [
@@ -155,12 +128,12 @@ const booking = {
               el('booking-paging', 'div', [
                 when('booking-earlier-if', flag(path('state', 'slots', 'earlier')), [
                   el('booking-earlier', 'button', [words('booking-earlier-text', { en: 'Earlier', nl: 'Eerder' })], { type: literal('button') }, [
-                    on('click', { action: 'setState', state: 'offset', value: op('-', path('state', 'offset'), path('props', 'days')) }, loadSlots)
+                    on('click', { action: 'setState', state: 'offset', value: binary('-', path('state', 'offset'), path('props', 'days')) }, loadSlots)
                   ])
                 ]),
                 when('booking-later-if', flag(path('state', 'slots', 'later')), [
                   el('booking-later', 'button', [words('booking-later-text', { en: 'Later', nl: 'Later' })], { type: literal('button') }, [
-                    on('click', { action: 'setState', state: 'offset', value: op('+', path('state', 'offset'), path('props', 'days')) }, loadSlots)
+                    on('click', { action: 'setState', state: 'offset', value: binary('+', path('state', 'offset'), path('props', 'days')) }, loadSlots)
                   ])
                 ])
               ])
@@ -278,19 +251,19 @@ const staff = {
               el('staff-signin-link', 'a', [words('staff-signin-link-text', { en: 'Sign in', nl: 'Aanmelden' })], { href: bound(path('props', 'signIn')) })
             ])
           ]),
-          when('staff-offline', op('||', is('how', 'failed'), is('how', 'busy')), [el('staff-offline-text', 'p', [words('staff-offline-words', { en: 'The appointments could not be loaded. Please try again later.', nl: 'De afspraken konden niet worden geladen. Probeer het later opnieuw.' })])]),
-          when('staff-none', op('&&', is('how', 'done'), call('isEmpty', path('state', 'places', 'locations'))), [
+          when('staff-offline', binary('||', is('how', 'failed'), is('how', 'busy')), [el('staff-offline-text', 'p', [words('staff-offline-words', { en: 'The appointments could not be loaded. Please try again later.', nl: 'De afspraken konden niet worden geladen. Probeer het later opnieuw.' })])]),
+          when('staff-none', binary('&&', is('how', 'done'), call('isEmpty', path('state', 'places', 'locations'))), [
             el('staff-none-text', 'p', [words('staff-none-words', { en: 'Your account is not staff of a location.', nl: 'Je account is geen medewerker van een vestiging.' })])
           ]),
-          when('staff-own', op('&&', is('how', 'done'), not(call('isEmpty', path('state', 'places', 'locations')))), [
+          when('staff-own', binary('&&', is('how', 'done'), not(call('isEmpty', path('state', 'places', 'locations')))), [
             el('staff-appointments', 'ul', [
               each('staff-appointment', path('state', 'list', 'appointments'), 'appointment', path('appointment', 'id'), [
                 el('staff-item', 'li', [
                   el('staff-item-when', 'p', [
                     el('staff-item-time', 'strong', [show('staff-item-time-text', call('formatDate', path('appointment', 'start'), lit('datetime')))]),
-                    when('staff-item-where-if', not(call('isEmpty', path('appointment', 'location'))), [show('staff-item-where', op('+', lit(' · '), op('??', path('appointment', 'location'), lit(''))))])
+                    when('staff-item-where-if', not(call('isEmpty', path('appointment', 'location'))), [show('staff-item-where', binary('+', lit(' · '), binary('??', path('appointment', 'location'), lit(''))))])
                   ]),
-                  el('staff-item-who', 'p', [show('staff-item-who-text', op('+', op('+', path('appointment', 'name'), lit(' · ')), path('appointment', 'email')))]),
+                  el('staff-item-who', 'p', [show('staff-item-who-text', binary('+', binary('+', path('appointment', 'name'), lit(' · ')), path('appointment', 'email')))]),
                   when('staff-item-phone-if', not(call('isEmpty', path('appointment', 'phone'))), [el('staff-item-phone', 'p', [show('staff-item-phone-text', path('appointment', 'phone'))])]),
                   when('staff-item-note-if', not(call('isEmpty', path('appointment', 'note'))), [el('staff-item-note', 'p', [show('staff-item-note-text', path('appointment', 'note'))])]),
                   when('staff-item-canceled', path('appointment', 'canceled'), [el('staff-item-canceled-text', 'p', [words('staff-item-canceled-words', { en: 'Canceled', nl: 'Geannuleerd' })])]),
