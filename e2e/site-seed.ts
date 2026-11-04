@@ -21,7 +21,7 @@ export const STAFF = {
  * and their roles are given here as an admin gives them on the user's screen.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
-  await ctx.db.update(tables.plugins).set({ settings: { recipients: 'kapper@voorbeeld.test' } }).where(eq(tables.plugins.name, 'appointments'))
+  await ctx.db.update(tables.plugins).set({ settings: { recipients: ['kapper@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'appointments'))
   // Its staff routes need the optional users capability on, as an admin switches it on the Plugins page.
   await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'appointments', capability: 'users', state: 'active', params: {} })
     .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })

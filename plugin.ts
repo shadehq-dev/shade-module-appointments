@@ -1,4 +1,5 @@
 import { lt, sql } from 'drizzle-orm'
+import { SETTINGS_FIELDS } from './shared/settings'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/schema'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql'
@@ -27,21 +28,7 @@ export default definePlugin({
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026).
   capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {} },
 
-  settings: {
-    fields: [
-      {
-        kind: 'textarea',
-        name: 'recipients',
-        label: 'appointments.settings.recipients',
-        help: 'appointments.settings.recipientsHelp',
-        maxLength: 1000
-      },
-      // Like a form's consent setting (decision 9) and the shop's terms (decision 11): enforced by the server.
-      { kind: 'toggle', name: 'requireConsent', label: 'appointments.settings.requireConsent', help: 'appointments.settings.requireConsentHelp', defaultValue: false },
-      // When the visitor's reminder goes (Dimitri, 31 October 2026): a day before by default; 0 sends none.
-      { kind: 'number', name: 'reminderHours', label: 'appointments.settings.reminderHours', help: 'appointments.settings.reminderHoursHelp', min: 0, max: 168, defaultValue: 24 }
-    ]
-  },
+  settings: { fields: SETTINGS_FIELDS },
 
   db: {
     tables: { appointmentsBookings, appointmentsLocations },

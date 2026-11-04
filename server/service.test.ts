@@ -111,7 +111,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
   async function open() {
     await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test' } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
     await setPluginEnabled(context(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
     await updateOpeningHours(context(), { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
@@ -159,14 +159,14 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
   it('requires consent when the business says so', async () => {
     await open()
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: true } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true } })
     try {
       const slot = await firstSlot()
       expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
       await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
       expect(await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: null })).toEqual({ ok: true })
     } finally {
-      await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', requireConsent: false } })
+      await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
     }
   })
 
@@ -253,10 +253,10 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await reminders()).find(row => row.key === `reminder:${bob.id}`)).toMatchObject({ status: 'cancelled' })
 
     // Reminders switched off (0), or an appointment sooner than its reminder would be: none planned.
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', reminderHours: 0 } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 0 } })
     const third = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await book(context(null), { start: third.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: 'kapper@voorbeeld.test', reminderHours: 168 } })
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 168 } })
     const fourth = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await book(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
     expect(await reminders()).toHaveLength(2)

@@ -30,6 +30,7 @@ import {
   type ServiceContext,
   type TimeSlot
 } from '@shadestack/plugin-sdk/server'
+import type { AppointmentSettingValues } from '../shared/settings'
 import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
 import { notifyBooked, notifyCanceled, notifyCanceledByVisitor, reminderMessage } from './notify'
@@ -80,17 +81,12 @@ const allLocations = async (db: ServiceContext['db']): Promise<Location[]> =>
 /** The plugin's one calendar. */
 export const calendarOf = (ctx: ServiceContext): Promise<Calendar> => ensureCalendar(ctx, 'default', 'Appointments')
 
-const Address = z.email().max(254)
-
-/** The valid addresses in the "Send new appointments to" setting (comma or line separated). */
-export function recipientsOf(settings: Record<string, unknown>): string[] {
-  const text = typeof settings.recipients === 'string' ? settings.recipients : ''
-  return text.split(/[\s,;]+/).map(entry => entry.trim()).filter(entry => Address.safeParse(entry).success)
-}
+/** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`). */
+const settingsOf = (ctx: ServiceContext) => getPluginSettings<AppointmentSettingValues>(ctx, 'appointments')
 
 async function emailContext(ctx: ServiceContext, calendar: Calendar) {
-  const [site, settings] = await Promise.all([readSiteSettings(ctx.db), getPluginSettings(ctx, 'appointments')])
-  return { siteName: site.siteName, recipients: recipientsOf(settings), timeZone: calendar.timeZone, defaultLocale: site.languages.default }
+  const [site, settings] = await Promise.all([readSiteSettings(ctx.db), settingsOf(ctx)])
+  return { siteName: site.siteName, recipients: settings.recipients, timeZone: calendar.timeZone, defaultLocale: site.languages.default }
 }
 
 /**
@@ -110,8 +106,6 @@ export function cancelUrl(ctx: ServiceContext, id: string): string | null {
 
 /** How many hours before an appointment its reminder goes (the *Reminder* setting; 0: none). */
 export const DEFAULT_REMINDER_HOURS = 24
-const reminderHoursOf = (settings: Record<string, unknown>) =>
-  (typeof settings.reminderHours === 'number' && Number.isInteger(settings.reminderHours) && settings.reminderHours >= 0 ? settings.reminderHours : DEFAULT_REMINDER_HOURS)
 
 /** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
 const reminderKey = (id: string) => `reminder:${id}`
@@ -129,7 +123,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
   const from = parsed.from ?? addDays(today, parsed.offset ?? 0)
   const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
   const slots = from <= to ? await availableSlots(ctx, calendar.id, { from, to }, now) : []
-  const requireConsent = (await getPluginSettings(ctx, 'appointments')).requireConsent === true
+  const requireConsent = (await settingsOf(ctx)).requireConsent
   const lastDate = addDays(today, calendar.settings.daysAhead)
   // Per day of the business (its time zone), for a page to show grouped.
   const days: { id: string, date: string, times: { id: string, start: string }[] }[] = []
@@ -154,7 +148,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   // A bot fills the hidden field, is too fast, or leaves out the time the form was open (the site always sends it).
   if (parsed.website || parsed.elapsedMs === undefined || parsed.elapsedMs < MIN_FILL_MS) return { ok: true }
   // The business requires consent (the plugin's *Require consent* setting): the site sends the text the visitor ticked.
-  if ((await getPluginSettings(ctx, 'appointments')).requireConsent === true && !parsed.consent) {
+  if ((await settingsOf(ctx)).requireConsent && !parsed.consent) {
     throw validation('Invalid input', [{ path: 'consent', message: 'Agree to how your details are used to book' }])
   }
   // Where: one of the business's locations, when it has any.
@@ -165,9 +159,9 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
 
   const calendar = await calendarOf(ctx)
   const id = crypto.randomUUID()
-  const [context, settings] = await Promise.all([emailContext(ctx, calendar), getPluginSettings(ctx, 'appointments')])
+  const [context, settings] = await Promise.all([emailContext(ctx, calendar), settingsOf(ctx)])
   const link = cancelUrl(ctx, id)
-  const reminderHours = reminderHoursOf(settings)
+  const reminderHours = settings.reminderHours
   const row = await ctx.db.transaction(async (tx) => {
     const booking = await reserveSlot(withDb(ctx, tx), { calendarId: calendar.id, start: parsed.start, reference: id })
     const [inserted] = await tx.insert(appointmentsBookings).values({

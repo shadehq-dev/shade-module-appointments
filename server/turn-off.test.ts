@@ -64,7 +64,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     await refreshPluginSwitch(test.db)
     // Appointments need email and somewhere to send bookings before they can be switched on.
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(admin(), 'appointments', { values: { recipients: 'info@example.org' } })
+    await updatePluginSettings(admin(), 'appointments', { values: { recipients: ['info@example.org'] } })
   })
 
   const admin = (): ServiceContext => ({

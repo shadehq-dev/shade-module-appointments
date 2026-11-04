@@ -1,4 +1,4 @@
-import { languageGroups, sendEmail, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { sendEmail, sendEmailInLanguages, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import type { Appointment } from '../shared/schema'
 
 /** Header-safe: no line breaks in values that end up in headers. */
@@ -48,7 +48,7 @@ export function reminderMessage(
   const words = wordsFor(locale)
   return {
     to: { email: appointment.email },
-    subject: oneLine(words.reminderSubject(context.siteName)).slice(0, 200),
+    subject: words.reminderSubject(context.siteName),
     text: words.reminder(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName, context.location && oneLine(context.location), context.cancelUrl).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   }
@@ -68,17 +68,16 @@ export async function notifyBooked(
   const when = whenText(appointment, context.timeZone, locale)
   await sendEmail(ctx, {
     to: [appointment.email],
-    subject: oneLine(words.confirmSubject(context.siteName)).slice(0, 200),
+    subject: words.confirmSubject(context.siteName),
     text: words.confirm(oneLine(appointment.name), when, context.siteName, context.cancelUrl).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   })
   // The business's notification, in each recipient's own language (decision 0018).
-  for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
+  await sendEmailInLanguages(ctx, context.recipients, (language) => {
     const dutch = language === 'nl'
     const businessWhen = whenText(appointment, context.timeZone, language)
-    await sendEmail(ctx, {
-      to,
-      subject: oneLine(`${dutch ? 'Nieuwe afspraak' : 'New appointment'}: ${appointment.name}, ${businessWhen}`).slice(0, 200),
+    return {
+      subject: `${dutch ? 'Nieuwe afspraak' : 'New appointment'}: ${appointment.name}, ${businessWhen}`,
       text: [
         `${oneLine(appointment.name)} <${oneLine(appointment.email)}> ${dutch ? 'heeft een afspraak gemaakt:' : 'booked an appointment:'}`,
         '',
@@ -91,9 +90,9 @@ export async function notifyBooked(
           ? 'De afspraak staat op de pagina Afspraken in je SHADE-beheer. Beantwoord deze e-mail om te reageren.'
           : 'It is in the Appointments page of your SHADE admin. Reply to this email to answer them.'
       ].join('\n'),
-      replyTo: oneLine(appointment.email)
-    })
-  }
+      replyTo: appointment.email
+    }
+  })
 }
 
 /** Tells the visitor their appointment was canceled. */
@@ -106,7 +105,7 @@ export async function notifyCanceled(
   const words = wordsFor(locale)
   await sendEmail(ctx, {
     to: [appointment.email],
-    subject: oneLine(words.cancelSubject(context.siteName)).slice(0, 200),
+    subject: words.cancelSubject(context.siteName),
     text: words.cancel(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   })
@@ -118,9 +117,8 @@ export async function notifyCanceledByVisitor(
   appointment: Appointment,
   context: { recipients: string[], timeZone: string }
 ): Promise<void> {
-  for (const { language, to } of await languageGroups(ctx.db, context.recipients)) {
-    const words = wordsFor(language)
-    const line = words.canceledByVisitor(oneLine(appointment.name), whenText(appointment, context.timeZone, language))
-    await sendEmail(ctx, { to, subject: line.slice(0, 200), text: line, replyTo: oneLine(appointment.email) })
-  }
+  await sendEmailInLanguages(ctx, context.recipients, (language) => {
+    const line = wordsFor(language).canceledByVisitor(oneLine(appointment.name), whenText(appointment, context.timeZone, language))
+    return { subject: line, text: line, replyTo: appointment.email }
+  })
 }
