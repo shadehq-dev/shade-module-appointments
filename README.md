@@ -144,6 +144,31 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
   `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
 
+## Behaviour in detail
+
+Facts the guide used to give, kept here for developers.
+
+- Booking input (`BookInput`): `start` an ISO date-time with offset; `locale` up to 10 characters; invalid input is
+  VALIDATION. The honeypot is a filled-in `website` field, or a form submitted less than 3 seconds after the page
+  loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
+  after the rate limit; with *Require consent* on it is refused (VALIDATION on `consent`), with locations without a
+  known location (VALIDATION on `locationId`).
+- `book` reserves the slot in the calendar, then stores the appointment and the audit entry `appointments.book` in one
+  transaction; if storing fails, the slot is cancelled again. The plugin's one calendar is made with
+  `ensureCalendar(ctx, 'default', 'Appointments')`, created closed the first time it is needed.
+- Emails go through the email service with kind `appointments`; the visitor's language is Dutch for `nl*` locales,
+  English otherwise; line breaks are removed from values that end up in email headers.
+- Visitor cancel (`cancelOwnAppointment`): the link is `<user URL>/api/v1/user/appointments/cancel?id=…&token=…`; the
+  token is a keyed hash of the appointment id (the vault's key, nothing extra stored), compared in constant time; a
+  wrong link answers 404; posting cancels and frees the time in one transaction, audited `appointments.cancel-own`;
+  rate limits 30 views and 10 cancels per 10 minutes per IP. Staff routes: 60 requests a minute per visitor.
+- `cancelAppointment` sets `status` `canceled` with `canceled_at`, audits `appointments.manage` and frees the calendar
+  slot in one transaction, then emails; an already canceled one is returned unchanged without email; an unknown id is
+  NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is HMAC-SHA256 via the vault of
+  the visitor's IP, empty without a vault. Locations are audited as `appointments.manage` on target
+  `appointment-location`. The sidebar count comes from `GET /api/plugins/appointments/appointments/soon-count`.
+  Editors' grants are `permissions.grants.editor` in `plugin.ts`; the plugin registers no MCP tools.
+
 ## Licence
 
 Apache-2.0, like SHADE: see `LICENSE` and `NOTICE`.
