@@ -142,7 +142,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   refused an unknown address, makes Max staff (who then sees Zuid's appointments in his own browser) and takes it back
   (Max's next load shows nothing).
 - The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
-  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins#its-browser-tests)).
+  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
 
 ## Licence
 
