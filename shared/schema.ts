@@ -1,19 +1,6 @@
 import * as z from 'zod'
 import { ConsentText, GivenConsent, Id, Timestamp } from '@shadestack/plugin-sdk/shared'
 
-/** The plugin's permission names, registered at runtime by the loader (manifest `permissions`). */
-export const APPOINTMENTS_ACTIONS = [
-  'appointments.read',
-  'appointments.manage'
-] as const
-
-declare module '@shadestack/plugin-sdk/shared' {
-  interface ActionRegistry {
-    'appointments.read': true
-    'appointments.manage': true
-  }
-}
-
 /** A location of the business: the scope of the staff and manager roles (SHADE decision 0011). */
 export const Location = z.object({
   id: Id,

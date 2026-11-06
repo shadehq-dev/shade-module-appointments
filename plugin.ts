@@ -1,7 +1,7 @@
 import { lt, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
-import { APPOINTMENTS_ACTIONS } from './shared/schema'
+import { APPOINTMENTS_ACTIONS } from './shared/actions'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql'
 import { routes } from './server/routes'
 import { STARTERS } from './server/starters'

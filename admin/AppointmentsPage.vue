@@ -7,6 +7,7 @@
  * Times are in the site's time zone.
  */
 import type { CalendarSettings } from '@shadestack/plugin-sdk/shared'
+import '../shared/actions'
 import type { Appointment, Location } from '../shared/schema'
 
 const { t, locale } = useI18n()

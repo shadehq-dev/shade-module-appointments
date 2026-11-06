@@ -54,7 +54,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `recipients`, table, routes, admin page and sidebar, permissions, guards). Guests book with user accounts
     off; the staff routes (`server/routes.ts`) answer only while `users` is on, checked with `hasCapability`. Calendars are core's, not a capability: they check no
     permission and need no setting.
-  - `shared/schema.ts`: `APPOINTMENTS_ACTIONS`, `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
+  - `shared/actions.ts`: `APPOINTMENTS_ACTIONS`, the permission names.
+  - `shared/schema.ts`: `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
     `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery`, `ListAppointmentsQuery`,
     `StaffMemberInput` (`locationId`), `StaffCancelInput`, `StaffLocation`, and what the routes the starters call say
     they answer (SHADE decision 0014): `SlotsAnswer`, `StaffLocationsAnswer`, `StaffAppointmentsAnswer`.

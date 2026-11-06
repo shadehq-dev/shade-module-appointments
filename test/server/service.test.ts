@@ -23,15 +23,10 @@ import {
 import { hasCapability, SYSTEM_ACTOR_ID, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
-  createTestDatabase,
-  createVault,
-  loadPlugins,
-  noopHooks,
-  pluginContext,
-  setPluginSwitch,
+  testInstance,
   userRouteContext,
   type EmailDriver,
-  type TestDatabase
+  type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { SlotsAnswer } from '../../shared/schema'
 import { whenText } from '../../server/notify'
@@ -55,25 +50,22 @@ import {
 } from '../../server/service'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
-const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
 
 describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
-  let test: TestDatabase
+  let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
 
   beforeAll(async () => {
-    test = await createTestDatabase()
-    await loadPlugins([appointments], { db: test.db, migrate: true, pluginsDir })
-    await test.db.insert(tables.settings).values({
-      id: 1,
-      values: { siteName: 'Kapsalon Zuid', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+    test = await testInstance([appointments], {
+      pluginsDir,
+      site: { siteName: 'Kapsalon Zuid' },
+      context: () => ({ mail: { send: async (message) => {
+        sent.push(message)
+      } } })
     })
   })
-  afterAll(async () => {
-    setPluginSwitch([], [])
-    await test.drop()
-  })
+  afterAll(() => test.close())
   beforeEach(async () => {
     sent = []
     await test.db.delete(appointmentsBookings)
@@ -85,20 +77,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   })
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
-  const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => pluginContext({
-    db: test.db,
-    actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
-    via: role ? 'admin' : 'api',
-    get files(): never {
-      throw new Error('unused')
-    },
-    rebuild: { request: () => {}, flush: async () => {} },
-    hooks: noopHooks,
-    vault,
-    mail: { send: async (message) => {
-      sent.push(message)
-    } }
-  }, 'appointments')
+  const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => test.ctx(role)
 
   /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
   async function open() {

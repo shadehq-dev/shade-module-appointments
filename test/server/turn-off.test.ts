@@ -22,41 +22,23 @@ import {
 import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
-  builtinCollections,
-  clearCollections,
-  createTestDatabase,
   createVault,
   isPluginOn,
-  loadPlugins,
   noopHooks,
-  registerCollectionActions,
-  registerCollections,
-  resetPermissions,
-  setPluginSwitch,
-  type TestDatabase
+  testInstance,
+  type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-
-const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 // The guided turn-off and uninstall (features/plugin-manager/server/turn-off.ts), on the appointments plugin.
 describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => {
-  let test: TestDatabase
+  let test: TestInstance
 
   beforeAll(async () => {
-    test = await createTestDatabase()
-    // The content model first: loading the plugins registers it again with theirs (SHADE's cleanup step 6).
-    registerCollections([...builtinCollections, ...websiteCollections])
-    registerCollectionActions([...builtinCollections, ...websiteCollections])
-    await loadPlugins([website, appointments], { db: test.db, migrate: true, pluginsDir })
+    test = await testInstance([website, appointments], { pluginsDir })
   })
-  afterAll(async () => {
-    setPluginSwitch([], [])
-    clearCollections()
-    resetPermissions()
-    await test.drop()
-  })
+  afterAll(() => test.close())
   beforeEach(async () => {
     await test.db.delete(tables.plugins)
     await test.db.delete(appointmentsBookings)
@@ -67,17 +49,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
     await updatePluginSettings(admin(), 'appointments', { values: { recipients: ['info@example.org'] } })
   })
 
-  const admin = (): ServiceContext => ({
-    db: test.db,
-    actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
-    via: 'admin',
-    get files(): never {
-      throw new Error('unused')
-    },
-    rebuild: { request: () => {}, flush: async () => {} },
-    hooks: noopHooks,
-    vault
-  })
+  const admin = (): ServiceContext => test.ctx('admin', { plugin: 'appointments', extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' } } })
 
   // A past appointment: data the plugin keeps, but nothing a guard worries about.
   const submission = () => test.db.insert(appointmentsBookings).values({ bookingId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', email: 'ann@example.org', note: 'Hallo' })
@@ -134,7 +106,19 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
   it('tells the other admins in their language, and runs the uninstall hook after the backup', async () => {
     const sent: { to: string[], subject: string, text: string }[] = []
-    const withMail = (): ServiceContext => Object.assign(Object.create(admin()), { mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) } })
+    // The turn-off's email is core's own, not a plugin's, and the test instance only makes plugins' contexts: made by hand.
+    const withMail = (): ServiceContext => ({
+      db: test.db,
+      actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
+      via: 'admin',
+      get files(): never {
+        throw new Error('unused')
+      },
+      rebuild: { request: () => {}, flush: async () => {} },
+      hooks: noopHooks,
+      vault: createVault('a-test-secret-that-is-long-enough-to-use'),
+      mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) }
+    })
     await test.db.insert(tables.teamMembers).values([
       { email: 'bea@example.org', name: 'Bea', role: 'admin', locale: 'nl' },
       { email: 'cas@example.org', name: 'Cas', role: 'admin', active: false },
