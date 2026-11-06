@@ -104,9 +104,6 @@ export function cancelUrl(ctx: ServiceContext, id: string): string | null {
   return token && base ? `${base.replace(/\/+$/, '')}/api/v1/user/appointments/cancel?${new URLSearchParams({ id, token })}` : null
 }
 
-/** How many hours before an appointment its reminder goes (the *Reminder* setting; 0: none). */
-export const DEFAULT_REMINDER_HOURS = 24
-
 /** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
 const reminderKey = (id: string) => `reminder:${id}`
 
