@@ -107,11 +107,12 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 
 ### Tests
 
-- `plugins/appointments/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
+- `plugins/appointments/test/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
   in English and Dutch (`checkPluginTexts`).
-- `plugins/appointments/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
+- `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late).
-- `plugins/appointments/server/service.test.ts`: `whenText` in Dutch and English (unit); Postgres integration:
+- `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
+- `plugins/appointments/test/server/service.test.ts` (Postgres integration):
   a booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
   (reply-to the visitor) and takes the time, a second booking of it is CONFLICT; honeypot and too-fast bookings
   store and send nothing; editors list and cancel (the visitor gets the English cancellation, the time is free
@@ -130,7 +131,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - `plugins/appointments/e2e/switch.spec.ts` (Playwright): switching it on (sidebar **Appointments** appears, its
   route answers 200) and off through the dialog (impact report, **Switch off** disabled until the name is typed when
   appointments are kept, the route answers 404 again), and its admin page saying it is switched off.
-- `server/service.test.ts` also: `GET /slots`'s answer per day fits `SlotsAnswer`, with earlier and later days.
+- `test/server/service.test.ts` also: `GET /slots`'s answer per day fits `SlotsAnswer`, with earlier and later days.
 - `plugins/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website plugin's site seed adds
   each given starter and puts it on a page of its own): the free times per day, the locations, Later and Earlier, axe;
   booking without the details sends nothing and goes to what is missing; a visitor picks the first free time and a

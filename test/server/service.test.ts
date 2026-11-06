@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import appointments from '../plugin'
-import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
+import appointments from '../../plugin'
+import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql'
 import {
   erasePersonalData,
   findPersonalData,
@@ -33,8 +33,8 @@ import {
   type EmailDriver,
   type TestDatabase
 } from '@shadestack/plugin-sdk/testing'
-import { SlotsAnswer } from '../shared/schema'
-import { whenText } from './notify'
+import { SlotsAnswer } from '../../shared/schema'
+import { whenText } from '../../server/notify'
 import {
   book,
   cancelAppointment,
@@ -52,19 +52,11 @@ import {
   staffCancel,
   staffLocations,
   updateOpeningHours
-} from './service'
+} from '../../server/service'
 
-const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
+const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
-
-describe('whenText', () => {
-  it('says when, in the calendar\'s time zone and the visitor\'s language', () => {
-    const slot = { start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z' }
-    expect(whenText(slot, 'Europe/Amsterdam', 'nl')).toBe('maandag 19 oktober 2026, 09:00–09:30')
-    expect(whenText(slot, 'Europe/Amsterdam', 'en')).toBe('Monday, 19 October 2026, 09:00–09:30')
-  })
-})
 
 describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   let test: TestDatabase

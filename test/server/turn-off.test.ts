@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import appointments from '../plugin'
+import appointments from '../../plugin'
 // Pages are the website plugin's (decision 0013): loaded beside this one.
 import website from 'shade-plugin-website'
 import { websiteCollections } from 'shade-plugin-website/collections'
-import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
+import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql'
 import {
   deletePluginBackup,
   exportPluginData,
@@ -38,7 +38,7 @@ import {
 
 const vault = createVault('a-test-secret-that-is-long-enough-to-use')
 
-const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
+const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 // The guided turn-off and uninstall (features/plugin-manager/server/turn-off.ts), on the appointments plugin.
 describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => {
