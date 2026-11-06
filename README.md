@@ -39,6 +39,111 @@ The private key never goes in this repository. Raise `version` in `plugin.ts` an
 
 See *Writing a plugin* in the SHADE docs, and *Appointments* for what it does.
 
+## Code and tests
+
+Keep this section true in the same pull request as the code it describes.
+
+What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments) in the docs is made of in the code, and its tests.
+
+### Code
+
+- Paths are from this repository's root.
+  - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
+    messages.
+  - `plugin.ts`: manifest (`capabilities: { http, email, users, personalData }`, with `users` optional, setting
+    `recipients`, table, routes, admin page and sidebar, permissions, guards). Guests book with user accounts
+    off; the staff routes (`server/routes.ts`) answer only while `users` is on, checked with `hasCapability`. Calendars are core's, not a capability: they check no
+    permission and need no setting.
+  - `shared/schema.ts`: `APPOINTMENTS_ACTIONS`, `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
+    `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery`, `ListAppointmentsQuery`,
+    `StaffMemberInput` (`locationId`), `StaffCancelInput`, `StaffLocation`, and what the routes the starters call say
+    they answer (SHADE decision 0014): `SlotsAnswer`, `StaffLocationsAnswer`, `StaffAppointmentsAnswer`.
+  - `server/starters.ts`: the Booking and Staff starter components as data (`STARTERS`, `appointments-booking` and
+    `appointments-staff`), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
+    0009): client islands that call the routes below and keep what they answer, their texts in English and Dutch, their
+    own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
+    written as expression trees, so the plugin needs no dependency beyond the SDK.
+  - `plugin.ts` also declares user roles in `users.roles` (SHADE decision 0011): `staff` per `locations` (can
+    `bookings.read`, `bookings.manage`) and `manager` (includes `staff`, can `staff.assign`, can give `staff`).
+  - `server/service.ts`: `listSlots`, `book`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
+    `updateOpeningHours`, `upcomingCount`, `calendarOf`, `recipientsOf`; locations: `listLocations`,
+    `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
+    `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`).
+  - `server/notify.ts`: `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`.
+  - Reminders: `book` plans one with SHADE's `notify` in the booking's transaction (key `reminder:<appointment id>`,
+    at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
+    cancel calls it off with `cancelNotification` in its transaction. Capability `notify: { channels: ['email'] }`
+    (Notify).
+  - `server/appointments.sql.ts`, `migrations/0000_appointments.sql`, `0001_locations.sql`: the tables.
+  - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
+- API routes (`server/routes.ts`; admin routes use the session or a token, plugin off = 404):
+
+| Method and path | Auth | Service |
+|---|---|---|
+| `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent }` |
+| `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }` |
+| `GET /api/v1/user/appointments/staff/locations` | visitor | `staffLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
+| `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it |
+| `POST /api/v1/user/appointments/staff/cancel` (`{ id }`, was `/staff/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `staffCancel` → `{ ok: true }` |
+| `POST /api/v1/user/appointments/staff/members` | visitor, `staff.assign`, 20 / min | `changeStaff` → `{ ok: true }` |
+| `GET /api/plugins/appointments/locations` | `appointments.read` | `listLocations` |
+| `POST /api/plugins/appointments/locations` | `appointments.manage` | `createLocation` |
+| `DELETE /api/plugins/appointments/locations/:id` | `appointments.manage` | `deleteLocation` |
+| `GET /api/plugins/appointments/appointments?all` | `appointments.read` | `listAppointments` |
+| `POST /api/plugins/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` |
+| `GET /api/plugins/appointments/opening-hours` | `appointments.read` | `getOpeningHours` |
+| `PUT /api/plugins/appointments/opening-hours` | `appointments.manage` | `updateOpeningHours` (validated by `updateCalendar`) |
+
+- Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the staff and manager groups.
+- Table `appointments_bookings`: `id`, `booking_id` (the `calendar_bookings` row holding the time), `location_id`
+  (on delete set null), `starts_at`,
+  `ends_at`, `name`, `email`, `phone`, `note`, `locale`, `status` (`confirmed`/`canceled`), `ip_hash`,
+  `created_at`, `canceled_at`; index on `starts_at`. The time itself lives in the calendars' tables
+  (`calendars`, `calendar_bookings`).
+- Audit actions: `appointments.book`, `appointments.manage`, `appointments.staff-cancel` (SHADE audits the groups as
+  `users.roles`); opening-hour changes are audited by calendars
+  (`calendars.hours.update`, target `calendar`). See [Audit](https://docs.shadehq.dev/guide/users-and-security/audit).
+- No hooks or events are emitted.
+
+### Tests
+
+- `plugins/appointments/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
+  in English and Dutch (`checkPluginTexts`).
+- `plugins/appointments/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
+  it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late).
+- `plugins/appointments/server/service.test.ts`: `whenText` in Dutch and English (unit); Postgres integration:
+  a booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
+  (reply-to the visitor) and takes the time, a second booking of it is CONFLICT; honeypot and too-fast bookings
+  store and send nothing; editors list and cancel (the visitor gets the English cancellation, the time is free
+  again), `ai` is FORBIDDEN; editors read the opening hours, `ai` cannot change them; switching off with an
+  appointment in the next 24 hours is CONFLICT (only when such a slot exists at test time); the badge counts today
+  and tomorrow, the list starts at the start of today in the site's time zone, and paging counts from the
+  business's today; with *Require consent* on, a booking without consent is refused; with locations a booking needs
+  one, and removing one leaves its appointments without; staff see and cancel only their own location's
+  appointments (another's is NOT_FOUND); a manager gives and takes `staff` only in their own location, never
+  themselves, and staff give nothing.
+- `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the plugin on, opens every day in **Opening hours**
+  and saves (with the site's time zone shown), books through the public route, cancels the booking on **Upcoming**
+  and finds it again with *Show canceled appointments*; the sidebar count; overlapping periods refused.
+- `plugins/appointments/e2e/locations.spec.ts` (Playwright): adds a location on **Locations**, a booking then needs
+  it, and removing it leaves the appointment without a location.
+- `plugins/appointments/e2e/switch.spec.ts` (Playwright): switching it on (sidebar **Appointments** appears, its
+  route answers 200) and off through the dialog (impact report, **Switch off** disabled until the name is typed when
+  appointments are kept, the route answers 404 again), and its admin page saying it is switched off.
+- `server/service.test.ts` also: `GET /slots`'s answer per day fits `SlotsAnswer`, with earlier and later days.
+- `plugins/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website plugin's site seed adds
+  each given starter and puts it on a page of its own): the free times per day, the locations, Later and Earlier, axe;
+  booking without the details sends nothing and goes to what is missing; a visitor picks the first free time and a
+  location, fills in name and email, books, sees the message and the time disappear, and the admin API has the
+  appointment.
+- `plugins/appointments/e2e/site/staff.spec.ts`, on `/appointments-staff`, with `e2e/site-seed.ts`'s people (Ann
+  manages Zuid, Sam is staff of Noord, Max has no role), signed in on the site's account page: signed out they are asked
+  to sign in, without a role told so; Sam sees and cancels Noord's appointment and never Zuid's; Ann sees Zuid's, is
+  refused an unknown address, makes Max staff (who then sees Zuid's appointments in his own browser) and takes it back
+  (Max's next load shows nothing).
+- The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
+  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins#its-browser-tests)).
+
 ## Licence
 
 Apache-2.0, like SHADE: see `LICENSE` and `NOTICE`.
