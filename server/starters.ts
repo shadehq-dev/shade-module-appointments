@@ -1,5 +1,6 @@
 import type { TreeNode } from '@shadestack/plugin-sdk/shared'
-import { binary, bound, call, each, el, kw, lit, literal, not, num, on, path, px, radius, rem, row, show, sides, stack, style, v, when, words } from '@shadestack/plugin-sdk/build'
+import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, px, radius, rem, routeCall, row, show, sides, stack, stateIs, style, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/plugin-sdk/build'
+import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/plugin-sdk/build'
 
 /*
  * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Staff, the
@@ -16,56 +17,19 @@ import { binary, bound, call, each, el, kw, lit, literal, not, num, on, path, px
  *   takes the staff role by email address (`POST /staff/members`). Anyone else is asked to sign in.
  */
 
-type Words = { en: string, nl: string }
-type Expression = Parameters<typeof binary>[1]
-type Value = ReturnType<typeof literal> | ReturnType<typeof bound>
-
 // ─── formulas, as the tree stores them ─────────────────────────────────────────────────────────────────────────────
-
-const is = (state: string, status: string) => binary('==', path('state', state), lit(status))
-/** A value that may be nothing, as on/off: nothing is off. */
-const flag = (expression: Expression) => binary('??', expression, lit(false))
 
 // ─── nodes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const route = (method: 'GET' | 'POST', path: string, extra: Record<string, unknown> = {}) => ({ action: 'callRoute', plugin: 'appointments', route: path, method, ...extra })
-
-/** A labelled field: its words, then its control. */
-const field = (id: string, label: Words, control: TreeNode): TreeNode => el(id, 'label', [el(`${id}-words`, 'span', [words(`${id}-text`, label)]), control])
-
-/** What an output shows for each of a call's outcomes, kept in the text state `state`. */
-const outcomes = (id: string, state: string, texts: Record<string, Words | Expression>): TreeNode =>
-  el(id, 'output', Object.entries(texts).map(([status, text]) => when(`${id}-${status}`, is(state, status), ['en' in text ? words(`${id}-${status}-text`, text as Words) : show(`${id}-${status}-text`, text as Expression)])))
-
-/** A headline and an intro, each shown when filled in. */
-const intro = (prefix: string): TreeNode => el(`${prefix}-head`, 'div', [
-  when(`${prefix}-headline-if`, not(call('isEmpty', path('props', 'headline'))), [el(`${prefix}-headline`, 'h2', [show(`${prefix}-headline-text`, path('props', 'headline'))])]),
-  when(`${prefix}-intro-if`, not(call('isEmpty', path('props', 'intro'))), [el(`${prefix}-intro`, 'p', [show(`${prefix}-intro-text`, path('props', 'intro'))])])
-])
+const route = routeCall('appointments')
 
 // ─── styles, from the theme's variables ─────────────────────────────────────────────────────────────────────────────
 
-type Declarations = Parameters<typeof style>[0]
-const border = (): Declarations => Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [
-  [`border-${side}-width`, px(1)], [`border-${side}-style`, kw('solid')], [`border-${side}-color`, v('color-border')]
-]))
-const control = (): Declarations => ({ ...sides('padding', v('space-2'), v('space-3')), ...border(), ...radius(v('radius')), 'font-size': v('text-base') })
-const button = (primary: boolean): Declarations => ({
-  ...sides('padding', v('space-2'), v('space-4')),
-  ...radius(v('radius')),
-  'font-weight': num(600),
-  ...(primary ? { 'background-color': v('color-primary'), 'color': v('color-primary-contrast') } : border())
-})
-const headStyles = (prefix: string) => ({
-  [`${prefix}-head`]: style({ ...stack('space-3'), 'max-width': rem(48) }),
-  [`${prefix}-headline`]: style({ 'font-family': v('font-heading'), 'font-size': v('text-3xl'), 'line-height': num(1.15), 'text-wrap': kw('balance') }),
-  [`${prefix}-intro`]: style({ 'color': v('color-muted'), 'font-size': v('text-lg') })
-})
 /** A card look: the component on the theme's surface, with padding. */
 const cardClass = (id: string) => ({
   id,
   name: id,
-  rules: [{ declarations: { ...sides('padding', v('space-6')), ...radius(v('radius')), ...border(), 'background-color': v('color-surface') } }]
+  rules: [{ declarations: { ...sides('padding', v('space-6')), ...radius(v('radius')), ...themeBorder(), 'background-color': v('color-surface') } }]
 })
 
 // ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -94,10 +58,10 @@ const booking = {
           sent: { type: 'text', initial: literal('') }
         },
         children: [el('booking-root', 'div', [
-          intro('booking'),
+          introHead('booking'),
           el('booking-form', 'form', [
             when('booking-location-if', not(call('isEmpty', path('state', 'slots', 'locations'))), [
-              field('booking-location', { en: 'Location', nl: 'Vestiging' }, el('booking-location-control', 'select', [
+              labelledField('booking-location', { en: 'Location', nl: 'Vestiging' }, el('booking-location-control', 'select', [
                 el('booking-location-none', 'option', [words('booking-location-none-text', { en: 'Choose a location', nl: 'Kies een vestiging' })], { value: literal('') }),
                 each('booking-locations', path('state', 'slots', 'locations'), 'location', path('location', 'id'), [
                   el('booking-location-option', 'option', [show('booking-location-option-text', path('location', 'name'))], { value: bound(path('location', 'id')) })
@@ -106,11 +70,11 @@ const booking = {
             ]),
             el('booking-times', 'fieldset', [
               el('booking-times-legend', 'legend', [words('booking-times-text', { en: 'Choose a time', nl: 'Kies een tijd' })]),
-              when('booking-loading', is('loading', 'sending'), [el('booking-loading-text', 'p', [words('booking-loading-words', { en: 'Loading free times…', nl: 'Vrije tijden laden…' })])]),
-              when('booking-offline', binary('||', is('loading', 'failed'), is('loading', 'busy')), [
+              when('booking-loading', stateIs('loading', 'sending'), [el('booking-loading-text', 'p', [words('booking-loading-words', { en: 'Loading free times…', nl: 'Vrije tijden laden…' })])]),
+              when('booking-offline', binary('||', stateIs('loading', 'failed'), stateIs('loading', 'busy')), [
                 el('booking-offline-text', 'p', [words('booking-offline-words', { en: 'The free times could not be loaded. Please try again later.', nl: 'De vrije tijden konden niet worden geladen. Probeer het later opnieuw.' })])
               ]),
-              when('booking-days-if', is('loading', 'done'), [
+              when('booking-days-if', stateIs('loading', 'done'), [
                 each('booking-days', path('state', 'slots', 'days'), 'day', path('day', 'id'), [
                   el('booking-day', 'fieldset', [
                     el('booking-day-legend', 'legend', [show('booking-day-text', call('formatDate', path('day', 'date'), lit('full')))]),
@@ -126,26 +90,26 @@ const booking = {
                 ], [el('booking-none', 'p', [words('booking-none-text', { en: 'There are no free times in these days.', nl: 'Er zijn in deze dagen geen vrije tijden.' })])])
               ]),
               el('booking-paging', 'div', [
-                when('booking-earlier-if', flag(path('state', 'slots', 'earlier')), [
+                when('booking-earlier-if', asFlag(path('state', 'slots', 'earlier')), [
                   el('booking-earlier', 'button', [words('booking-earlier-text', { en: 'Earlier', nl: 'Eerder' })], { type: literal('button') }, [
                     on('click', { action: 'setState', state: 'offset', value: binary('-', path('state', 'offset'), path('props', 'days')) }, loadSlots)
                   ])
                 ]),
-                when('booking-later-if', flag(path('state', 'slots', 'later')), [
+                when('booking-later-if', asFlag(path('state', 'slots', 'later')), [
                   el('booking-later', 'button', [words('booking-later-text', { en: 'Later', nl: 'Later' })], { type: literal('button') }, [
                     on('click', { action: 'setState', state: 'offset', value: binary('+', path('state', 'offset'), path('props', 'days')) }, loadSlots)
                   ])
                 ])
               ])
             ]),
-            field('booking-name', { en: 'Name', nl: 'Naam' }, el('booking-name-control', 'input', [], { name: literal('fullName'), required: literal(true), maxlength: literal(120), autocomplete: literal('name') })),
-            field('booking-email', { en: 'Email', nl: 'E-mail' }, el('booking-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254), autocomplete: literal('email') })),
-            field('booking-phone', { en: 'Phone', nl: 'Telefoon' }, el('booking-phone-control', 'input', [], { type: literal('tel'), name: literal('phone'), maxlength: literal(40), autocomplete: literal('tel') })),
-            field('booking-note', { en: 'Note', nl: 'Opmerking' }, el('booking-note-control', 'textarea', [], { name: literal('note'), rows: literal(3), maxlength: literal(1000) })),
+            labelledField('booking-name', { en: 'Name', nl: 'Naam' }, el('booking-name-control', 'input', [], { name: literal('fullName'), required: literal(true), maxlength: literal(120), autocomplete: literal('name') })),
+            labelledField('booking-email', { en: 'Email', nl: 'E-mail' }, el('booking-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254), autocomplete: literal('email') })),
+            labelledField('booking-phone', { en: 'Phone', nl: 'Telefoon' }, el('booking-phone-control', 'input', [], { type: literal('tel'), name: literal('phone'), maxlength: literal(40), autocomplete: literal('tel') })),
+            labelledField('booking-note', { en: 'Note', nl: 'Opmerking' }, el('booking-note-control', 'textarea', [], { name: literal('note'), rows: literal(3), maxlength: literal(1000) })),
             // People leave it empty; what a bot fills in is dropped quietly (the plugin's `book`).
-            el('booking-honeypot', 'div', [field('booking-website', { en: 'Website', nl: 'Website' }, el('booking-website-control', 'input', [], { name: literal('website'), tabindex: literal(-1), autocomplete: literal('off') }))]),
+            el('booking-honeypot', 'div', [labelledField('booking-website', { en: 'Website', nl: 'Website' }, el('booking-website-control', 'input', [], { name: literal('website'), tabindex: literal(-1), autocomplete: literal('off') }))]),
             // When the business asks for it (the plugin's Require consent setting): the text the visitor ticks is kept.
-            when('booking-consent-if', flag(path('state', 'slots', 'requireConsent')), [
+            when('booking-consent-if', asFlag(path('state', 'slots', 'requireConsent')), [
               el('booking-consent', 'label', [
                 el('booking-consent-control', 'input', [], { type: literal('checkbox'), name: literal('consent'), required: literal(true) }),
                 el('booking-consent-words', 'span', [words('booking-consent-text', { en: 'I agree that my details are used for this appointment.', nl: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.' })])
@@ -187,31 +151,31 @@ const booking = {
     }
   },
   local: {
-    ...headStyles('booking'),
+    ...themeIntroStyles('booking'),
     'booking-root': style({ ...stack('space-6'), 'max-width': rem(40) }),
     'booking-form': style(stack('space-4')),
     'booking-location': style(stack('space-1')),
-    'booking-location-control': style(control()),
+    'booking-location-control': style(themeControl()),
     'booking-times': style({ ...stack('space-3'), ...sides('padding', px(0)), ...sides('margin', px(0)), 'border-top-width': px(0), 'border-right-width': px(0), 'border-bottom-width': px(0), 'border-left-width': px(0) }),
     'booking-times-legend': style({ 'font-weight': num(600) }),
     'booking-day': style({ ...stack('space-2'), ...sides('padding', px(0)), ...sides('margin', px(0)), 'border-top-width': px(0), 'border-right-width': px(0), 'border-bottom-width': px(0), 'border-left-width': px(0) }),
     'booking-day-legend': style({ 'color': v('color-muted') }),
     'booking-day-times': style(row('space-2')),
-    'booking-time': style({ ...row('space-1'), ...sides('padding', v('space-1'), v('space-2')), ...border(), ...radius(v('radius')) }),
+    'booking-time': style({ ...row('space-1'), ...sides('padding', v('space-1'), v('space-2')), ...themeBorder(), ...radius(v('radius')) }),
     'booking-paging': style(row('space-2')),
-    'booking-earlier': style(button(false)),
-    'booking-later': style(button(false)),
+    'booking-earlier': style(themeButton(false)),
+    'booking-later': style(themeButton(false)),
     'booking-name': style(stack('space-1')),
-    'booking-name-control': style(control()),
+    'booking-name-control': style(themeControl()),
     'booking-email': style(stack('space-1')),
-    'booking-email-control': style(control()),
+    'booking-email-control': style(themeControl()),
     'booking-phone': style(stack('space-1')),
-    'booking-phone-control': style(control()),
+    'booking-phone-control': style(themeControl()),
     'booking-note': style(stack('space-1')),
-    'booking-note-control': style(control()),
+    'booking-note-control': style(themeControl()),
     'booking-honeypot': style({ display: kw('none') }),
     'booking-consent': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),
-    'booking-submit': style({ ...button(true), 'justify-self': kw('start') }),
+    'booking-submit': style({ ...themeButton(true), 'justify-self': kw('start') }),
     'booking-status': style({ 'font-weight': num(600) })
   },
   classes: [cardClass('appointments-booking-card')]
@@ -243,19 +207,19 @@ const staff = {
           staffing: { type: 'text', initial: literal('') }
         },
         children: [el('staff-root', 'div', [
-          intro('staff'),
-          when('staff-loading', is('how', 'sending'), [el('staff-loading-text', 'p', [words('staff-loading-words', { en: 'Loading…', nl: 'Laden…' })])]),
-          when('staff-signin', is('how', 'refused'), [
+          introHead('staff'),
+          when('staff-loading', stateIs('how', 'sending'), [el('staff-loading-text', 'p', [words('staff-loading-words', { en: 'Loading…', nl: 'Laden…' })])]),
+          when('staff-signin', stateIs('how', 'refused'), [
             el('staff-signin-text', 'p', [
               words('staff-signin-words', { en: 'Sign in with your staff account to see the appointments of your location. ', nl: 'Meld je aan met je account als medewerker om de afspraken van je vestiging te zien. ' }),
               el('staff-signin-link', 'a', [words('staff-signin-link-text', { en: 'Sign in', nl: 'Aanmelden' })], { href: bound(path('props', 'signIn')) })
             ])
           ]),
-          when('staff-offline', binary('||', is('how', 'failed'), is('how', 'busy')), [el('staff-offline-text', 'p', [words('staff-offline-words', { en: 'The appointments could not be loaded. Please try again later.', nl: 'De afspraken konden niet worden geladen. Probeer het later opnieuw.' })])]),
-          when('staff-none', binary('&&', is('how', 'done'), call('isEmpty', path('state', 'places', 'locations'))), [
+          when('staff-offline', binary('||', stateIs('how', 'failed'), stateIs('how', 'busy')), [el('staff-offline-text', 'p', [words('staff-offline-words', { en: 'The appointments could not be loaded. Please try again later.', nl: 'De afspraken konden niet worden geladen. Probeer het later opnieuw.' })])]),
+          when('staff-none', binary('&&', stateIs('how', 'done'), call('isEmpty', path('state', 'places', 'locations'))), [
             el('staff-none-text', 'p', [words('staff-none-words', { en: 'Your account is not staff of a location.', nl: 'Je account is geen medewerker van een vestiging.' })])
           ]),
-          when('staff-own', binary('&&', is('how', 'done'), not(call('isEmpty', path('state', 'places', 'locations')))), [
+          when('staff-own', binary('&&', stateIs('how', 'done'), not(call('isEmpty', path('state', 'places', 'locations')))), [
             el('staff-appointments', 'ul', [
               each('staff-appointment', path('state', 'list', 'appointments'), 'appointment', path('appointment', 'id'), [
                 el('staff-item', 'li', [
@@ -284,12 +248,12 @@ const staff = {
             when('staff-team-if', not(call('isEmpty', path('state', 'places', 'assignable'))), [
               el('staff-team', 'form', [
                 el('staff-team-title', 'h3', [words('staff-team-title-text', { en: 'Staff', nl: 'Medewerkers' })]),
-                field('staff-team-location', { en: 'Location', nl: 'Vestiging' }, el('staff-team-location-control', 'select', [
+                labelledField('staff-team-location', { en: 'Location', nl: 'Vestiging' }, el('staff-team-location-control', 'select', [
                   each('staff-team-locations', path('state', 'places', 'assignable'), 'place', path('place', 'id'), [
                     el('staff-team-location-option', 'option', [show('staff-team-location-option-text', path('place', 'name'))], { value: bound(path('place', 'id')) })
                   ])
                 ], { name: literal('locationId'), required: literal(true) })),
-                field('staff-team-email', { en: 'Email address of their account', nl: 'E-mailadres van hun account' }, el('staff-team-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254) })),
+                labelledField('staff-team-email', { en: 'Email address of their account', nl: 'E-mailadres van hun account' }, el('staff-team-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254) })),
                 el('staff-team-actions', 'div', [
                   el('staff-team-give', 'button', [words('staff-team-give-text', { en: 'Make staff', nl: 'Medewerker maken' })], { type: literal('submit') }),
                   el('staff-team-take', 'button', [words('staff-team-take-text', { en: 'Take the role away', nl: 'Rol afnemen' })], { type: literal('button') }, [
@@ -321,20 +285,20 @@ const staff = {
     }
   },
   local: {
-    ...headStyles('staff'),
+    ...themeIntroStyles('staff'),
     'staff-root': style({ ...stack('space-6'), 'max-width': rem(48) }),
     'staff-appointments': style({ ...stack('space-3'), ...sides('padding', px(0)), 'list-style-type': kw('none') }),
-    'staff-item': style({ ...stack('space-1'), ...sides('padding', v('space-3')), ...border(), ...radius(v('radius')) }),
+    'staff-item': style({ ...stack('space-1'), ...sides('padding', v('space-3')), ...themeBorder(), ...radius(v('radius')) }),
     'staff-item-canceled-text': style({ 'color': v('color-muted') }),
-    'staff-item-cancel': style({ ...button(false), 'justify-self': kw('start') }),
+    'staff-item-cancel': style({ ...themeButton(false), 'justify-self': kw('start') }),
     'staff-team': style(stack('space-3')),
     'staff-team-location': style(stack('space-1')),
-    'staff-team-location-control': style(control()),
+    'staff-team-location-control': style(themeControl()),
     'staff-team-email': style(stack('space-1')),
-    'staff-team-email-control': style(control()),
+    'staff-team-email-control': style(themeControl()),
     'staff-team-actions': style(row('space-2')),
-    'staff-team-give': style(button(true)),
-    'staff-team-take': style(button(false)),
+    'staff-team-give': style(themeButton(true)),
+    'staff-team-take': style(themeButton(false)),
     'staff-signin-link': style({ 'color': v('color-primary'), 'font-weight': num(600) })
   },
   classes: []
