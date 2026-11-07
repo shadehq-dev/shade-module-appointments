@@ -63,7 +63,10 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `appointments-staff`), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
     0009): client islands that call the routes below and keep what they answer, their texts in English and Dutch, their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
-    written as expression trees, so the plugin needs no dependency beyond the SDK.
+    written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional
+    peer it bundles: without the website plugin installed the starters are simply not registered, and bookings still
+    work; SHADE decision 0013 point 13) and checked in `test/server/starters.test.ts` with its `checkComponent`
+    (`@shadestack/plugin-website/sdk/testing`).
   - `plugin.ts` also declares user roles in `users.roles` (SHADE decision 0011): `staff` per `locations` (can
     `bookings.read`, `bookings.manage`) and `manager` (includes `staff`, can `staff.assign`, can give `staff`).
   - `server/service.ts`: `listSlots`, `book`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,

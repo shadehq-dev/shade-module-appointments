@@ -2,8 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../../plugin'
 // Pages are the website plugin's (decision 0013): loaded beside this one.
-import website from 'shade-plugin-website'
-import { websiteCollections } from 'shade-plugin-website/collections'
+import website from '@shadestack/plugin-website'
+import { websiteCollections } from '@shadestack/plugin-website/collections'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql'
 import {
   deletePluginBackup,
