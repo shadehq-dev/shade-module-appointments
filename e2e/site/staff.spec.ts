@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
-import { STAFF } from '../site-seed'
+import { STAFF } from '../site-seed.ts'
 
 /*
  * Staff and managers of a location on SHADE's built site (SHADE decision 0011), with e2e/site-seed.ts's people: Ann

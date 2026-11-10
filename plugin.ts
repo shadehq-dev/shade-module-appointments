@@ -1,13 +1,13 @@
 import { lt, sql } from 'drizzle-orm'
-import { SETTINGS_FIELDS } from './shared/settings'
+import { SETTINGS_FIELDS } from './shared/settings.ts'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
-import { APPOINTMENTS_ACTIONS } from './shared/actions'
-import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql'
-import { routes } from './server/routes'
-import { STARTERS } from './server/starters'
-import { upcomingCount } from './server/service'
+import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
+import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
+import { routes } from './server/routes.ts'
+import { STARTERS } from './server/starters.ts'
+import { upcomingCount } from './server/service.ts'
 
-export * from './shared/schema'
+export * from './shared/schema.ts'
 
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the

@@ -1,5 +1,5 @@
-import type { Appointment } from '../shared/schema'
-import { whenText } from './notify'
+import type { Appointment } from '../shared/schema.ts'
+import { whenText } from './notify.ts'
 
 /**
  * The page a visitor's cancel link opens (on the user API, so it works without the site): what the appointment

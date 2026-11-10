@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import appointments from '../../plugin'
-import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql'
+import appointments from '../../plugin.ts'
+import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
 import {
   erasePersonalData,
   findPersonalData,
@@ -28,8 +28,8 @@ import {
   type EmailDriver,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { SlotsAnswer } from '../../shared/schema'
-import { whenText } from '../../server/notify'
+import { SlotsAnswer } from '../../shared/schema.ts'
+import { whenText } from '../../server/notify.ts'
 import {
   book,
   cancelAppointment,
@@ -47,7 +47,7 @@ import {
   staffCancel,
   staffLocations,
   updateOpeningHours
-} from '../../server/service'
+} from '../../server/service.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)

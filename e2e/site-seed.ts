@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { addDays, ensureCalendar, localParts, reserveSlot, updateCalendar, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { pluginContext, tables } from '@shadestack/plugin-sdk/testing'
-import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql'
+import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql.ts'
 
 /** The people of the staff tests (site/staff.spec.ts). Ann is SHADE's site visitor, with the password it made. */
 export const STAFF = {

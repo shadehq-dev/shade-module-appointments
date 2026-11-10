@@ -30,10 +30,10 @@ import {
   type ServiceContext,
   type TimeSlot
 } from '@shadestack/plugin-sdk/server'
-import type { AppointmentSettingValues } from '../shared/settings'
-import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema'
-import { appointmentsBookings, appointmentsLocations } from './appointments.sql'
-import { notifyBooked, notifyCanceled, notifyCanceledByVisitor, reminderMessage } from './notify'
+import type { AppointmentSettingValues } from '../shared/settings.ts'
+import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema.ts'
+import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
+import { notifyBooked, notifyCanceled, notifyCanceledByVisitor, reminderMessage } from './notify.ts'
 
 /*
  * Appointments (decision 0010: the first plugin on core's calendars). Visitors book a free time on the

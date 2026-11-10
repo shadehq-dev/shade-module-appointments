@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { whenText } from '../../server/notify'
+import { whenText } from '../../server/notify.ts'
 
 describe('whenText', () => {
   it('says when, in the calendar\'s time zone and the visitor\'s language', () => {

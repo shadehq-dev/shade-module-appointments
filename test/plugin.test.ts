@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { checkPluginTexts, validatePlugin } from '@shadestack/plugin-sdk/testing'
 import { describe, expect, it } from 'vitest'
-import appointments from '../plugin'
+import appointments from '../plugin.ts'
 
 describe('appointments manifest', () => {
   it('passes the loader checks', () => {

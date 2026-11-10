@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cancelPage } from '../../server/cancel-page'
+import { cancelPage } from '../../server/cancel-page.ts'
 
 const appointment = { id: 'a', location: null, start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', name: 'Ann <b>', email: 'ann@example.org', phone: '', note: '', status: 'confirmed' as const, consent: null, createdAt: '2026-10-12T07:00:00.000Z' }
 

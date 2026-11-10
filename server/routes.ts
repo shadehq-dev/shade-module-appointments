@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { BookInput, ListAppointmentsQuery, LocationInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema'
+import { BookInput, ListAppointmentsQuery, LocationInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema.ts'
 import {
   book,
   cancelAppointment,
@@ -17,8 +17,8 @@ import {
   staffCancel,
   staffLocations,
   updateOpeningHours
-} from './service'
-import { cancelPage } from './cancel-page'
+} from './service.ts'
+import { cancelPage } from './cancel-page.ts'
 
 /**
  * Thin: parse, call the service, return. `public` and user routes are served at /api/v1/user/appointments/* (the

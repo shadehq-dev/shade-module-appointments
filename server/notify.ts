@@ -1,5 +1,5 @@
 import { sendEmail, sendEmailInLanguages, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import type { Appointment } from '../shared/schema'
+import type { Appointment } from '../shared/schema.ts'
 
 /** Header-safe: no line breaks in values that end up in headers. */
 const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
