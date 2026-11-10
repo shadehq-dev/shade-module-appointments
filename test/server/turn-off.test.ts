@@ -62,7 +62,8 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
 
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
     await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toMatchObject({ code: 'CONFLICT' })
-    await turnOffPlugin(admin(), 'appointments', { confirm: 'appointments' })
+    // It holds a booking, and still switches off without its name typed: only uninstalling asks for it.
+    await turnOffPlugin(admin(), 'appointments', {})
     await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'wrong' })).rejects.toMatchObject({ code: 'VALIDATION' })
 
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })

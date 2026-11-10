@@ -180,7 +180,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await open()
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!
     await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
-    await turnOffPlugin(context(), 'appointments', { confirm: 'appointments' })
+    await turnOffPlugin(context(), 'appointments', {})
     await uninstallPlugin(context(), 'appointments', { confirm: 'appointments' })
 
     expect(await test.db.select().from(tables.calendars)).toEqual([])
