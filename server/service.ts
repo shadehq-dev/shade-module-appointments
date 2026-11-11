@@ -269,12 +269,17 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   const names = await locationNames(ctx.db, [current])
   if (current.status === 'canceled') return toAppointment(current, names)
   const row = await ctx.db.transaction(async (tx) => {
-    const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, current.id)).returning()
+    // Only one that is still confirmed, as a visitor's own cancel: of two at the same time, the second finds it done.
+    const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() })
+      .where(and(eq(appointmentsBookings.id, current.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
+    if (!updated) return null
     await cancelBooking(withDb(ctx, tx), current.bookingId)
     await cancelNotification(withDb(ctx, tx), reminderKey(current.id))
     await recordAudit(tx, ctx, { action: audit.action, targetType: 'appointment', targetId: current.id, summary: audit.summary, ...(audit.meta ? { meta: audit.meta } : {}) })
-    return updated!
+    return updated
   })
+  // Canceled by someone else meanwhile: as it is now, without a second email.
+  if (!row) return toAppointment({ ...current, status: 'canceled' }, names)
   try {
     await notifyCanceled(ctx, { ...toAppointment(row, names), locale: row.locale }, await emailContext(ctx, await calendarOf(ctx)))
   } catch (error) {

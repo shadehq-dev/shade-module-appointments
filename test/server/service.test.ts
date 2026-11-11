@@ -248,6 +248,19 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
+  it('cancels once when two cancel at the same time: one email, one audit entry (SHADE state machines S1)', async () => {
+    await open()
+    const slot = await firstSlot()
+    await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    const [appointment] = await listAppointments(context('editor'))
+    sent = []
+    // The audit log is kept between this file's tests: count this appointment's entries only.
+    const cancels = async () => (await test.db.select().from(tables.auditLog)).filter(entry => entry.targetId === appointment!.id && entry.summary === 'Canceled an appointment').length
+    await Promise.all([cancelAppointment(context('editor'), appointment!.id), cancelAppointment(context('editor'), appointment!.id)])
+    expect(sent.filter(message => message.subject === 'Your appointment at Kapsalon Zuid is canceled')).toHaveLength(1)
+    expect(await cancels()).toBe(1)
+  })
+
   it('counts today and tomorrow for the badge, lists from the start of today, and pages by the business\'s days', async () => {
     await open()
     // Monday 12 October 2026, 23:30 in Amsterdam (21:30 UTC).
