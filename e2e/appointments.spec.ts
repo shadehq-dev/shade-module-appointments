@@ -8,9 +8,8 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
 
   // A setting never saved shows its default (UI review 5e): the reminder a day before.
   await page.goto('/plugins')
-  await page.getByTestId('plugin-appointments').getByRole('button', { name: /Settings/ }).click()
-  await expect(page.getByRole('dialog').getByLabel('Reminder', { exact: false })).toHaveValue('24')
-  await page.keyboard.press('Escape')
+  await page.getByTestId('plugin-appointments').getByRole('link', { name: /Settings/ }).click()
+  await expect(page.getByTestId('plugin-settings-form').getByLabel('Reminder', { exact: false })).toHaveValue('24')
 
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
