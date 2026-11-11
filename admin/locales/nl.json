@@ -45,7 +45,7 @@
       "source": "Afspraken"
     },
     "locations": {
-      "intro": "Met vestigingen kiezen bezoekers er een bij het boeken. Medewerkers en managers van een vestiging zien de afspraken daarvan op je site, op een pagina met het medewerkersblok: geef hun de groep (appointments:staff of appointments:manager, voor de vestiging) op hun scherm onder Bezoekers. Managers kunnen daarna zelf anderen daar medewerker maken.",
+      "intro": "Met vestigingen kiezen bezoekers er een bij het boeken. Medewerkers en managers van een vestiging zien de afspraken daarvan op je site, op een pagina met het medewerkersblok: geef hun de rol Afspraken: Medewerker of Afspraken: Manager, voor de vestiging, onder Gebruikers. Managers kunnen daarna zelf anderen daar medewerker maken.",
       "empty": "Geen vestigingen: afspraken horen bij het bedrijf als geheel.",
       "name": "Naam van de vestiging",
       "add": "Vestiging toevoegen",
@@ -55,6 +55,26 @@
       "removeDescription": "De afspraken blijven, zonder vestiging. Medewerkers en managers met een groep voor deze vestiging zien ze niet meer.",
       "removed": "Vestiging verwijderd",
       "failed": "De vestigingen konden niet worden gewijzigd"
+    },
+    "actions": {
+      "read": "Afspraken bekijken",
+      "manage": "Afspraken beheren",
+      "book": "Boeking",
+      "cancel-own": "Geannuleerd door de bezoeker",
+      "staff-cancel": "Geannuleerd door een medewerker"
+    },
+    "userRoles": {
+      "staff": "Medewerker",
+      "manager": "Manager"
+    },
+    "abilities": {
+      "bookings": {
+        "read": "Boekingen van de vestiging bekijken",
+        "manage": "Boekingen van de vestiging beheren"
+      },
+      "staff": {
+        "assign": "Anderen medewerker maken"
+      }
     }
   }
 }

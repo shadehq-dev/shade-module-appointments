@@ -45,7 +45,7 @@
       "source": "Appointments"
     },
     "locations": {
-      "intro": "With locations, visitors choose one when they book. Staff and managers of a location see its appointments on your site, on a page with the staff block: give them the group (appointments:staff or appointments:manager, for the location) on their screen under Visitors. Managers can then make others staff there themselves.",
+      "intro": "With locations, visitors choose one when they book. Staff and managers of a location see its appointments on your site, on a page with the staff block: give them the role Appointments: Staff or Appointments: Manager, for the location, under Users. Managers can then make others staff there themselves.",
       "empty": "No locations: appointments are the business's as a whole.",
       "name": "Name of the location",
       "add": "Add location",
@@ -55,6 +55,26 @@
       "removeDescription": "Its appointments stay, without a location. Staff and managers given their group for it no longer see them.",
       "removed": "Location removed",
       "failed": "Could not change the locations"
+    },
+    "actions": {
+      "read": "View appointments",
+      "manage": "Manage appointments",
+      "book": "Booking",
+      "cancel-own": "Cancelled by the visitor",
+      "staff-cancel": "Cancelled by staff"
+    },
+    "userRoles": {
+      "staff": "Staff",
+      "manager": "Manager"
+    },
+    "abilities": {
+      "bookings": {
+        "read": "View the location's bookings",
+        "manage": "Manage the location's bookings"
+      },
+      "staff": {
+        "assign": "Make others staff"
+      }
     }
   }
 }
