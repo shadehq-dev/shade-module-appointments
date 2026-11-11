@@ -26,7 +26,7 @@ export default definePlugin({
   // Guests book without an account, so it works with users' accounts off; its staff routes answer only while the
   // users capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026).
-  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {} },
+  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {} },
 
   settings: { fields: SETTINGS_FIELDS },
 
@@ -58,6 +58,9 @@ export default definePlugin({
     sidebar: [
       // The badge: confirmed appointments today and tomorrow (decision 1 of section 5).
       { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read', badge: '/appointments/soon-count' }
+    ],
+    widgets: [
+      { id: 'soon', label: 'appointments.widgets.soon', description: 'appointments.widgets.soonDescription', file: 'admin/SoonWidget.vue', requires: 'appointments.read', size: 'small', sizes: ['small', 'medium'] }
     ]
   },
 

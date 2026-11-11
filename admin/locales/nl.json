@@ -75,6 +75,13 @@
       "staff": {
         "assign": "Anderen medewerker maken"
       }
+    },
+    "widgets": {
+      "soon": "Binnenkort",
+      "soonDescription": "Bevestigde afspraken vanaf nu tot het einde van morgen.",
+      "soonCount": "afspraak vandaag of morgen | afspraken vandaag of morgen",
+      "soonEmpty": "Geen afspraken vandaag of morgen.",
+      "soonOpen": "Open de afspraken"
     }
   }
 }

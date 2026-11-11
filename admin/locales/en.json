@@ -75,6 +75,13 @@
       "staff": {
         "assign": "Make others staff"
       }
+    },
+    "widgets": {
+      "soon": "Coming up",
+      "soonDescription": "Confirmed appointments from now until the end of tomorrow.",
+      "soonCount": "appointment today or tomorrow | appointments today or tomorrow",
+      "soonEmpty": "No appointments today or tomorrow.",
+      "soonOpen": "Open the appointments"
     }
   }
 }
