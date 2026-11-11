@@ -6,6 +6,12 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   await setUpEmail(page.request)
   expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
+  // A setting never saved shows its default (UI review 5e): the reminder a day before.
+  await page.goto('/plugins')
+  await page.getByTestId('plugin-appointments').getByRole('button', { name: /Settings/ }).click()
+  await expect(page.getByRole('dialog').getByLabel('Reminder', { exact: false })).toHaveValue('24')
+  await page.keyboard.press('Escape')
+
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
   const editor = page.getByTestId('calendar-editor')
