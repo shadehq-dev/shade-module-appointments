@@ -1,5 +1,6 @@
 import { createdAt, id, type GivenConsent } from '@shadestack/plugin-sdk/server'
-import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /**
  * The business's locations (decision 0011's scope): staff and managers on the site are given their groups for one of
@@ -38,5 +39,7 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   canceledAt: timestamp('canceled_at', { withTimezone: true })
 }, t => [
   index('appointments_bookings_starts_at_idx').on(t.startsAt),
-  index('appointments_bookings_location_id_idx').on(t.locationId)
+  index('appointments_bookings_location_id_idx').on(t.locationId),
+  // A canceled appointment says when (the state machines audit, S2).
+  check('appointments_bookings_canceled_check', sql`${t.status} <> 'canceled' or ${t.canceledAt} is not null`)
 ])

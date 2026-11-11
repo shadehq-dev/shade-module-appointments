@@ -265,7 +265,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await open()
     // Monday 12 October 2026, 23:30 in Amsterdam (21:30 UTC).
     const now = new Date('2026-10-12T21:30:00Z')
-    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), bookingId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', email: 'ann@example.org', status })
+    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), bookingId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', email: 'ann@example.org', status, canceledAt: status === 'canceled' ? new Date(iso) : null })
     await test.db.insert(appointmentsBookings).values([
       at('2026-10-11T21:00:00Z'), // Sunday 23:00: before today
       at('2026-10-12T07:00:00Z'), // Monday 09:00: today, already over
@@ -401,5 +401,22 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await expect(changeStaff(userRouteContext(context(null), max), asUser(max, [{ role: 'staff', scope: zuid.id }]), { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id, take: true })).toEqual({ changed: true })
     expect(await roles()).toEqual([])
+  })
+
+  it('refuses a canceled appointment without canceled_at in the database (the state machines audit, S2)', async () => {
+    await open()
+    const slot = await firstSlot()
+    await book(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    const [stored] = await test.db.select().from(appointmentsBookings)
+    const code = async (write: PromiseLike<unknown>) => {
+      try {
+        await write
+      } catch (error) {
+        return (((error as { cause?: unknown }).cause ?? error) as { code?: string }).code
+      }
+      return undefined
+    }
+    expect(await code(test.db.update(appointmentsBookings).set({ status: 'canceled' }).where(eq(appointmentsBookings.id, stored!.id)))).toBe('23514')
+    await test.db.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() }).where(eq(appointmentsBookings.id, stored!.id))
   })
 })
