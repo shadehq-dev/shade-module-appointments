@@ -24,6 +24,7 @@ import {
   TEST_DATABASE_URL,
   createVault,
   isPluginOn,
+  log,
   noopHooks,
   testInstance,
   type TestInstance
@@ -117,6 +118,7 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
       },
       rebuild: { request: () => {}, flush: async () => {} },
       hooks: noopHooks,
+      log,
       vault: createVault('a-test-secret-that-is-long-enough-to-use'),
       mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) }
     })
