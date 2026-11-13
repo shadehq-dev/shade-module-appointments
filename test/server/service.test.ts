@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
@@ -21,7 +21,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   testInstance,
@@ -429,6 +429,69 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // Its appointments stay, without a location.
     expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: null }])
     await expect(deleteLocation(context(), zuid.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  /** Until a statement of this database waits on another transaction's lock (at most two seconds). */
+  async function untilWaitingOnLock() {
+    for (let round = 0; round < 100; round++) {
+      const [waiting] = await test.db.execute<{ count: number }>(sql`select count(*)::int as count from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)
+      if (waiting!.count > 0) return
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+  }
+
+  it('rewrites the reminder of an appointment booked at a location while it is being removed (concurrency pass A2)', async () => {
+    await open()
+    await test.db.delete(tables.notifications)
+    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 24 } })
+    const zuidkant = await createLocation(context(), { name: 'Zuidkant' })
+    const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    // The booking's transaction is still open when the location is removed: the removal waits for it to end.
+    let booked!: () => void
+    let commit!: () => void
+    const isBooked = new Promise<void>(resolve => (booked = resolve))
+    const committing = new Promise<void>(resolve => (commit = resolve))
+    const booking = test.db.transaction(async (tx) => {
+      await book(withDb(context(null), tx), { start: slot.start, locationId: zuidkant.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+      booked()
+      await committing
+    })
+    await isBooked
+    const removing = deleteLocation(context(), zuidkant.id)
+    await untilWaitingOnLock()
+    commit()
+    await booking
+    await removing
+    const [eva] = await test.db.select().from(appointmentsBookings)
+    expect(eva).toMatchObject({ locationId: null })
+    const [reminder] = await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${eva!.id}`))
+    expect(reminder).toMatchObject({ status: 'scheduled' })
+    expect(reminder!.body).not.toContain('Zuidkant')
+  })
+
+  it('asks for another location when the chosen one is removed while the booking is stored (concurrency pass A2)', async () => {
+    await open()
+    const slot = await firstSlot()
+    const zuid = await createLocation(context(), { name: 'Zuid' })
+    // The location is removed in a transaction that is still open when the visitor books: the booking checked it was
+    // there, then waits for that transaction to end.
+    let removed!: () => void
+    let commit!: () => void
+    const isRemoved = new Promise<void>(resolve => (removed = resolve))
+    const committing = new Promise<void>(resolve => (commit = resolve))
+    const removing = test.db.transaction(async (tx) => {
+      await tx.delete(appointmentsLocations).where(eq(appointmentsLocations.id, zuid.id))
+      removed()
+      await committing
+    })
+    await isRemoved
+    const booking = book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null }).catch((error: unknown) => error)
+    await untilWaitingOnLock()
+    commit()
+    await removing
+    expect(await booking).toMatchObject({ code: 'VALIDATION', issues: [{ path: 'locationId', message: 'Choose a location' }] })
+    // The time stays free.
+    expect((await firstSlot()).start).toBe(slot.start)
   })
 
   it('shows staff the appointments of their own location only, and lets them cancel only there', async () => {

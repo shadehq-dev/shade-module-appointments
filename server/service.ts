@@ -202,6 +202,12 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   const link = cancelUrl(ctx, id)
   const reminderHours = settings.reminderHours
   const row = await ctx.db.transaction(async (tx) => {
+    // Still there, and kept until this commits: a location removed since the check above is refused the same way
+    // (concurrency pass A2), instead of failing on its foreign key.
+    if (locations.length) {
+      const [still] = await tx.select({ id: appointmentsLocations.id }).from(appointmentsLocations).where(eq(appointmentsLocations.id, parsed.locationId!)).for('key share')
+      if (!still) throw validation('Invalid input', [{ path: 'locationId', message: 'Choose a location' }])
+    }
     const booking = await reserveSlot(withDb(ctx, tx), { calendarId: calendar.id, start: parsed.start, reference: id })
     const [inserted] = await tx.insert(appointmentsBookings).values({
       id,
@@ -363,6 +369,9 @@ export async function deleteLocation(ctx: ServiceContext, id: string): Promise<v
   assertCan(ctx.actor, 'appointments.manage')
   const key = normalizeUuid(id)
   const affected = await ctx.db.transaction(async (tx) => {
+    // Locked first: a booking at it still being stored ends before the list below is read, so it is in it (concurrency
+    // pass A2), and one that starts later waits and is refused.
+    if (key) await tx.select({ id: appointmentsLocations.id }).from(appointmentsLocations).where(eq(appointmentsLocations.id, key)).for('update')
     // Its upcoming appointments, whose planned reminders name it.
     const appointments = key ? await tx.select({ id: appointmentsBookings.id }).from(appointmentsBookings).where(and(eq(appointmentsBookings.locationId, key), eq(appointmentsBookings.status, 'confirmed'), gte(appointmentsBookings.startsAt, new Date()))) : []
     const [row] = key ? await tx.delete(appointmentsLocations).where(eq(appointmentsLocations.id, key)).returning() : []
