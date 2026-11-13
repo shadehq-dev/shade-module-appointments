@@ -18,10 +18,10 @@ useSeoMeta({ title: () => t('appointments.title') })
 
 const tab = ref<'upcoming' | 'hours' | 'locations'>('upcoming')
 const showCanceled = ref(false)
-const { data: appointments, refresh } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
-const { data: hours, refresh: refreshHours } = await useFetch<CalendarSettings & { timeZone: string }>('/api/plugins/appointments/opening-hours')
+const { data: appointments, refresh, error: appointmentsError } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
+const { data: hours, refresh: refreshHours, error: hoursError } = await useFetch<CalendarSettings & { timeZone: string }>('/api/plugins/appointments/opening-hours')
 const saving = ref(false)
-const { data: locations, refresh: refreshLocations } = await useFetch<Location[]>('/api/plugins/appointments/locations', { default: () => [] })
+const { data: locations, refresh: refreshLocations, error: locationsError } = await useFetch<Location[]>('/api/plugins/appointments/locations', { default: () => [] })
 const newLocation = ref('')
 
 async function addLocation() {
@@ -66,6 +66,9 @@ const days = computed(() => {
   for (const appointment of appointments.value) groups.set(day(appointment.start), [...groups.get(day(appointment.start)) ?? [], appointment])
   return [...groups.entries()].map(([label, items]) => ({ label, items }))
 })
+
+// One that has started can't be canceled (the server refuses): today's list still shows this morning's.
+const started = (appointment: Appointment) => Date.parse(appointment.start) <= Date.now()
 
 async function cancel(appointment: Appointment) {
   const ok = await confirm({
@@ -121,7 +124,8 @@ async function saveHours(settings: CalendarSettings) {
       <div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <template v-if="tab === 'upcoming'">
           <USwitch v-model="showCanceled" :label="t('appointments.showCanceled')" />
-          <UEmpty v-if="!appointments.length" icon="i-lucide-calendar" :description="t('appointments.empty')" />
+          <ListError v-if="appointmentsError" :error="appointmentsError" @retry="refresh()" />
+          <UEmpty v-else-if="!appointments.length" icon="i-lucide-calendar" :description="t('appointments.empty')" />
           <section v-for="group in days" :key="group.label" class="flex flex-col gap-2">
             <h2 class="font-semibold text-highlighted first-letter:uppercase">
               {{ group.label }}
@@ -156,7 +160,7 @@ async function saveHours(settings: CalendarSettings) {
                   </span>
                 </div>
                 <UButton
-                  v-if="can('appointments.manage') && appointment.status !== 'canceled'"
+                  v-if="can('appointments.manage') && appointment.status !== 'canceled' && !started(appointment)"
                   :label="t('appointments.cancel.button')"
                   color="neutral"
                   variant="ghost"
@@ -172,7 +176,8 @@ async function saveHours(settings: CalendarSettings) {
           <p class="text-sm text-muted">
             {{ t('appointments.locations.intro') }}
           </p>
-          <UEmpty v-if="!locations.length" icon="i-lucide-map-pin" :description="t('appointments.locations.empty')" />
+          <ListError v-if="locationsError" :error="locationsError" @retry="refreshLocations()" />
+          <UEmpty v-else-if="!locations.length" icon="i-lucide-map-pin" :description="t('appointments.locations.empty')" />
           <ul v-else class="flex flex-col divide-y divide-default rounded-md border border-default">
             <li v-for="location in locations" :key="location.id" class="flex items-center justify-between gap-4 p-3" data-testid="appointment-location">
               <span class="font-medium text-highlighted">{{ location.name }}</span>
@@ -193,6 +198,8 @@ async function saveHours(settings: CalendarSettings) {
             <UButton type="submit" :label="t('appointments.locations.add')" :disabled="!newLocation.trim()" />
           </form>
         </template>
+
+        <ListError v-else-if="hoursError" :error="hoursError" @retry="refreshHours()" />
 
         <template v-else-if="hours">
           <p class="text-sm text-muted">

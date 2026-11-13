@@ -73,3 +73,47 @@ test('shows the appointments of today and tomorrow in the sidebar, and refuses o
     expect((await page.request.post(`/api/plugins/appointments/appointments/${appointment.id}/cancel`)).ok()).toBe(true)
   }
 })
+
+test('a list that could not be loaded says so, instead of "no appointments", and loads again on retry', async ({ page }) => {
+  await setUpEmail(page.request)
+  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  const failed = { status: 500, json: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }
+  const alert = page.getByRole('alert').filter({ hasText: 'This could not be loaded.' })
+  let fail = true
+  await page.route('**/api/plugins/appointments/appointments?*', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/plugins/appointments/appointments', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/plugins/appointments/opening-hours', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/plugins/appointments/locations', route => (fail ? route.fulfill(failed) : route.fallback()))
+
+  await page.goto('/plugins/appointments/appointments')
+  await expect(alert).toBeVisible()
+  await expect(page.getByText('No appointments')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Opening hours' }).click()
+  await expect(alert).toBeVisible()
+  await expect(page.getByTestId('calendar-editor')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Locations' }).click()
+  await expect(alert).toBeVisible()
+  await expect(page.getByTestId('appointment-location')).toHaveCount(0)
+
+  fail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(alert).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Opening hours' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('calendar-editor')).toBeVisible()
+})
+
+test('offers no Cancel button for an appointment that has started', async ({ page }) => {
+  await setUpEmail(page.request)
+  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  const appointment = (id: string, name: string, offsetMs: number) => ({
+    id, location: null, start: new Date(Date.now() + offsetMs).toISOString(), end: new Date(Date.now() + offsetMs + 1800_000).toISOString(),
+    name, email: 'x@example.test', phone: '', note: '', status: 'confirmed', consent: null, createdAt: new Date().toISOString()
+  })
+  const list = [appointment('00000000-0000-4000-8000-000000000001', 'Early Erik', -3600_000), appointment('00000000-0000-4000-8000-000000000002', 'Later Lotte', 3600_000)]
+  await page.route(/\/api\/plugins\/appointments\/appointments(\?.*)?$/, route => route.fulfill({ json: list }))
+  await page.goto('/plugins/appointments/appointments')
+  await expect(page.getByTestId('appointment')).toHaveCount(2)
+  await expect(page.getByTestId('appointment').filter({ hasText: 'Early Erik' }).getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+  await expect(page.getByTestId('appointment').filter({ hasText: 'Later Lotte' }).getByRole('button', { name: 'Cancel' })).toHaveCount(1)
+})

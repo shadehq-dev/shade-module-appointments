@@ -50,10 +50,11 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - Paths are from this repository's root.
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
-  - `plugin.ts`: manifest (`capabilities: { http, email, users, personalData }`, with `users` optional, setting
-    `recipients`, table, routes, admin page and sidebar, permissions, guards). Guests book with user accounts
-    off; the staff routes (`server/routes.ts`) answer only while `users` is on, checked with `hasCapability`. Calendars are core's, not a capability: they check no
-    permission and need no setting.
+  - `plugin.ts`: manifest (`capabilities: { http, email, notify, calendars, users, personalData, adminPlaces }`, with `users`
+    optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Guests book with user
+    accounts off; the staff routes (`server/routes.ts`) answer only while `users` is on, which SHADE's route
+    controller checks before the handler runs. Calendars need the `calendars` capability (core checks it when the
+    plugin asks for one) but no setting and no permission of their own.
   - `shared/actions.ts`: `APPOINTMENTS_ACTIONS`, the permission names.
   - `shared/schema.ts`: `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
     `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery`, `ListAppointmentsQuery`,
@@ -86,15 +87,18 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 |---|---|---|
 | `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent }` |
 | `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }` |
+| `GET /api/v1/user/appointments/cancel?id&token` | public, 30 / 10 min / IP | `cancelOwnAppointment` (look): a page showing the appointment and a button |
+| `POST /api/v1/user/appointments/cancel?id&token` | public, 10 / 10 min / IP | `cancelOwnAppointment`: cancels and answers a page |
 | `GET /api/v1/user/appointments/staff/locations` | visitor | `staffLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
-| `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it |
+| `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
 | `POST /api/v1/user/appointments/staff/cancel` (`{ id }`, was `/staff/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `staffCancel` → `{ ok: true }` |
 | `POST /api/v1/user/appointments/staff/members` | visitor, `staff.assign`, 20 / min | `changeStaff` → `{ ok: true }` |
 | `GET /api/plugins/appointments/locations` | `appointments.read` | `listLocations` |
 | `POST /api/plugins/appointments/locations` | `appointments.manage` | `createLocation` |
 | `DELETE /api/plugins/appointments/locations/:id` | `appointments.manage` | `deleteLocation` |
 | `GET /api/plugins/appointments/appointments?all` | `appointments.read` | `listAppointments` |
-| `POST /api/plugins/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` |
+| `GET /api/plugins/appointments/appointments/soon-count` | `appointments.read` | `soonCount` → `{ count }`: confirmed ones until the end of tomorrow (the sidebar badge, the dashboard module) |
+| `POST /api/plugins/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` (CONFLICT once it has started) |
 | `GET /api/plugins/appointments/opening-hours` | `appointments.read` | `getOpeningHours` |
 | `PUT /api/plugins/appointments/opening-hours` | `appointments.manage` | `updateOpeningHours` (validated by `updateCalendar`) |
 
@@ -167,6 +171,7 @@ Facts the guide used to give, kept here for developers.
   token is a keyed hash of the appointment id (the vault's key, nothing extra stored), compared in constant time; a
   wrong link answers 404; posting cancels and frees the time in one transaction, audited `appointments.cancel-own`;
   rate limits 30 views and 10 cancels per 10 minutes per IP. Staff routes: 60 requests a minute per visitor.
+- `cancelAppointment` and `staffCancel` refuse (CONFLICT) an appointment that has started, like the visitor's own cancel (`past`); the admin page and the staff route's `cancel` flag leave the button out for it.
 - `cancelAppointment` sets `status` `canceled` with `canceled_at`, audits `appointments.manage` and frees the calendar
   slot in one transaction, then emails; an already canceled one is returned unchanged without email; an unknown id is
   NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is HMAC-SHA256 via the vault of

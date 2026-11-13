@@ -6,6 +6,7 @@ import {
   assertCan,
   assignUserRole,
   availableSlots,
+  conflict,
   cancelBooking,
   cancelNotification,
   ensureCalendar,
@@ -151,7 +152,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   // Where: one of the business's locations, when it has any.
   const locations = await allLocations(ctx.db)
   if (locations.length && !locations.some(location => location.id === parsed.locationId)) {
-    throw validation('Invalid input', [{ path: 'location', message: 'Choose a location' }])
+    throw validation('Invalid input', [{ path: 'locationId', message: 'Choose a location' }])
   }
 
   const calendar = await calendarOf(ctx)
@@ -254,20 +255,24 @@ export async function listAppointments(ctx: ServiceContext, options: { all?: boo
 
 /**
  * Cancels an appointment, frees its time (in the same transaction) and tells the visitor. Permission
- * `appointments.manage`. NOT_FOUND.
+ * `appointments.manage`. NOT_FOUND. CONFLICT once it has started (as for the visitor: it took place).
  */
-export async function cancelAppointment(ctx: ServiceContext, id: string): Promise<Appointment> {
+export async function cancelAppointment(ctx: ServiceContext, id: string, now = new Date()): Promise<Appointment> {
   assertCan(ctx.actor, 'appointments.manage')
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key)) : []
   if (!current) throw notFound('Appointment not found')
-  return cancelRow(ctx, current, { action: 'appointments.manage', summary: 'Canceled an appointment' })
+  return cancelRow(ctx, current, { action: 'appointments.manage', summary: 'Canceled an appointment' }, now)
 }
 
-/** Cancels an appointment the caller may cancel: the record and its time in one transaction, audited; the visitor emailed. */
-async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: string, summary: string, meta?: Record<string, unknown> }): Promise<Appointment> {
+/**
+ * Cancels an appointment the caller may cancel: the record and its time in one transaction, audited; the visitor emailed.
+ * CONFLICT when it has started: the visitor would be told it was canceled after it took place.
+ */
+async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: string, summary: string, meta?: Record<string, unknown> }, now: Date): Promise<Appointment> {
   const names = await locationNames(ctx.db, [current])
   if (current.status === 'canceled') return toAppointment(current, names)
+  if (current.startsAt <= now) throw conflict('This appointment has started already')
   const row = await ctx.db.transaction(async (tx) => {
     // Only one that is still confirmed, as a visitor's own cancel: of two at the same time, the second finds it done.
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() })
@@ -353,14 +358,14 @@ export async function staffAppointments(ctx: ServiceContext, user: PluginUser | 
 
 /**
  * A staff member cancels an appointment at a location where they may (`bookings.manage`); another location's is not
- * found, as an unknown one. The visitor who booked is emailed. Audited, naming the staff member's account.
+ * found, as an unknown one. CONFLICT once it has started. The visitor who booked is emailed. Audited, naming the staff member's account.
  */
-export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string): Promise<Appointment> {
+export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string, now = new Date()): Promise<Appointment> {
   const where = inScope(appointmentsBookings.locationId, user, 'bookings.manage')
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key))) : []
   if (!current) throw notFound('Appointment not found')
-  return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { user: user?.id } })
+  return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { user: user?.id } }, now)
 }
 
 /**

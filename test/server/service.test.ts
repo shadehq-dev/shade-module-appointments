@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
+import { routes } from '../../server/routes.ts'
 import {
   erasePersonalData,
   findPersonalData,
@@ -20,7 +21,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { hasCapability, SYSTEM_ACTOR_ID, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { hasCapability, localParts, SYSTEM_ACTOR_ID, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   testInstance,
@@ -248,6 +249,34 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
+  it('refuses to cancel an appointment that has started, for the business and for staff, without a second email', async () => {
+    const { noord } = await twoLocations()
+    const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
+    const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
+    const [kees] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Kees Noord'))
+    const started = new Date(kees!.startsAt.getTime() + 60_000)
+    sent = []
+    await expect(cancelAppointment(context('editor'), kees!.id, started)).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(staffCancel(context(null), visitor, kees!.id, started)).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect(sent).toEqual([])
+    expect((await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, kees!.id)))[0]!.status).toBe('confirmed')
+    // One that has not started can still be canceled.
+    expect(await cancelAppointment(context('editor'), kees!.id, new Date(kees!.startsAt.getTime() - 60_000))).toMatchObject({ status: 'canceled' })
+  })
+
+  it('offers staff no cancel for an appointment that has started (the staff list starts at the start of today)', async () => {
+    const { noord } = await twoLocations()
+    const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
+    const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
+    const route = routes.find(candidate => candidate.path === '/staff/appointments')!
+    const list = async () => (await route.handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: undefined, headers: {}, ip: null, user: visitor }) as { appointments: { name: string, cancel: boolean }[] }).appointments
+    expect(await list()).toMatchObject([{ name: 'Kees Noord', cancel: true }])
+    // The first second of today: it has started, and today's list still holds it.
+    const today = localParts(new Date(), 'Europe/Amsterdam').date
+    await test.db.update(appointmentsBookings).set({ startsAt: new Date(zonedInstant(today, '00:00', 'Europe/Amsterdam').getTime() + 1000) }).where(eq(appointmentsBookings.name, 'Kees Noord'))
+    expect(await list()).toMatchObject([{ name: 'Kees Noord', cancel: false }])
+  })
+
   it('cancels once when two cancel at the same time: one email, one audit entry (SHADE state machines S1)', async () => {
     await open()
     const slot = await firstSlot()
@@ -358,7 +387,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const zuid = await createLocation(context(), { name: 'Zuid' })
     expect(await listLocations(context('editor'))).toEqual([{ id: zuid.id, name: 'Zuid' }])
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).locations).toEqual([{ id: zuid.id, name: 'Zuid' }])
-    await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'location' }] })
+    await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'locationId' }] })
     expect(await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
     expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: { id: zuid.id, name: 'Zuid' } }])
     await deleteLocation(context(), zuid.id)

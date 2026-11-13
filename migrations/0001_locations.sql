@@ -1,5 +1,5 @@
 -- The business's locations, and where each appointment takes place: staff and managers on the site are given their
--- visitor groups for one location (SHADE decision 0070), and see and manage that location's appointments.
+-- visitor groups for one location (SHADE decision 0011 point 13), and see and manage that location's appointments.
 CREATE TABLE "appointments_locations" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text NOT NULL,

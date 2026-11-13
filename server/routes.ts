@@ -83,12 +83,13 @@ export const routes: PluginRoute[] = [
     handler: async (ctx, request) => {
       const managed = new Set((await staffLocations(ctx, request.user)).filter(location => location.manage).map(location => location.id))
       const { appointments } = await staffAppointments(ctx, request.user)
+      const now = Date.now()
       return {
         appointments: appointments.map(appointment => ({
           ...appointment,
           location: appointment.location?.name ?? null,
           canceled: appointment.status === 'canceled',
-          cancel: appointment.status !== 'canceled' && !!appointment.location && managed.has(appointment.location.id)
+          cancel: appointment.status !== 'canceled' && Date.parse(appointment.start) > now && !!appointment.location && managed.has(appointment.location.id)
         }))
       }
     }
