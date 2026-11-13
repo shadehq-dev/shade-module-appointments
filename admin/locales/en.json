@@ -13,6 +13,7 @@
     "hoursFailed": "Could not save the opening hours",
     "cancel": {
       "button": "Cancel",
+      "buttonLabel": "Cancel the appointment of {name}, {when}",
       "title": "Cancel the appointment of {name}?",
       "description": "{when}. They get an email that it is canceled, and the time is free again.",
       "confirm": "Cancel appointment",
@@ -51,6 +52,7 @@
       "add": "Add location",
       "added": "Location added",
       "remove": "Remove",
+      "removeLabel": "Remove the location {name}",
       "removeTitle": "Remove the location {name}?",
       "removeDescription": "Its appointments stay, without a location. Staff and managers given their group for it no longer see them.",
       "removed": "Location removed",

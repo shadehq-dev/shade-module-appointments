@@ -13,6 +13,7 @@
     "hoursFailed": "De openingstijden konden niet worden opgeslagen",
     "cancel": {
       "button": "Annuleren",
+      "buttonLabel": "Annuleren: de afspraak van {name}, {when}",
       "title": "Afspraak van {name} annuleren?",
       "description": "{when}. Diegene krijgt een e-mail dat de afspraak is geannuleerd, en de tijd komt weer vrij.",
       "confirm": "Afspraak annuleren",
@@ -51,6 +52,7 @@
       "add": "Vestiging toevoegen",
       "added": "Vestiging toegevoegd",
       "remove": "Verwijderen",
+      "removeLabel": "Verwijderen: de vestiging {name}",
       "removeTitle": "De vestiging {name} verwijderen?",
       "removeDescription": "De afspraken blijven, zonder vestiging. Medewerkers en managers met een groep voor deze vestiging zien ze niet meer.",
       "removed": "Vestiging verwijderd",

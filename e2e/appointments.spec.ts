@@ -39,7 +39,8 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   await page.reload()
   const row = page.getByTestId('appointment').filter({ hasText: name })
   await expect(row).toBeVisible()
-  await row.getByRole('button', { name: 'Cancel' }).click()
+  // Each Cancel button is named for its appointment, so a screen reader tells them apart.
+  await page.getByRole('button', { name: new RegExp(`^Cancel the appointment of ${name}, `) }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel appointment' }).click()
   await expect(page.getByText('Appointment canceled').first()).toBeVisible()
   await expect(row).toHaveCount(0)

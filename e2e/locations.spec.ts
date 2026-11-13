@@ -27,7 +27,7 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   await expect(page.getByTestId('appointment').filter({ hasText: name })).toContainText('Voorbeeld')
 
   await page.getByRole('tab', { name: 'Locations' }).click()
-  await location.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('button', { name: 'Remove the location Voorbeeld' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('Location removed').first()).toBeVisible()
   await expect(location).toHaveCount(0)

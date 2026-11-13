@@ -162,6 +162,7 @@ async function saveHours(settings: CalendarSettings) {
                 <UButton
                   v-if="can('appointments.manage') && appointment.status !== 'canceled' && !started(appointment)"
                   :label="t('appointments.cancel.button')"
+                  :aria-label="t('appointments.cancel.buttonLabel', { name: appointment.name, when: `${day(appointment.start)} ${time(appointment.start)}` })"
                   color="neutral"
                   variant="ghost"
                   size="sm"
@@ -184,6 +185,7 @@ async function saveHours(settings: CalendarSettings) {
               <UButton
                 v-if="can('appointments.manage')"
                 :label="t('appointments.locations.remove')"
+                :aria-label="t('appointments.locations.removeLabel', { name: location.name })"
                 color="neutral"
                 variant="ghost"
                 size="sm"
