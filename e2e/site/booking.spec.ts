@@ -44,6 +44,8 @@ test('booking without the details sends nothing and goes to what is missing', as
 
 test('a visitor books an appointment at a free time', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
+  // The page's clock, so the time a person takes to fill in the form passes at once.
+  await page.clock.install()
   await page.goto('/appointments-booking')
   const first = page.getByRole('radio').first()
   await expect(first).toBeVisible()
@@ -53,7 +55,7 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   await page.getByLabel('Naam').fill('Ann de Vries')
   await page.getByLabel('E-mail').fill('ann@example.test')
   // A form sent within three seconds is a bot's: the plugin drops it quietly.
-  await page.waitForTimeout(3100)
+  await page.clock.fastForward(3100)
   await page.getByRole('button', { name: 'Boek' }).click()
   // The booking waits for the confirmation email's first try, here to a mail server that doesn't exist.
   await expect(page.getByRole('status')).toHaveText('Je afspraak staat vast; een bevestiging komt per e-mail.', { timeout: 30_000 })
