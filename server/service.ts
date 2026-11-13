@@ -34,7 +34,7 @@ import {
 import type { AppointmentSettingValues } from '../shared/settings.ts'
 import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema.ts'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
-import { notifyBooked, notifyCanceled, notifyCanceledByVisitor, reminderMessage } from './notify.ts'
+import { logEmailFailure, notifyBooked, notifyCanceled, notifyCanceledByVisitor, reminderMessage } from './notify.ts'
 
 /*
  * Appointments (decision 0010: the first plugin on core's calendars). Visitors book a free time on the
@@ -108,6 +108,47 @@ export function cancelUrl(ctx: ServiceContext, id: string): string | null {
 /** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
 const reminderKey = (id: string) => `reminder:${id}`
 
+type BookingRow = typeof appointmentsBookings.$inferSelect
+
+/** When an appointment's reminder goes with `hours` (the setting `reminderHours`). */
+const reminderAt = (row: Pick<BookingRow, 'startsAt'>, hours: number) => new Date(row.startsAt.getTime() - hours * 60 * 60_000)
+
+/** Plans (or moves: the same key) an appointment's reminder at `at`, with its location's name as it is now. */
+async function planReminder(ctx: ServiceContext, row: BookingRow, context: Awaited<ReturnType<typeof emailContext>>, location: string | undefined, at: Date): Promise<void> {
+  const link = cancelUrl(ctx, row.id)
+  await notify(ctx, reminderMessage({ ...toAppointment(row), locale: row.locale }, { ...context, ...(link ? { cancelUrl: link } : {}), ...(location ? { location } : {}) }), { key: reminderKey(row.id), at })
+}
+
+/**
+ * Plans the reminders still waiting again, with the hours and the locations as they are now (codebase review, 13
+ * November 2026): after `reminderHours` changed (the hook `onPluginSettings`), or after a location was removed (its
+ * appointments' reminders no longer name it). Only upcoming confirmed appointments (or the ones in `ids`) whose
+ * reminder still waits: one already sent is never sent again, and none is made for an appointment that has none. At 0
+ * the waiting ones are called off; one whose new time has passed goes at once. Each in its own transaction.
+ */
+export async function replanReminders(ctx: ServiceContext, ids?: readonly string[], now = new Date()): Promise<number> {
+  const rows = await ctx.db.select().from(appointmentsBookings)
+    .where(and(eq(appointmentsBookings.status, 'confirmed'), gte(appointmentsBookings.startsAt, now), ...(ids ? [inArray(appointmentsBookings.id, ids.length ? [...ids] : [''])] : [])))
+  if (!rows.length) return 0
+  const [settings, locations, calendar] = await Promise.all([settingsOf(ctx), allLocations(ctx.db), calendarOf(ctx)])
+  const context = await emailContext(ctx, calendar)
+  let moved = 0
+  for (const row of rows) {
+    const replanned = await ctx.db.transaction(async (tx) => {
+      const inTx = withDb(ctx, tx)
+      // Whether its reminder was still waiting: taken back first, and planned again only then.
+      if (!await cancelNotification(inTx, reminderKey(row.id))) return false
+      if (settings.reminderHours > 0) {
+        const at = reminderAt(row, settings.reminderHours)
+        await planReminder(inTx, row, context, locations.find(location => location.id === row.locationId)?.name, at.getTime() > now.getTime() ? at : now)
+      }
+      return true
+    })
+    if (replanned) moved++
+  }
+  return moved
+}
+
 // ─── visitors ────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -179,10 +220,9 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
     }).returning()
     await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking' })
     // Its reminder, planned with it (Dimitri, 31 October 2026): none when the appointment is sooner than that.
-    const at = new Date(inserted!.startsAt.getTime() - reminderHours * 60 * 60_000)
+    const at = reminderAt(inserted!, reminderHours)
     if (reminderHours > 0 && at.getTime() > Date.now()) {
-      const location = locations.find(candidate => candidate.id === inserted!.locationId)?.name
-      await notify(withDb(ctx, tx), reminderMessage({ ...toAppointment(inserted!), locale: inserted!.locale }, { ...context, ...(link ? { cancelUrl: link } : {}), ...(location ? { location } : {}) }), { key: reminderKey(id), at })
+      await planReminder(withDb(ctx, tx), inserted!, context, locations.find(candidate => candidate.id === inserted!.locationId)?.name, at)
     }
     return inserted!
   })
@@ -190,7 +230,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   try {
     await notifyBooked(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, ...(link ? { cancelUrl: link } : {}) })
   } catch (error) {
-    console.error('[appointments] confirmation email failed', error)
+    logEmailFailure('confirmation', row.id, error)
   }
   return { ok: true }
 }
@@ -198,7 +238,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
 /**
  * A visitor cancels their own appointment with the link from their confirmation email. **Public**: the token is the
  * permission (compared in constant time). `look`: only says what would happen. Outcomes:
- * - `invalid`: unknown id or wrong token (the same answer for both);
+ * - `invalid`: unknown id or wrong token (the same answer for both, in the site's language);
  * - `canceled`: canceled already (by them or the business);
  * - `past`: it has started;
  * - `confirmed` (look) / `done`: it can be / was canceled: the record and the slot in one transaction, audited without
@@ -208,11 +248,13 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
   const key = normalizeUuid(input.id)
   const expected = key ? cancelToken(ctx, key) : null
   const given = Buffer.from(String(input.token ?? ''))
-  if (!key || !expected || given.length !== Buffer.byteLength(expected) || !timingSafeEqual(given, Buffer.from(expected))) return { outcome: 'invalid' }
+  // The site's language: a link that does not work names no appointment, so nothing says which the visitor booked in.
+  const siteLocale = (await readSiteSettings(ctx.db)).languages.default
+  if (!key || !expected || given.length !== Buffer.byteLength(expected) || !timingSafeEqual(given, Buffer.from(expected))) return { outcome: 'invalid', locale: siteLocale }
   const [row] = await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
-  if (!row) return { outcome: 'invalid' }
+  if (!row) return { outcome: 'invalid', locale: siteLocale }
   const calendar = await calendarOf(ctx)
-  const shown = { appointment: toAppointment(row), timeZone: calendar.timeZone, locale: row.locale ?? (await readSiteSettings(ctx.db)).languages.default }
+  const shown = { appointment: toAppointment(row), timeZone: calendar.timeZone, locale: row.locale ?? siteLocale }
   if (row.status === 'canceled') return { outcome: 'canceled', ...shown }
   if (row.startsAt <= now) return { outcome: 'past', ...shown }
   if (options.look) return { outcome: 'confirmed', ...shown }
@@ -230,7 +272,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
     await notifyCanceled(ctx, { ...toAppointment(updated), locale: updated.locale }, context)
     await notifyCanceledByVisitor(ctx, toAppointment(updated), context)
   } catch (error) {
-    console.error('[appointments] cancellation emails failed', error)
+    logEmailFailure('cancellation', updated.id, error)
   }
   return { outcome: 'done', ...shown, appointment: toAppointment(updated) }
 }
@@ -288,7 +330,7 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   try {
     await notifyCanceled(ctx, { ...toAppointment(row, names), locale: row.locale }, await emailContext(ctx, await calendarOf(ctx)))
   } catch (error) {
-    console.error('[appointments] cancellation email failed', error)
+    logEmailFailure('cancellation', row.id, error)
   }
   return toAppointment(row, names)
 }
@@ -313,17 +355,23 @@ export async function createLocation(ctx: ServiceContext, input: unknown): Promi
 }
 
 /**
- * Removes a location. Permission `appointments.manage`. NOT_FOUND. Its appointments stay, without a location; the
- * staff and managers given their role for it see nothing of it any more.
+ * Removes a location. Permission `appointments.manage`. NOT_FOUND. Its appointments stay, without a location, and
+ * their reminders still waiting are written again without it; the staff and managers given their role for it see
+ * nothing of it any more.
  */
 export async function deleteLocation(ctx: ServiceContext, id: string): Promise<void> {
   assertCan(ctx.actor, 'appointments.manage')
   const key = normalizeUuid(id)
-  await ctx.db.transaction(async (tx) => {
+  const affected = await ctx.db.transaction(async (tx) => {
+    // Its upcoming appointments, whose planned reminders name it.
+    const appointments = key ? await tx.select({ id: appointmentsBookings.id }).from(appointmentsBookings).where(and(eq(appointmentsBookings.locationId, key), eq(appointmentsBookings.status, 'confirmed'), gte(appointmentsBookings.startsAt, new Date()))) : []
     const [row] = key ? await tx.delete(appointmentsLocations).where(eq(appointmentsLocations.id, key)).returning() : []
     if (!row) throw notFound('Location not found')
     await recordAudit(tx, ctx, { action: 'appointments.manage', targetType: 'appointment-location', targetId: row.id, summary: `Removed the location ${row.name}` })
+    return appointments.map(appointment => appointment.id)
   })
+  // Their reminders still waiting no longer name it.
+  if (affected.length) await replanReminders(ctx, affected)
 }
 
 // ─── staff and managers on the site (SHADE decision 0011) ────────────────────────────────────────

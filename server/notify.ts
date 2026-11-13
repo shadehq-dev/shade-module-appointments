@@ -4,6 +4,17 @@ import type { Appointment } from '../shared/schema.ts'
 /** Header-safe: no line breaks in values that end up in headers. */
 const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
 
+/**
+ * Logs an email that could not be sent: the appointment and the kind of error only. The error's own text is left out:
+ * SMTP and Brevo name the recipient there, and a log is kept where erasing a person does not reach.
+ */
+export function logEmailFailure(what: 'confirmation' | 'cancellation', appointmentId: string, error: unknown): void {
+  const kind = error instanceof Error
+    ? [error.name, (error as { code?: unknown }).code].filter(part => typeof part === 'string' && part).join(' ')
+    : 'unknown'
+  console.error(`[appointments] ${what} email for appointment ${appointmentId} failed: ${kind}`)
+}
+
 /** `maandag 19 oktober 2026, 09:00–10:00` in the calendar's time zone and the visitor's language. */
 export function whenText(appointment: Pick<Appointment, 'start' | 'end'>, timeZone: string, language: string): string {
   // European English: day before month.

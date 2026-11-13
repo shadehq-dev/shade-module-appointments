@@ -21,7 +21,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { hasCapability, localParts, SYSTEM_ACTOR_ID, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   testInstance,
@@ -152,7 +152,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // The confirmation holds the link, on the user API.
     expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${token}`)
 
-    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
+    // A link that does not work still answers in the site's language: nothing tells which the visitor booked in.
+    expect(await cancelOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).toEqual({ outcome: 'invalid', locale: (await readSiteSettings(test.db)).languages.default })
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('confirmed')
     sent = []
     expect((await cancelOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
@@ -232,6 +233,35 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const fourth = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await book(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
     expect(await reminders()).toHaveLength(2)
+  })
+
+  it('moves the planned reminders when their hours change, calls them off at 0, and rewrites them when their location goes', async () => {
+    await open()
+    await test.db.delete(tables.notifications)
+    const reminderOf = async (id: string) => (await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${id}`)))[0]
+    // Saved on the Plugins page: the plugins' hooks run after it, as in the API.
+    const hours = (reminderHours: number) => updatePluginSettings(test.ctx('admin', { extra: { hooks: test.hooks } }), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
+    await hours(24)
+    const zuid = await createLocation(context(), { name: 'Zuidkant' })
+    const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    const [eva] = await test.db.select().from(appointmentsBookings)
+    const start = new Date(slot.start).getTime()
+    expect(await reminderOf(eva!.id)).toMatchObject({ status: 'scheduled', sendAt: new Date(start - 24 * 3_600_000) })
+    expect((await reminderOf(eva!.id))!.body).toContain('Zuidkant')
+
+    // Two hours before instead: the planned reminder moves.
+    await hours(2)
+    expect(await reminderOf(eva!.id)).toMatchObject({ status: 'scheduled', sendAt: new Date(start - 2 * 3_600_000) })
+    // Its location removed: the planned reminder no longer names it.
+    await deleteLocation(context(), zuid.id)
+    expect(await reminderOf(eva!.id)).toMatchObject({ status: 'scheduled', sendAt: new Date(start - 2 * 3_600_000) })
+    expect((await reminderOf(eva!.id))!.body).not.toContain('Zuidkant')
+    // Reminders off: called off. On again: none comes back for an appointment whose reminder was called off.
+    await hours(0)
+    expect(await reminderOf(eva!.id)).toMatchObject({ status: 'cancelled' })
+    await hours(24)
+    expect(await reminderOf(eva!.id)).toMatchObject({ status: 'cancelled' })
   })
 
   it('lists and cancels appointments for the business, freeing the time', async () => {
@@ -344,10 +374,15 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   })
 
   it('hands over and deletes the appointments of one person, freeing their upcoming time', async () => {
+    await open()
     const slot = await firstSlot()
-    await book(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'Ann@example.org', elapsedMs: 9000 }, { ip: null })
+    const zuid = await createLocation(context(), { name: 'Zuid' })
+    await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann de Vries', email: 'Ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: '203.0.113.5' })
     const found = await findPersonalData(context(), { email: 'ann@example.org' })
-    expect(found.kinds.find(kind => kind.key === 'appointments.appointments')?.records).toMatchObject([{ name: 'Ann de Vries', start: slot.start }])
+    // Every stored field: where, the language, when it was cancelled and the (pseudonymous) hash of the address.
+    const [record] = found.kinds.find(kind => kind.key === 'appointments.appointments')!.records as Record<string, unknown>[]
+    expect(record).toMatchObject({ name: 'Ann de Vries', start: slot.start, location: 'Zuid', locale: 'en', canceledAt: null })
+    expect(record!.ipHash).toEqual(expect.any(String))
     expect((await erasePersonalData(context(), { email: 'ann@example.org' })).deleted).toMatchObject({ 'appointments.appointments': 1 })
     expect(await test.db.$count(appointmentsBookings)).toBe(0)
     // The time is free again.

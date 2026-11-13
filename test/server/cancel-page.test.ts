@@ -19,5 +19,7 @@ describe('cancelPage', () => {
     const invalid = cancelPage({ outcome: 'invalid' }, '')
     expect(invalid.status).toBe(404)
     expect(await invalid.text()).toContain('Deze link werkt niet')
+    // On a site in English (the site's language, since an invalid link names no appointment).
+    expect(await cancelPage({ outcome: 'invalid', locale: 'en' }, '').text()).toContain('This link does not work')
   })
 })

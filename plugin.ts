@@ -1,11 +1,11 @@
-import { lt, sql } from 'drizzle-orm'
+import { eq, lt, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
-import { upcomingCount } from './server/service.ts'
+import { replanReminders, upcomingCount } from './server/service.ts'
 
 export * from './shared/schema.ts'
 
@@ -36,6 +36,13 @@ export default definePlugin({
   },
 
   server: { routes },
+
+  // A changed reminder time moves the reminders still waiting (0 calls them off).
+  hooks: {
+    onPluginSettings: async (ctx, { plugin, changed }) => {
+      if (plugin === 'appointments' && changed.includes('reminderHours')) await replanReminders(ctx)
+    }
+  },
 
   // The Booking and Staff starters it gives the website editor (SHADE decision 0009): only while the website plugin is
   // installed and on, and never a requirement; a site on another frontend calls the same routes.
@@ -96,8 +103,26 @@ export default definePlugin({
     {
       key: 'appointments',
       label: 'appointments.privacy.appointments',
-      find: async (ctx, email) => (await ctx.db.select().from(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`))
-        .map(row => ({ start: row.startsAt.toISOString(), end: row.endsAt.toISOString(), name: row.name, email: row.email, phone: row.phone, note: row.note, status: row.status, consent: row.consent, createdAt: row.createdAt.toISOString() })),
+      // Every stored field: the location by its name, and the keyed hash of the address the booking came from
+      // (pseudonymous: kept against abuse, never shown as the address).
+      find: async (ctx, email) => (await ctx.db.select({ row: appointmentsBookings, location: appointmentsLocations.name }).from(appointmentsBookings)
+        .leftJoin(appointmentsLocations, eq(appointmentsLocations.id, appointmentsBookings.locationId))
+        .where(sql`lower(${appointmentsBookings.email}) = ${email}`))
+        .map(({ row, location }) => ({
+          start: row.startsAt.toISOString(),
+          end: row.endsAt.toISOString(),
+          location,
+          name: row.name,
+          email: row.email,
+          phone: row.phone,
+          note: row.note,
+          locale: row.locale,
+          status: row.status,
+          consent: row.consent,
+          createdAt: row.createdAt.toISOString(),
+          canceledAt: row.canceledAt?.toISOString() ?? null,
+          ipHash: row.ipHash
+        })),
       erase: async (ctx, email) => {
         const rows = await ctx.db.delete(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
         for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId)

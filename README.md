@@ -51,7 +51,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
   - `plugin.ts`: manifest (`capabilities: { http, email, notify, calendars, users, personalData, adminPlaces }`, with `users`
-    optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Guests book with user
+    optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
+    source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
+    and the IP hash too. Guests book with user
     accounts off; the staff routes (`server/routes.ts`) answer only while `users` is on, which SHADE's route
     controller checks before the handler runs. Calendars need the `calendars` capability (core checks it when the
     plugin asks for one) but no setting and no permission of their own.
@@ -74,10 +76,15 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `updateOpeningHours`, `upcomingCount`, `calendarOf`, `recipientsOf`; locations: `listLocations`,
     `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
     `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`).
-  - `server/notify.ts`: `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`.
+  - `server/notify.ts`: `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`, `logEmailFailure` (a failed
+    email logged with the appointment's id and the kind of error, never the error's text, which names the recipient).
   - Reminders: `book` plans one with SHADE's `notify` in the booking's transaction (key `reminder:<appointment id>`,
     at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
-    cancel calls it off with `cancelNotification` in its transaction. Capability `notify: { channels: ['email'] }`
+    cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
+    waiting again (taken back with `cancelNotification`, planned with `notify` under the same key; at 0 only taken
+    back; one whose new time has passed goes at once; one already sent is never sent again): after `reminderHours`
+    changed (the plugin's `onPluginSettings` hook) and after a location was removed (its appointments' reminders no
+    longer name it; locations cannot be renamed). Capability `notify: { channels: ['email'] }`
     (Notify).
   - `server/appointments.sql.ts`, `migrations/0000_appointments.sql`, `0001_locations.sql`: the tables.
   - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
@@ -87,7 +94,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 |---|---|---|
 | `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent }` |
 | `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }` |
-| `GET /api/v1/user/appointments/cancel?id&token` | public, 30 / 10 min / IP | `cancelOwnAppointment` (look): a page showing the appointment and a button |
+| `GET /api/v1/user/appointments/cancel?id&token` | public, 30 / 10 min / IP | `cancelOwnAppointment` (look): a page showing the appointment and a button (a link that does not work: 404, in the site's default language) |
 | `POST /api/v1/user/appointments/cancel?id&token` | public, 10 / 10 min / IP | `cancelOwnAppointment`: cancels and answers a page |
 | `GET /api/v1/user/appointments/staff/locations` | visitor | `staffLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
 | `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
@@ -118,7 +125,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - `plugins/appointments/test/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
   in English and Dutch (`checkPluginTexts`).
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
-  it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late).
+  it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
+  planned reminders when their hours change…" (moved with the hours through `onPluginSettings`, given `test.hooks`;
+  called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
 - `plugins/appointments/test/server/service.test.ts` (Postgres integration):
   a booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
