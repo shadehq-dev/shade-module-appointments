@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Appointments coming up on the dashboard (decision 0038): the confirmed ones from now until the end of tomorrow (in
+ * Appointments coming up on the dashboard (decision 0009 point 22): the confirmed ones from now until the end of tomorrow (in
  * the site's time zone), the same count as the sidebar's badge, and the way to the appointments.
  */
 const { t } = useI18n()
