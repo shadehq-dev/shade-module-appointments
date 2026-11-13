@@ -118,3 +118,31 @@ test('offers no Cancel button for an appointment that has started', async ({ pag
   await expect(page.getByTestId('appointment').filter({ hasText: 'Early Erik' }).getByRole('button', { name: 'Cancel' })).toHaveCount(0)
   await expect(page.getByTestId('appointment').filter({ hasText: 'Later Lotte' }).getByRole('button', { name: 'Cancel' })).toHaveCount(1)
 })
+
+test('refuses opening hours saved on a screen loaded before someone else saved them, and reloads them (the concurrency pass)', async ({ page }) => {
+  await setUpEmail(page.request)
+  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  await page.goto('/plugins/appointments/appointments')
+  await page.getByRole('tab', { name: 'Opening hours' }).click()
+  const editor = page.getByTestId('calendar-editor')
+  await expect(editor).toBeVisible()
+
+  // Meanwhile another admin closes a day, from the hours as they are.
+  const { timeZone: _, ...hours } = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as { timeZone: string, updatedAt: string, closed: { date: string, note: string }[] }
+  const closed = [...hours.closed.filter(day => day.date !== '2099-12-24'), { date: '2099-12-24', note: 'Kerstavond' }]
+  expect((await page.request.put('/api/plugins/appointments/opening-hours', { data: { ...hours, closed, baseUpdatedAt: hours.updatedAt } })).ok()).toBe(true)
+
+  try {
+    await editor.getByLabel('Book at least … minutes ahead').fill('15')
+    await page.getByRole('button', { name: 'Save opening hours' }).click()
+    const changed = page.getByTestId('appointments-hours-changed')
+    await expect(changed).toContainText('Someone else changed the opening hours meanwhile')
+    await changed.getByRole('button', { name: 'Reload the opening hours' }).click()
+    await expect(changed).toHaveCount(0)
+    // Their closed day is there, and nothing of this screen's was saved.
+    await expect(editor.getByLabel('Why closed on 2099-12-24')).toHaveValue('Kerstavond')
+  } finally {
+    const now = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as { closed: { date: string }[] }
+    await page.request.put('/api/plugins/appointments/opening-hours', { data: { ...now, closed: now.closed.filter(day => day.date !== '2099-12-24') } })
+  }
+})

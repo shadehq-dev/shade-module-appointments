@@ -106,8 +106,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 | `GET /api/plugins/appointments/appointments?all` | `appointments.read` | `listAppointments` |
 | `GET /api/plugins/appointments/appointments/soon-count` | `appointments.read` | `soonCount` → `{ count }`: confirmed ones until the end of tomorrow (the sidebar badge, the dashboard module) |
 | `POST /api/plugins/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` (CONFLICT once it has started) |
-| `GET /api/plugins/appointments/opening-hours` | `appointments.read` | `getOpeningHours` |
-| `PUT /api/plugins/appointments/opening-hours` | `appointments.manage` | `updateOpeningHours` (validated by `updateCalendar`) |
+| `GET /api/plugins/appointments/opening-hours` | `appointments.read` | `getOpeningHours` (with the calendar's `updatedAt`) |
+| `PUT /api/plugins/appointments/opening-hours` | `appointments.manage` | `updateOpeningHours` (validated by `updateCalendar`; with `baseUpdatedAt`, the hours saved since are not overwritten: CONFLICT, which the Opening hours tab shows with a reload) |
 
 - Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the staff and manager groups.
 - Table `appointments_bookings`: `id`, `booking_id` (the `calendar_bookings` row holding the time), `location_id`

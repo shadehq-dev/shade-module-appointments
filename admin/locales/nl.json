@@ -11,6 +11,11 @@
     "hoursIntro": "Bezoekers kunnen tijden binnen deze openingstijden boeken. Wijzigen laat bestaande afspraken zoals ze zijn.",
     "hoursSaved": "Openingstijden opgeslagen",
     "hoursFailed": "De openingstijden konden niet worden opgeslagen",
+    "hoursChanged": {
+      "title": "Iemand anders heeft de openingstijden intussen gewijzigd",
+      "description": "Je wijzigingen zijn niet opgeslagen, dus die van de ander gaan niet verloren. Laad opnieuw om de openingstijden te zien zoals ze nu zijn; je wijzigingen hier vervallen.",
+      "reload": "Openingstijden opnieuw laden"
+    },
     "cancel": {
       "button": "Annuleren",
       "buttonLabel": "Annuleren: de afspraak van {name}, {when}",

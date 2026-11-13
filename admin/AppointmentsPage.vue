@@ -19,8 +19,10 @@ useSeoMeta({ title: () => t('appointments.title') })
 const tab = ref<'upcoming' | 'hours' | 'locations'>('upcoming')
 const showCanceled = ref(false)
 const { data: appointments, refresh, error: appointmentsError } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
-const { data: hours, refresh: refreshHours, error: hoursError } = await useFetch<CalendarSettings & { timeZone: string }>('/api/plugins/appointments/opening-hours')
+const { data: hours, refresh: refreshHours, error: hoursError } = await useFetch<CalendarSettings & { timeZone: string, updatedAt: string }>('/api/plugins/appointments/opening-hours')
 const saving = ref(false)
+/** Someone else saved the opening hours since they were loaded: saving waits for a reload (the concurrency pass). */
+const hoursChanged = ref(false)
 const { data: locations, refresh: refreshLocations, error: locationsError } = await useFetch<Location[]>('/api/plugins/appointments/locations', { default: () => [] })
 const newLocation = ref('')
 
@@ -88,17 +90,30 @@ async function cancel(appointment: Appointment) {
 }
 
 async function saveHours(settings: CalendarSettings) {
+  if (hoursChanged.value) return
   saving.value = true
   try {
-    await $fetch('/api/plugins/appointments/opening-hours', { method: 'PUT', body: settings })
+    // With when the hours were loaded: hours someone else saved since are not overwritten.
+    await $fetch('/api/plugins/appointments/opening-hours', { method: 'PUT', body: { ...settings, baseUpdatedAt: hours.value?.updatedAt } })
     await refreshHours()
     toast.add({ title: t('appointments.hoursSaved'), color: 'success' })
   } catch (error) {
+    const api = apiErrorOf(error)
+    if (api?.code === 'CONFLICT' && api.key === 'common.errors.changedMeanwhile') {
+      hoursChanged.value = true
+      return
+    }
     // Say what is wrong (overlapping periods, a period that ends before it starts), not just "Invalid input".
     toast.add({ title: t('appointments.hoursFailed'), description: apiFormErrors(error)[0]?.message ?? apiErrorMessage(error), color: 'error' })
   } finally {
     saving.value = false
   }
+}
+
+/** Loads the opening hours as saved now; the changes made here go. */
+async function reloadHours() {
+  await refreshHours()
+  hoursChanged.value = false
 }
 </script>
 
@@ -207,11 +222,22 @@ async function saveHours(settings: CalendarSettings) {
           <p class="text-sm text-muted">
             {{ t('appointments.hoursIntro') }}
           </p>
+          <UAlert
+            v-if="hoursChanged"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            role="alert"
+            :title="t('appointments.hoursChanged.title')"
+            :description="t('appointments.hoursChanged.description')"
+            :actions="[{ label: t('appointments.hoursChanged.reload'), color: 'warning', variant: 'solid', onClick: reloadHours }]"
+            data-testid="appointments-hours-changed"
+          />
           <CalendarEditor
             :settings="hours"
             :time-zone="hours.timeZone"
             :saving="saving"
-            :disabled="!can('appointments.manage')"
+            :disabled="!can('appointments.manage') || hoursChanged"
             @save="saveHours"
           />
         </template>

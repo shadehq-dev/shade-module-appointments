@@ -360,6 +360,19 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     }
   })
 
+  it('refuses opening hours saved on a screen loaded before someone else saved them (the concurrency pass)', async () => {
+    await open()
+    // Two admins open the Opening hours; one closes Christmas.
+    const { timeZone: _, ...opened } = await getOpeningHours(context())
+    const christmas = await updateOpeningHours(context(), { ...opened, closed: [{ date: '2099-12-25', note: 'Kerst' }], baseUpdatedAt: opened.updatedAt })
+    // The other, from the screen loaded before, changes the slot length: refused, and Christmas stays closed.
+    await expect(updateOpeningHours(context(), { ...opened, slotMinutes: 60, baseUpdatedAt: opened.updatedAt }))
+      .rejects.toMatchObject({ code: 'CONFLICT', key: 'common.errors.changedMeanwhile' })
+    expect((await getOpeningHours(context())).closed).toEqual([{ date: '2099-12-25', note: 'Kerst' }])
+    await updateOpeningHours(context(), { ...christmas, slotMinutes: 60, baseUpdatedAt: christmas.updatedAt })
+    expect(await getOpeningHours(context())).toMatchObject({ slotMinutes: 60, closed: [{ date: '2099-12-25' }] })
+  })
+
   it('deletes appointments a year after they took place, never before', async () => {
     const { kinds } = await getRetention(context())
     expect(kinds.find(kind => kind.key === 'appointments.appointments')).toMatchObject({ days: 365 })

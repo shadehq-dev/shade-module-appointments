@@ -11,6 +11,11 @@
     "hoursIntro": "Visitors can book the times in these hours. Changing them leaves existing appointments as they are.",
     "hoursSaved": "Opening hours saved",
     "hoursFailed": "Could not save the opening hours",
+    "hoursChanged": {
+      "title": "Someone else changed the opening hours meanwhile",
+      "description": "Your changes are not saved, so theirs are not lost. Reload to see the hours as they are now; your changes here go.",
+      "reload": "Reload the opening hours"
+    },
     "cancel": {
       "button": "Cancel",
       "buttonLabel": "Cancel the appointment of {name}, {when}",

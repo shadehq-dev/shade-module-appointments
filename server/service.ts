@@ -434,18 +434,24 @@ export async function changeStaff(ctx: ServiceContext, user: PluginUser | undefi
   return assignUserRole(ctx, user, { user: { email: change.email }, role: 'staff', scope: change.locationId, ...(change.take ? { take: true } : {}) })
 }
 
-/** The opening hours, and the site's time zone they are in. Permission `appointments.read`. */
-export async function getOpeningHours(ctx: ServiceContext): Promise<CalendarSettings & { timeZone: string }> {
+/** The opening hours as the Opening hours screen shows them: with the site's time zone they are in, and when they were last saved. */
+export type OpeningHours = CalendarSettings & { timeZone: string, updatedAt: string }
+
+/** The opening hours, the site's time zone they are in and when they were last saved. Permission `appointments.read`. */
+export async function getOpeningHours(ctx: ServiceContext): Promise<OpeningHours> {
   assertCan(ctx.actor, 'appointments.read')
   const calendar = await calendarOf(ctx)
-  return { ...calendar.settings, timeZone: calendar.timeZone }
+  return { ...calendar.settings, timeZone: calendar.timeZone, updatedAt: calendar.updatedAt }
 }
 
-/** Changes the opening hours. Permission `appointments.manage`. Existing appointments stay. */
-export async function updateOpeningHours(ctx: ServiceContext, input: unknown): Promise<CalendarSettings & { timeZone: string }> {
+/**
+ * Changes the opening hours. Permission `appointments.manage`. Existing appointments stay. The screen sends the
+ * `updatedAt` it loaded as `baseUpdatedAt`: hours someone else saved since are not overwritten (core's CONFLICT).
+ */
+export async function updateOpeningHours(ctx: ServiceContext, input: unknown): Promise<OpeningHours> {
   assertCan(ctx.actor, 'appointments.manage')
   const calendar = await updateCalendar(ctx, (await calendarOf(ctx)).id, input as never)
-  return { ...calendar.settings, timeZone: calendar.timeZone }
+  return { ...calendar.settings, timeZone: calendar.timeZone, updatedAt: calendar.updatedAt }
 }
 
 /**
