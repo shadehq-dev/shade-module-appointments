@@ -46,7 +46,7 @@ export const BookInput = z.object({
   website: z.string().max(500).optional(),
   /** Milliseconds the form was open; very fast bookings are bots. */
   elapsedMs: z.number().int().min(0).optional(),
-  /** The consent checkbox's text, when the visitor ticked it. */
+  /** The consent checkbox's text, when the visitor ticked it: with *Require consent* on, one of the business's *Consent text*. */
   consent: ConsentText.optional()
 })
 export type BookInput = z.infer<typeof BookInput>
@@ -59,7 +59,9 @@ export const SlotsQuery = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   offset: z.coerce.number().int().min(0).max(366).optional(),
-  days: z.coerce.number().int().min(1).max(62).optional()
+  days: z.coerce.number().int().min(1).max(62).optional(),
+  /** The page's language, for the consent text. */
+  locale: z.string().max(10).optional()
 })
 
 export const ListAppointmentsQuery = z.object({
@@ -95,7 +97,9 @@ export const SlotsAnswer = z.object({
   earlier: z.boolean(),
   later: z.boolean(),
   locations: z.array(z.object({ id: z.string(), name: z.string() })),
-  requireConsent: z.boolean()
+  requireConsent: z.boolean(),
+  /** The business's consent text in the page's language (security review S9): what the box shows, and what a booking keeps. */
+  consentText: z.string()
 })
 
 /** What a signed-in visitor's `GET /staff/locations` answers a page: their locations, and those where they give the staff role. */

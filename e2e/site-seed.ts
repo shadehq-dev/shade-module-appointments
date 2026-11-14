@@ -15,13 +15,13 @@ export const STAFF = {
 
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):
- * where new bookings are reported, open every day 08:00–20:00 in half hours, two locations with an appointment each.
+ * where new bookings are reported, consent asked (with the default texts), open every day 08:00–20:00 in half hours, two locations with an appointment each.
  * The website plugin's site seed puts this plugin's Booking and Staff starters on pages of their own. Ann (SHADE's site visitor) manages Zuid,
  * Sam is staff of Noord, Max has no role; Sam and Max sign in with Ann's password (their account rows copy hers),
  * and their roles are given here as an admin gives them on the user's screen.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
-  await ctx.db.update(tables.plugins).set({ settings: { recipients: ['kapper@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'appointments'))
+  await ctx.db.update(tables.plugins).set({ settings: { recipients: ['kapper@voorbeeld.test'], requireConsent: true } }).where(eq(tables.plugins.name, 'appointments'))
   // Its staff routes need the optional users capability on, as an admin switches it on the Plugins page.
   await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'appointments', capability: 'users', state: 'active', params: {} })
     .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })

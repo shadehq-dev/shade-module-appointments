@@ -1,11 +1,11 @@
-import { eq, lt, sql } from 'drizzle-orm'
+import { and, eq, lt, or, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
-import { replanReminders, upcomingCount } from './server/service.ts'
+import { CONFIRM_WITHIN_MS, replanReminders, upcomingCount } from './server/service.ts'
 
 export * from './shared/schema.ts'
 
@@ -87,6 +87,7 @@ export default definePlugin({
   },
 
   // Counted from the end of the appointment, so an appointment is never deleted before it took place (decision 0018).
+  // A booking the visitor did not confirm within the hour goes at the job's next run (security review S5).
   retention: [
     {
       key: 'appointments',
@@ -94,7 +95,10 @@ export default definePlugin({
       help: 'appointments.retention.appointmentsHelp',
       defaultDays: 365,
       minDays: 1,
-      purge: async (db, before) => (await db.delete(appointmentsBookings).where(lt(appointmentsBookings.endsAt, before)).returning({ id: appointmentsBookings.id })).length
+      purge: async (db, before, now) => (await db.delete(appointmentsBookings).where(or(
+        lt(appointmentsBookings.endsAt, before),
+        and(eq(appointmentsBookings.status, 'pending'), lt(appointmentsBookings.createdAt, new Date(now.getTime() - CONFIRM_WITHIN_MS)))
+      )).returning({ id: appointmentsBookings.id })).length
     }
   ],
 
@@ -125,7 +129,7 @@ export default definePlugin({
         })),
       erase: async (ctx, email) => {
         const rows = await ctx.db.delete(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
-        for (const row of rows) if (row.status === 'confirmed') await cancelBooking(ctx, row.bookingId)
+        for (const row of rows) if (row.status === 'confirmed' && row.bookingId) await cancelBooking(ctx, row.bookingId)
         return rows.length
       }
     }

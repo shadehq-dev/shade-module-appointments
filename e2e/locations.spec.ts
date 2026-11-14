@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test'
 
 /*
  * The business's locations (SHADE decision 0011's scope for the staff and manager roles): an admin adds one, a
- * visitor must then choose it when booking, and removing it leaves its appointments without a location. Leaves no
- * location behind, so the other tests book as before.
+ * visitor must then choose it when booking, and it can be removed again. (A booking waits for its visitor's confirmation
+ * by email, which can't be followed here; that removing a location leaves its appointments without one is in
+ * test/server/service.test.ts.) Leaves no location behind, so the other tests book as before.
  */
 test('adds a location that bookings then need, and removes it again', async ({ page }) => {
   expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
@@ -23,18 +24,13 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   const without = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })
   expect(without.status()).toBe(422)
   expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, locationId: locations[0]!.id, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
-  await page.reload()
-  await expect(page.getByTestId('appointment').filter({ hasText: name })).toContainText('Voorbeeld')
 
   await page.getByRole('tab', { name: 'Locations' }).click()
   await page.getByRole('button', { name: 'Remove the location Voorbeeld' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('Location removed').first()).toBeVisible()
   await expect(location).toHaveCount(0)
-
-  // Cancel the appointment again: it would keep the plugin from being switched off (switch.spec).
-  const list = await (await page.request.get('/api/plugins/appointments/appointments')).json() as { id: string, name: string, location: unknown }[]
-  const booked = list.filter(item => item.name === name)
-  expect(booked).toMatchObject([{ location: null }])
-  for (const appointment of booked) expect((await page.request.post(`/api/plugins/appointments/appointments/${appointment.id}/cancel`)).ok()).toBe(true)
+  // The booking is still pending: the business doesn't see it, and it keeps nobody from switching the plugin off.
+  const list = await (await page.request.get('/api/plugins/appointments/appointments?all=true')).json() as { name: string }[]
+  expect(list.filter(item => item.name === name)).toEqual([])
 })

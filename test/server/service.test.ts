@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { eq, sql } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
@@ -37,6 +37,8 @@ import {
   cancelOwnAppointment,
   cancelToken,
   changeStaff,
+  confirmOwnAppointment,
+  confirmToken,
   createLocation,
   deleteLocation,
   getOpeningHours,
@@ -91,10 +93,22 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
   const firstSlot = async () => (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!
 
+  /**
+   * Books as a visitor and confirms with the link from the email, as the visitor does (security review S5); `sent`
+   * then holds the emails sent on confirming.
+   */
+  async function booked(ctx: ServiceContext, input: Parameters<typeof book>[1], meta: { ip: string | null }) {
+    const answer = await book(ctx, input, meta)
+    const [row] = await test.db.select().from(appointmentsBookings).where(and(eq(appointmentsBookings.status, 'pending'), eq(appointmentsBookings.email, input.email))).orderBy(desc(appointmentsBookings.createdAt))
+    sent = []
+    expect((await confirmOwnAppointment(ctx, { id: row!.id, token: confirmToken(ctx, row!.id)! })).outcome).toBe('done')
+    return answer
+  }
+
   it('books a free time, emails the visitor and the business, and takes the time', async () => {
     await open()
     const slot = await firstSlot()
-    expect(await book(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: 'Knippen', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.9' })).toEqual({ ok: true })
+    expect(await booked(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: 'Knippen', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.9' })).toEqual({ ok: true })
 
     const [stored] = await test.db.select().from(appointmentsBookings)
     expect(stored).toMatchObject({ name: 'Ann de Vries', status: 'confirmed', locale: 'nl', consent: { text: 'Ik ga akkoord.' } })
@@ -108,13 +122,80 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await expect(book(context(null), { start: slot.start, fullName: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'CONFLICT' })
   })
 
+  it('holds no time until the visitor confirms with the link in the email; then emails both and takes the time (security review S5)', async () => {
+    await open()
+    await test.db.delete(tables.notifications)
+    const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    expect(await book(visitor, { start: slot.start, fullName: 'Mallory <a href="https://evil.example">win</a>', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
+
+    // Pending: no time held, nothing for the business, no reminder, not listed.
+    const [stored] = await test.db.select().from(appointmentsBookings)
+    expect(stored).toMatchObject({ status: 'pending', bookingId: null })
+    expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!.start).toBe(slot.start)
+    expect(await listAppointments(context('editor'), { all: true })).toEqual([])
+    expect(await test.db.select().from(tables.notifications)).toEqual([])
+    // Only the visitor's email, with the link, and without the name typed in the form.
+    const token = confirmToken(visitor, stored!.id)!
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org']])
+    expect(sent[0]!.subject).toBe('Bevestig je afspraak bij Kapsalon Zuid')
+    expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/confirm?id=${stored!.id}&token=${token}`)
+    expect(sent[0]!.text).not.toContain('Mallory')
+    expect(sent[0]!.text).not.toContain('evil.example')
+
+    // A wrong token (the cancel link's too), then a look (the page with the button), then the confirmation.
+    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
+    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token: cancelToken(visitor, stored!.id)! })).outcome).toBe('invalid')
+    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('pending')
+    sent = []
+    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
+    const [confirmed] = await test.db.select().from(appointmentsBookings)
+    expect(confirmed).toMatchObject({ status: 'confirmed', bookingId: expect.any(String) })
+    expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!.start).not.toBe(slot.start)
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
+    expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${cancelToken(visitor, stored!.id)}`)
+    expect(await test.db.select().from(tables.notifications)).toMatchObject([{ key: `reminder:${stored!.id}`, status: 'scheduled' }])
+    expect(await listAppointments(context('editor'))).toMatchObject([{ id: stored!.id, status: 'confirmed' }])
+    // A second click says it is confirmed already, without emailing again.
+    sent = []
+    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('confirmed')
+    expect(sent).toEqual([])
+  })
+
+  it('tells a visitor whose time was taken meanwhile to book again, and lets a link run out after an hour (security review S5)', async () => {
+    await open()
+    const slot = await firstSlot()
+    await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    await book(context(null), { start: slot.start, fullName: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })
+    const rows = await test.db.select().from(appointmentsBookings)
+    const ann = rows.find(row => row.email === 'ann@example.org')!
+    const bob = rows.find(row => row.email === 'bob@example.org')!
+    expect((await confirmOwnAppointment(context(null), { id: bob.id, token: confirmToken(context(null), bob.id)! })).outcome).toBe('done')
+    sent = []
+    expect((await confirmOwnAppointment(context(null), { id: ann.id, token: confirmToken(context(null), ann.id)! })).outcome).toBe('gone')
+    expect(sent).toEqual([])
+    expect((await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, ann.id)))[0]).toMatchObject({ status: 'pending', bookingId: null })
+
+    // A link older than an hour no longer confirms; the retention job removes the pending booking after that hour.
+    const next = await firstSlot()
+    await book(context(null), { start: next.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
+    const [cas] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.email, 'cas@example.org'))
+    const later = new Date(cas!.createdAt.getTime() + 61 * 60_000)
+    expect((await confirmOwnAppointment(context(null), { id: cas!.id, token: confirmToken(context(null), cas!.id)! }, {}, later)).outcome).toBe('expired')
+    expect((await firstSlot()).start).toBe(next.start)
+    await purgeExpired(context(), new Date(cas!.createdAt.getTime() + 59 * 60_000))
+    expect((await test.db.select().from(appointmentsBookings)).map(row => row.email).sort()).toEqual(['ann@example.org', 'bob@example.org', 'cas@example.org'])
+    await purgeExpired(context(), later)
+    expect((await test.db.select().from(appointmentsBookings)).map(row => row.email)).toEqual(['bob@example.org'])
+  })
+
   it('takes guest bookings with user accounts off: its users capability is optional, and off (SHADE decision 0008)', async () => {
     expect(appointments.capabilities?.users).toEqual({ need: 'optional' })
     // Switched on although user accounts are off: only email has to be set up.
     await open()
     expect(await hasCapability(context(null), 'users')).toBe(false)
     const slot = await firstSlot()
-    expect(await book(context(null), { start: slot.start, fullName: 'Gast', email: 'gast@example.org', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.12' })).toEqual({ ok: true })
+    expect(await booked(context(null), { start: slot.start, fullName: 'Gast', email: 'gast@example.org', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.12' })).toEqual({ ok: true })
   })
 
   it('gives a page the free times per day, as `GET /slots` says it answers (SHADE decision 0014)', async () => {
@@ -136,7 +217,31 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
       const slot = await firstSlot()
       expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
       await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
-      expect(await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: null })).toEqual({ ok: true })
+      expect(await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.' }, { ip: null })).toEqual({ ok: true })
+    } finally {
+      await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
+    }
+  })
+
+  it('asks for the business\'s own consent text in the page\'s language, and keeps only a text it set (security review S9)', async () => {
+    await open()
+    const consent = (consentTexts?: { language: string, text: string }[]) => updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true, ...(consentTexts ? { consentTexts } : {}) } })
+    try {
+      // The defaults, in Dutch and English.
+      await consent()
+      expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'nl' })).consentText).toBe('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.')
+      expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'en' })).consentText).toBe('I agree that my details are used for this appointment.')
+      // The business's own, in each language; a page in another language gets the site's default language's.
+      await consent([{ language: 'nl', text: 'Kapsalon Zuid mag mijn gegevens gebruiken.' }, { language: 'en', text: 'Kapsalon Zuid may use my details.' }])
+      expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'en-GB' })).consentText).toBe('Kapsalon Zuid may use my details.')
+      expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'de' })).consentText).toBe('Kapsalon Zuid mag mijn gegevens gebruiken.')
+      // Any of its languages is taken; another text is refused, and the business's text is kept.
+      const slot = await firstSlot()
+      const input = { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }
+      await expect(book(context(null), { ...input, consent: 'Ik ga akkoord met wat ik zelf schrijf.' }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
+      await expect(book(context(null), { ...input, consent: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.' }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
+      await book(context(null), { ...input, consent: ' Kapsalon Zuid may use my details. ' }, { ip: null })
+      expect((await test.db.select().from(appointmentsBookings))[0]!.consent).toMatchObject({ text: 'Kapsalon Zuid may use my details.' })
     } finally {
       await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
     }
@@ -146,7 +251,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await open()
     const slot = await firstSlot()
     const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
-    await book(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    await booked(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [stored] = await test.db.select().from(appointmentsBookings)
     const token = cancelToken(visitor, stored!.id)!
     // The confirmation holds the link, on the user API.
@@ -181,7 +286,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('uninstalls with its calendar, so a reinstall starts with every time free', async () => {
     await open()
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!
-    await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
     await turnOffPlugin(context(), 'appointments', {})
     await uninstallPlugin(context(), 'appointments', { confirm: 'appointments' })
 
@@ -204,7 +309,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // Three days ahead: its reminder, a day before, is still to come at any time of day.
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
-    await book(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    await booked(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [stored] = await test.db.select().from(appointmentsBookings)
     const [reminder] = await reminders()
     expect(reminder).toMatchObject({ key: `reminder:${stored!.id}`, status: 'scheduled', recipient: 'ann@example.org', subject: 'Herinnering: je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
@@ -220,7 +325,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
     // A second booking, cancelled by the business: its reminder is called off with it.
     const next = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    await book(context(null), { start: next.start, fullName: 'Bob', email: 'bob@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: next.start, fullName: 'Bob', email: 'bob@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
     const bob = (await listAppointments(context('editor'))).find(appointment => appointment.name === 'Bob')!
     await cancelAppointment(context('editor'), bob.id)
     expect((await reminders()).find(row => row.key === `reminder:${bob.id}`)).toMatchObject({ status: 'cancelled' })
@@ -228,10 +333,10 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     // Reminders switched off (0), or an appointment sooner than its reminder would be: none planned.
     await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 0 } })
     const third = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    await book(context(null), { start: third.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: third.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
     await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 168 } })
     const fourth = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    await book(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
     expect(await reminders()).toHaveLength(2)
   })
 
@@ -244,7 +349,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await hours(24)
     const zuid = await createLocation(context(), { name: 'Zuidkant' })
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [eva] = await test.db.select().from(appointmentsBookings)
     const start = new Date(slot.start).getTime()
     expect(await reminderOf(eva!.id)).toMatchObject({ status: 'scheduled', sendAt: new Date(start - 24 * 3_600_000) })
@@ -267,7 +372,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('lists and cancels appointments for the business, freeing the time', async () => {
     await open()
     const slot = await firstSlot()
-    await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
     const [appointment] = await listAppointments(context('editor'))
     expect(appointment).toMatchObject({ name: 'Ann', start: slot.start })
     await expect(listAppointments(context('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
@@ -310,7 +415,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('cancels once when two cancel at the same time: one email, one audit entry (SHADE state machines S1)', async () => {
     await open()
     const slot = await firstSlot()
-    await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
     const [appointment] = await listAppointments(context('editor'))
     sent = []
     // The audit log is kept between this file's tests: count this appointment's entries only.
@@ -353,7 +458,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
     const soon = (await listSlots(context(null), { from: dateAfter(0), to: dateAfter(1) })).slots.find(slot => new Date(slot.start).getTime() < Date.now() + 24 * 3600_000)
     if (soon) {
-      await book(context(null), { start: soon.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+      await booked(context(null), { start: soon.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
       const plugin = (await listPlugins(context())).find(entry => entry.name === 'appointments')!
       expect(plugin).toBeDefined()
       await expect(setPluginEnabled(context(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'CONFLICT' })
@@ -390,7 +495,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await open()
     const slot = await firstSlot()
     const zuid = await createLocation(context(), { name: 'Zuid' })
-    await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann de Vries', email: 'Ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: '203.0.113.5' })
+    await booked(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann de Vries', email: 'Ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: '203.0.113.5' })
     const found = await findPersonalData(context(), { email: 'ann@example.org' })
     // Every stored field: where, the language, when it was cancelled and the (pseudonymous) hash of the address.
     const [record] = found.kinds.find(kind => kind.key === 'appointments.appointments')!.records as Record<string, unknown>[]
@@ -411,8 +516,8 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     const zuid = await createLocation(context(), { name: 'Zuid' })
     const noord = await createLocation(context(), { name: 'Noord' })
     const [first, second] = (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots
-    await book(context(null), { start: first!.start, locationId: zuid.id, fullName: 'Piet Zuid', email: 'piet@example.org', elapsedMs: 9000 }, { ip: null })
-    await book(context(null), { start: second!.start, locationId: noord.id, fullName: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: first!.start, locationId: zuid.id, fullName: 'Piet Zuid', email: 'piet@example.org', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: second!.start, locationId: noord.id, fullName: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
     return { zuid, noord }
   }
   /** A confirmed user account, with these roles of the plugin (as an admin gives them on the user's screen). */
@@ -436,7 +541,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect(await listLocations(context('editor'))).toEqual([{ id: zuid.id, name: 'Zuid' }])
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).locations).toEqual([{ id: zuid.id, name: 'Zuid' }])
     await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'locationId' }] })
-    expect(await book(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
+    expect(await booked(context(null), { start: slot.start, locationId: zuid.id, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
     expect(await listAppointments(context())).toMatchObject([{ name: 'Ann', location: { id: zuid.id, name: 'Zuid' } }])
     await deleteLocation(context(), zuid.id)
     // Its appointments stay, without a location.
@@ -453,23 +558,25 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     }
   }
 
-  it('rewrites the reminder of an appointment booked at a location while it is being removed (concurrency pass A2)', async () => {
+  it('rewrites the reminder of an appointment confirmed at a location while it is being removed (concurrency pass A2)', async () => {
     await open()
     await test.db.delete(tables.notifications)
     await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 24 } })
     const zuidkant = await createLocation(context(), { name: 'Zuidkant' })
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    // The booking's transaction is still open when the location is removed: the removal waits for it to end.
-    let booked!: () => void
+    // The confirmation's transaction is still open when the location is removed: the removal waits for it to end.
+    let confirmed!: () => void
     let commit!: () => void
-    const isBooked = new Promise<void>(resolve => (booked = resolve))
+    const isConfirmed = new Promise<void>(resolve => (confirmed = resolve))
     const committing = new Promise<void>(resolve => (commit = resolve))
+    await book(context(null), { start: slot.start, locationId: zuidkant.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    const [pending] = await test.db.select().from(appointmentsBookings)
     const booking = test.db.transaction(async (tx) => {
-      await book(withDb(context(null), tx), { start: slot.start, locationId: zuidkant.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
-      booked()
+      expect((await confirmOwnAppointment(withDb(context(null), tx), { id: pending!.id, token: confirmToken(context(null), pending!.id)! })).outcome).toBe('done')
+      confirmed()
       await committing
     })
-    await isBooked
+    await isConfirmed
     const removing = deleteLocation(context(), zuidkant.id)
     await untilWaitingOnLock()
     commit()
@@ -546,7 +653,7 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   it('refuses a canceled appointment without canceled_at in the database (the state machines audit, S2)', async () => {
     await open()
     const slot = await firstSlot()
-    await book(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    await booked(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
     const [stored] = await test.db.select().from(appointmentsBookings)
     const code = async (write: PromiseLike<unknown>) => {
       try {

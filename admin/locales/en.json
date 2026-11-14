@@ -29,9 +29,14 @@
       "recipients": "Send new appointments to",
       "recipientsHelp": "Who hears of new appointments: type an email address and press Enter. Empty: only the visitor gets an email.",
       "requireConsent": "Require consent",
-      "requireConsentHelp": "Visitors must tick that they agree to how their details are used before booking; bookings without it are refused. The booking block shows its own consent text, or \"I agree to my details being used for this appointment.\"",
+      "requireConsentHelp": "Visitors must tick that they agree to how their details are used before booking; bookings without it, or with another text than the consent text below, are refused.",
       "reminderHours": "Reminder (hours before)",
-      "reminderHoursHelp": "How many hours before an appointment the visitor gets a reminder by email, with the cancel link (0 to 168). 0: no reminders. An appointment booked later than that gets none. A change moves the reminders still to come (0 calls them off)."
+      "reminderHoursHelp": "How many hours before an appointment the visitor gets a reminder by email, with the cancel link (0 to 168). 0: no reminders. An appointment booked later than that gets none. A change moves the reminders still to come (0 calls them off).",
+      "consentTexts": "Consent text",
+      "consentTextsHelp": "What the Booking block shows by the consent box, per language of the site (nl, en…). The text the visitor agreed to is kept with the appointment. Without any: \"Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.\" and \"I agree that my details are used for this appointment.\"",
+      "addConsentText": "Add a language",
+      "consentLanguage": "Language (code)",
+      "consentText": "Text"
     },
     "plugin": {
       "title": "Appointments",
@@ -39,7 +44,7 @@
     },
     "retention": {
       "appointments": "Appointments",
-      "appointmentsHelp": "Counted from the end of each appointment."
+      "appointmentsHelp": "Counted from the end of each appointment. A booking a visitor did not confirm goes after an hour."
     },
     "consent": "Consent given: “{text}”, {date}",
     "privacy": {
@@ -89,6 +94,9 @@
       "soonCount": "appointment today or tomorrow | appointments today or tomorrow",
       "soonEmpty": "No appointments today or tomorrow.",
       "soonOpen": "Open the appointments"
+    },
+    "errors": {
+      "timeTaken": "This time is no longer free. Choose another."
     }
   }
 }

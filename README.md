@@ -72,13 +72,24 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     (`@shadestack/plugin-website/sdk/testing`).
   - `plugin.ts` also declares user roles in `users.roles` (SHADE decision 0011): `staff` per `locations` (can
     `bookings.read`, `bookings.manage`) and `manager` (includes `staff`, can `staff.assign`, can give `staff`).
-  - `server/service.ts`: `listSlots`, `book`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
+  - Confirm by email (security review S5): `book` stores a booking from the site as `pending` (no calendar booking,
+    `booking_id` empty; refused with CONFLICT `appointments.errors.timeTaken` when the time is not free now) and
+    emails the visitor a confirm link (`notifyPending`: when, the site's name and the link, nothing the visitor typed).
+    `confirmOwnAppointment` checks the link's token (`confirmToken`, the vault's keyed hash of
+    `appointment-confirm|<id>`, compared in constant time), then takes the time with `reserveSlot` (the calendar's
+    lock) and confirms, audits (`appointments.confirm`) and plans the reminder in one transaction, holding the
+    location (`for key share`, concurrency pass A2); then the visitor's confirmation with the cancel link and the
+    business's notification go out. A time taken meanwhile, or one that has started, is `gone`; a link older than
+    `CONFIRM_WITHIN_MS` (an hour) is `expired`: the visitor books again. Pending bookings are left out of every list,
+    count, cancel and reminder, and the retention kind `appointments` deletes them an hour after they were made (the
+    retention job runs hourly). `server/confirm-page.ts` is the link's page (`linkPage` from `cancel-page.ts`).
+  - `server/service.ts`: `listSlots`, `book`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
     `updateOpeningHours`, `upcomingCount`, `calendarOf`, `recipientsOf`; locations: `listLocations`,
     `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
     `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`).
-  - `server/notify.ts`: `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`, `logEmailFailure` (a failed
+  - `server/notify.ts`: `notifyPending`, `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`, `logEmailFailure` (a failed
     email logged with the appointment's id and the kind of error, never the error's text, which names the recipient).
-  - Reminders: `book` plans one with SHADE's `notify` in the booking's transaction (key `reminder:<appointment id>`,
+  - Reminders: `confirmOwnAppointment` plans one with SHADE's `notify` in the confirmation's transaction (key `reminder:<appointment id>`,
     at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
     waiting again (taken back with `cancelNotification`, planned with `notify` under the same key; at 0 only taken
@@ -86,14 +97,17 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     changed (the plugin's `onPluginSettings` hook) and after a location was removed (its appointments' reminders no
     longer name it; locations cannot be renamed). Capability `notify: { channels: ['email'] }`
     (Notify).
-  - `server/appointments.sql.ts`, `migrations/0000_appointments.sql`, `0001_locations.sql`: the tables.
+  - `server/appointments.sql.ts`, `migrations/0000_appointments.sql`, `0001_locations.sql`, `0002_state_checks.sql`,
+    `0003_pending.sql`: the tables.
   - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
 - API routes (`server/routes.ts`; admin routes use the session or a token, plugin off = 404):
 
 | Method and path | Auth | Service |
 |---|---|---|
-| `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent }` |
-| `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }` |
+| `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent, consentText }` |
+| `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }`: a pending booking and an email with its confirm link |
+| `GET /api/v1/user/appointments/confirm?id&token` | public, 30 / 10 min / IP | `confirmOwnAppointment` (look): a page showing the appointment and a button, so a mail scanner opening the link confirms nothing (a link that does not work: 404, in the site's default language) |
+| `POST /api/v1/user/appointments/confirm?id&token` | public, 10 / 10 min / IP | `confirmOwnAppointment`: confirms, or says the time is gone or the link expired, and answers a page |
 | `GET /api/v1/user/appointments/cancel?id&token` | public, 30 / 10 min / IP | `cancelOwnAppointment` (look): a page showing the appointment and a button (a link that does not work: 404, in the site's default language) |
 | `POST /api/v1/user/appointments/cancel?id&token` | public, 10 / 10 min / IP | `cancelOwnAppointment`: cancels and answers a page |
 | `GET /api/v1/user/appointments/staff/locations` | visitor | `staffLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
@@ -110,12 +124,13 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 | `PUT /api/plugins/appointments/opening-hours` | `appointments.manage` | `updateOpeningHours` (validated by `updateCalendar`; with `baseUpdatedAt`, the hours saved since are not overwritten: CONFLICT, which the Opening hours tab shows with a reload) |
 
 - Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the staff and manager groups.
-- Table `appointments_bookings`: `id`, `booking_id` (the `calendar_bookings` row holding the time), `location_id`
+- Table `appointments_bookings`: `id`, `booking_id` (the `calendar_bookings` row holding the time; empty only while
+  `pending`, a database check), `location_id`
   (on delete set null), `starts_at`,
-  `ends_at`, `name`, `email`, `phone`, `note`, `locale`, `status` (`confirmed`/`canceled`), `ip_hash`,
+  `ends_at`, `name`, `email`, `phone`, `note`, `locale`, `status` (`pending`/`confirmed`/`canceled`), `ip_hash`,
   `created_at`, `canceled_at`; index on `starts_at`. The time itself lives in the calendars' tables
   (`calendars`, `calendar_bookings`).
-- Audit actions: `appointments.book`, `appointments.manage`, `appointments.staff-cancel` (SHADE audits the groups as
+- Audit actions: `appointments.book`, `appointments.confirm`, `appointments.manage`, `appointments.staff-cancel` (SHADE audits the groups as
   `users.roles`); opening-hour changes are audited by calendars
   (`calendars.hours.update`, target `calendar`). See [Audit](https://docs.shadehq.dev/guide/users-and-security/audit).
 - No hooks or events are emitted.
@@ -129,22 +144,29 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   planned reminders when their hours change…" (moved with the hours through `onPluginSettings`, given `test.hooks`;
   called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
+- `plugins/appointments/test/server/service.test.ts`: "holds no time until the visitor confirms…" (pending: no time,
+  no list, no reminder, one email with the link and without the typed name; a wrong token or the cancel token refused;
+  look, confirm, a second click) and "tells a visitor whose time was taken meanwhile to book again…" (`gone`,
+  `expired` after an hour, removed by retention). The other tests book through `booked`, which confirms as the
+  visitor does. `confirm-page.test.ts`: the confirm link's page (unit).
 - `plugins/appointments/test/server/service.test.ts` (Postgres integration):
-  a booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
+  a confirmed booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
   (reply-to the visitor) and takes the time, a second booking of it is CONFLICT; honeypot and too-fast bookings
   store and send nothing; editors list and cancel (the visitor gets the English cancellation, the time is free
   again), `ai` is FORBIDDEN; editors read the opening hours, `ai` cannot change them; switching off with an
   appointment in the next 24 hours is CONFLICT (only when such a slot exists at test time); the badge counts today
   and tomorrow, the list starts at the start of today in the site's time zone, and paging counts from the
-  business's today; with *Require consent* on, a booking without consent is refused; with locations a booking needs
+  business's today; with *Require consent* on, a booking without consent is refused; the consent text per language
+  from the setting, a text of the visitor's own refused and the business's kept (S9); with locations a booking needs
   one, and removing one leaves its appointments without; staff see and cancel only their own location's
   appointments (another's is NOT_FOUND); a manager gives and takes `staff` only in their own location, never
   themselves, and staff give nothing.
 - `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the plugin on, opens every day in **Opening hours**
-  and saves (with the site's time zone shown), books through the public route, cancels the booking on **Upcoming**
-  and finds it again with *Show canceled appointments*; the sidebar count; overlapping periods refused.
+  and saves (with the site's time zone shown), books through the public route and does not see the pending booking;
+  cancels a confirmed appointment (the API's answers mocked: a confirm link can't be followed here) on **Upcoming** and
+  finds it again with *Show canceled appointments*; the sidebar count (mocked too); overlapping periods refused.
 - `plugins/appointments/e2e/locations.spec.ts` (Playwright): adds a location on **Locations**, a booking then needs
-  it, and removing it leaves the appointment without a location.
+  it, and it can be removed again.
 - `plugins/appointments/e2e/switch.spec.ts` (Playwright): switching it on (sidebar **Appointments** appears, its
   route answers 200) and off through the dialog (impact report, **Switch off** disabled until the name is typed when
   appointments are kept, the route answers 404 again), and its admin page saying it is switched off.
@@ -152,8 +174,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - `plugins/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website plugin's site seed adds
   each given starter and puts it on a page of its own): the free times per day, the locations, Later and Earlier, axe;
   booking without the details sends nothing and goes to what is missing; a visitor picks the first free time and a
-  location, fills in name and email, books, sees the message and the time disappear, and the admin API has the
-  appointment.
+  location, fills in name and email, ticks the consent box (the seed asks for consent; its text is the setting's, in
+  the page's language), books, is told to confirm it by email, the time stays free and the admin API
+  doesn't have it yet; a confirm link that does not work answers 404 with a page saying so.
 - `plugins/appointments/e2e/site/staff.spec.ts`, on `/appointments-staff`, with `e2e/site-seed.ts`'s people (Ann
   manages Zuid, Sam is staff of Noord, Max has no role), signed in on the site's account page: signed out they are asked
   to sign in, without a role told so; Sam sees and cancels Noord's appointment and never Zuid's; Ann sees Zuid's, is
@@ -169,7 +192,9 @@ Facts the guide used to give, kept here for developers.
 - Booking input (`BookInput`): `start` an ISO date-time with offset; `locale` up to 10 characters; invalid input is
   VALIDATION. The honeypot is a filled-in `website` field, or a form submitted less than 3 seconds after the page
   loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
-  after the rate limit; with *Require consent* on it is refused (VALIDATION on `consent`), with locations without a
+  after the rate limit; with *Require consent* on it is refused without consent or with a text that is none of the setting
+  `consentTexts` (per language; `DEFAULT_CONSENT_TEXTS` when empty), and the business's text is what is kept (VALIDATION
+  on `consent`; security review S9), with locations without a
   known location (VALIDATION on `locationId`).
 - `book` reserves the slot in the calendar, then stores the appointment and the audit entry `appointments.book` in one
   transaction; if storing fails, the slot is cancelled again. The plugin's one calendar is made with

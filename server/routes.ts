@@ -6,6 +6,7 @@ import {
   cancelAppointment,
   cancelOwnAppointment,
   changeStaff,
+  confirmOwnAppointment,
   createLocation,
   deleteLocation,
   getOpeningHours,
@@ -19,6 +20,7 @@ import {
   updateOpeningHours
 } from './service.ts'
 import { cancelPage } from './cancel-page.ts'
+import { confirmPage } from './confirm-page.ts'
 
 /**
  * Thin: parse, call the service, return. `public` and user routes are served at /api/v1/user/appointments/* (the
@@ -42,7 +44,7 @@ export const routes: PluginRoute[] = [
     path: '/book',
     auth: 'public',
     rateLimit: { limit: 5, windowMs: 10 * 60_000, key: 'ip' },
-    doc: { summary: 'Books a free time', body: BookInput },
+    doc: { summary: 'Books a free time: pending until the visitor confirms it with the link emailed to them', body: BookInput },
     answer: z.object({ ok: z.literal(true) }),
     handler: (ctx, request) => book(ctx, parseInput(BookInput, request.body), { ip: request.ip })
   },
@@ -52,7 +54,7 @@ export const routes: PluginRoute[] = [
     path: '/cancel',
     auth: 'public',
     rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'ip' },
-    handler: async (ctx, request) => cancelPage(await cancelOwnAppointment(ctx, ownCancel(request.query), { look: true }), `?${new URLSearchParams(ownCancel(request.query))}`)
+    handler: async (ctx, request) => cancelPage(await cancelOwnAppointment(ctx, linkQuery(request.query), { look: true }), `?${new URLSearchParams(linkQuery(request.query))}`)
   },
   {
     method: 'POST',
@@ -60,7 +62,24 @@ export const routes: PluginRoute[] = [
     auth: 'public',
     rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'ip' },
     rawBody: true,
-    handler: async (ctx, request) => cancelPage(await cancelOwnAppointment(ctx, ownCancel(request.query)), '')
+    handler: async (ctx, request) => cancelPage(await cancelOwnAppointment(ctx, linkQuery(request.query)), '')
+  },
+  // The confirm link in the email sent on booking (security review S5): GET shows the appointment and a button (so a
+  // mail scanner opening the link confirms nothing), POST confirms it.
+  {
+    method: 'GET',
+    path: '/confirm',
+    auth: 'public',
+    rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'ip' },
+    handler: async (ctx, request) => confirmPage(await confirmOwnAppointment(ctx, linkQuery(request.query), { look: true }), `?${new URLSearchParams(linkQuery(request.query))}`)
+  },
+  {
+    method: 'POST',
+    path: '/confirm',
+    auth: 'public',
+    rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'ip' },
+    rawBody: true,
+    handler: async (ctx, request) => confirmPage(await confirmOwnAppointment(ctx, linkQuery(request.query)), '')
   },
   // Staff and managers of a location, signed in on the site (SHADE decision 0011).
   {
@@ -164,8 +183,8 @@ export const routes: PluginRoute[] = [
   }
 ]
 
-/** The id and token from a cancel link's query string. */
-function ownCancel(query: Record<string, string | string[] | undefined>): { id: string, token: string } {
+/** The id and token from a cancel or confirm link's query string. */
+function linkQuery(query: Record<string, string | string[] | undefined>): { id: string, token: string } {
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] ?? '' : value ?? '')
   return { id: one(query.id), token: one(query.token) }
 }

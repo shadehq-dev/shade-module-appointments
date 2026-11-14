@@ -27,7 +27,13 @@ const WORDS = {
   }
 }
 
-const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[char]!)
+export const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[char]!)
+
+/** A visitor link's page (the cancel link here, the confirm link in confirm-page.ts): the page around `body`, never cached nor indexed. */
+export function linkPage(language: 'nl' | 'en', title: string, body: string, status: number): Response {
+  const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title></head><body><main><h1>${escape(title)}</h1>${body}</main></body></html>`
+  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+}
 
 export function cancelPage(result: { outcome: 'invalid' | 'canceled' | 'past' | 'confirmed' | 'done', appointment?: Appointment, timeZone?: string, locale?: string }, action: string): Response {
   const language = result.locale?.startsWith('nl') || !result.locale ? 'nl' : 'en'
@@ -36,6 +42,5 @@ export function cancelPage(result: { outcome: 'invalid' | 'canceled' | 'past' | 
   const body = result.outcome === 'confirmed'
     ? `<p>${escape(words.ask(when))}</p><form method="post" action="${escape(action)}"><button type="submit">${escape(words.button)}</button></form>`
     : `<p>${escape(result.outcome === 'done' ? words.done(when) : words[result.outcome])}</p>`
-  const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escape(words.title)}</title></head><body><main><h1>${escape(words.title)}</h1>${body}</main></body></html>`
-  return new Response(html, { status: result.outcome === 'invalid' ? 404 : 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+  return linkPage(language, words.title, body, result.outcome === 'invalid' ? 404 : 200)
 }

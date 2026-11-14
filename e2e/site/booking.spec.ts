@@ -43,7 +43,7 @@ test('booking without the details sends nothing and goes to what is missing', as
   await expect(page.getByRole('status')).toHaveText('')
 })
 
-test('a visitor books an appointment at a free time', async ({ page }) => {
+test('a visitor books a free time, and is asked to confirm it by email (security review S5)', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
   // The page's clock, so the time a person takes to fill in the form passes at once.
   await page.clock.install()
@@ -55,16 +55,27 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   await first.check()
   await page.getByLabel('Naam').fill('Ann de Vries')
   await page.getByLabel('E-mail').fill('ann@example.test')
+  // The business asks for consent (e2e/site-seed.ts): the box shows its text in the page's language (security review S9).
+  await page.getByLabel('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.').check()
   // A form sent within three seconds is a bot's: the plugin drops it quietly.
   await page.clock.fastForward(3100)
   await page.getByRole('button', { name: 'Boek' }).click()
-  // The booking waits for the confirmation email's first try, here to a mail server that doesn't exist.
-  await expect(page.getByRole('status')).toHaveText('Je afspraak staat vast; een bevestiging komt per e-mail.', { timeout: 30_000 })
-  // The times load again, without the one booked.
-  await expect(page.locator(`input[value="${start}"]`)).toHaveCount(0)
+  // The booking waits for the email's first try, here to a mail server that doesn't exist.
+  await expect(page.getByRole('status')).toHaveText('Kijk in je e-mail: bevestig je afspraak met de link die we je stuurden. Pas dan staat de tijd voor je vast.', { timeout: 30_000 })
+  // The times load again: the time is held only once the visitor confirms it with the link in the email.
+  await expect(page.locator(`input[value="${start}"]`)).toHaveCount(1)
 
+  // The business sees nothing of it until then.
   await signIn(page, admin.email, admin.password, { at: api })
-  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string, locale: string | null, location: { name: string } | null }[]
-  expect(appointments.filter(appointment => appointment.name === 'Ann de Vries').map(appointment => ({ ...appointment, start: new Date(appointment.start).toISOString() })))
-    .toMatchObject([{ start: new Date(start!).toISOString(), location: { name: 'Zuid' } }])
+  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments?all=true`)).json() as { name: string }[]
+  expect(appointments.filter(appointment => appointment.name === 'Ann de Vries')).toEqual([])
+})
+
+test('a confirm link that does not work says so, without confirming anything', async ({ page }) => {
+  const { api } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string }
+  const answer = await page.goto(`${api}/api/v1/user/appointments/confirm?id=00000000-0000-4000-8000-000000000001&token=not-the-token`)
+  expect(answer!.status()).toBe(404)
+  await expect(page.getByRole('heading', { name: 'Afspraak bevestigen' })).toBeVisible()
+  await expect(page.getByText('Deze link werkt niet.')).toBeVisible()
+  await expect(page.getByRole('button')).toHaveCount(0)
 })

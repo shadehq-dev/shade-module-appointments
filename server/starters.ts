@@ -34,8 +34,8 @@ const cardClass = (id: string) => ({
 
 // ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Loads the free times for the days from `state.offset` on, `props.days` at a time. */
-const loadSlots = route('GET', '/slots', { query: { offset: path('state', 'offset'), days: path('props', 'days') }, result: 'slots', status: 'loading' })
+/** Loads the free times for the days from `state.offset` on, `props.days` at a time, with the consent text in the page's language. */
+const loadSlots = route('GET', '/slots', { query: { offset: path('state', 'offset'), days: path('props', 'days'), locale: path('page', 'language') }, result: 'slots', status: 'loading' })
 
 const booking = {
   name: 'appointments-booking',
@@ -108,11 +108,11 @@ const booking = {
             labelledField('booking-note', { en: 'Note', nl: 'Opmerking' }, el('booking-note-control', 'textarea', [], { name: literal('note'), rows: literal(3), maxlength: literal(1000) })),
             // People leave it empty; what a bot fills in is dropped quietly (the plugin's `book`).
             el('booking-honeypot', 'div', [labelledField('booking-website', { en: 'Website', nl: 'Website' }, el('booking-website-control', 'input', [], { name: literal('website'), tabindex: literal(-1), autocomplete: literal('off') }))]),
-            // When the business asks for it (the plugin's Require consent setting): the text the visitor ticks is kept.
+            // When the business asks for it (the plugin's Require consent setting): its own text (Consent text), which is kept.
             when('booking-consent-if', asFlag(path('state', 'slots', 'requireConsent')), [
               el('booking-consent', 'label', [
                 el('booking-consent-control', 'input', [], { type: literal('checkbox'), name: literal('consent'), required: literal(true) }),
-                el('booking-consent-words', 'span', [words('booking-consent-text', { en: 'I agree that my details are used for this appointment.', nl: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.' })])
+                el('booking-consent-words', 'span', [show('booking-consent-text', path('state', 'slots', 'consentText'))])
               ])
             ]),
             el('booking-submit', 'button', [show('booking-submit-text', path('props', 'submitLabel'))], { type: literal('submit') }),
@@ -124,7 +124,7 @@ const booking = {
               failed: { en: 'Booking did not work. Please try again later.', nl: 'Boeken is niet gelukt. Probeer het later opnieuw.' }
             })
           ], undefined, [
-            // The form as it is, with the page's language for the confirmation email; then the times again, without the one booked.
+            // The form as it is, with the page's language for the email; then the times again (the time is held once confirmed).
             on('submit', route('POST', '/book', { form: true, body: { locale: path('page', 'language') }, status: 'sent' }), loadSlots)
           ])
         ], undefined, [on('load', loadSlots)])]
@@ -147,7 +147,7 @@ const booking = {
       intro: { en: '', nl: '' },
       days: 14,
       submitLabel: { en: 'Book', nl: 'Boek' },
-      successMessage: { en: 'Your appointment is booked; a confirmation is on its way by email.', nl: 'Je afspraak staat vast; een bevestiging komt per e-mail.' }
+      successMessage: { en: 'Check your email: confirm your appointment with the link we sent you. Only then is the time yours.', nl: 'Kijk in je e-mail: bevestig je afspraak met de link die we je stuurden. Pas dan staat de tijd voor je vast.' }
     }
   },
   local: {

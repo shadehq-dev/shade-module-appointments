@@ -18,8 +18,8 @@ export const appointmentsLocations = pgTable('appointments_locations', {
  */
 export const appointmentsBookings = pgTable('appointments_bookings', {
   id: id(),
-  /** The calendar booking holding the time (core's calendars). */
-  bookingId: uuid('booking_id').notNull(),
+  /** The calendar booking holding the time (core's calendars); none while the visitor has not confirmed (`pending`). */
+  bookingId: uuid('booking_id'),
   /** Where it takes place, when the business has locations; null otherwise (or once the location is removed). */
   locationId: uuid('location_id').references(() => appointmentsLocations.id, { onDelete: 'set null' }),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
@@ -30,6 +30,10 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   note: text('note').notNull().default(''),
   /** The language the visitor booked in, for emails. */
   locale: text('locale'),
+  /**
+   * `pending` (booked on the site, waiting for the visitor's confirmation by email: holds no time; security review S5),
+   * `confirmed` or `canceled`.
+   */
   status: text('status').notNull().default('confirmed'),
   /** Keyed hash of the visitor's IP (never the IP itself). */
   ipHash: text('ip_hash'),
@@ -41,5 +45,7 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   index('appointments_bookings_starts_at_idx').on(t.startsAt),
   index('appointments_bookings_location_id_idx').on(t.locationId),
   // A canceled appointment says when (the state machines audit, S2).
-  check('appointments_bookings_canceled_check', sql`${t.status} <> 'canceled' or ${t.canceledAt} is not null`)
+  check('appointments_bookings_canceled_check', sql`${t.status} <> 'canceled' or ${t.canceledAt} is not null`),
+  // Only a pending appointment holds no time (security review S5).
+  check('appointments_bookings_booked_check', sql`${t.status} = 'pending' or ${t.bookingId} is not null`)
 ])

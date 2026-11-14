@@ -26,15 +26,26 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   await page.getByRole('button', { name: 'Save opening hours' }).click()
   await expect(page.getByText('Opening hours saved').first()).toBeVisible()
 
-  // A visitor books the first free time (the public route the site's booking form uses).
+  // A visitor books the first free time (the public route the site's booking form uses): it waits for the visitor to
+  // confirm it with the link in their email (security review S5), and the business sees nothing of it until then.
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   const later = new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10)
   const { slots } = await (await page.request.get(`/api/v1/user/appointments/slots?from=${tomorrow}&to=${later}`)).json() as { slots: { start: string }[] }
-  const name = `Ann ${Date.now()}`
-  const start = slots[0]!.start
-  const booked = await page.request.post('/api/v1/user/appointments/book', { data: { start, fullName: name, email: 'ann@example.test', elapsedMs: 9000 } })
+  const pending = `Ann ${Date.now()}`
+  const booked = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, fullName: pending, email: 'ann@example.test', elapsedMs: 9000 } })
   expect(booked.ok()).toBe(true)
+  const listed = await (await page.request.get('/api/plugins/appointments/appointments?all=true')).json() as { name: string }[]
+  expect(listed.filter(appointment => appointment.name === pending)).toEqual([])
 
+  // A confirmed appointment (its link can't be followed here): the list and the cancel as the API answers them.
+  const name = 'Bea Bevestigd'
+  const confirmed = { id: '00000000-0000-4000-8000-0000000000a1', location: null, start: slots[0]!.start, end: new Date(Date.parse(slots[0]!.start) + 1_800_000).toISOString(), name, email: 'bea@example.test', phone: '', note: '', status: 'confirmed', consent: null, createdAt: new Date().toISOString() }
+  let canceled = false
+  await page.route(/\/api\/plugins\/appointments\/appointments(\?.*)?$/, route => route.fulfill({ json: !canceled ? [confirmed] : new URL(route.request().url()).searchParams.get('all') ? [{ ...confirmed, status: 'canceled' }] : [] }))
+  await page.route(`**/api/plugins/appointments/appointments/${confirmed.id}/cancel`, (route) => {
+    canceled = true
+    return route.fulfill({ json: { ...confirmed, status: 'canceled' } })
+  })
   await page.getByRole('tab', { name: 'Upcoming' }).click()
   await page.reload()
   const row = page.getByTestId('appointment').filter({ hasText: name })
@@ -53,26 +64,18 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
 })
 
 test('shows the appointments of today and tomorrow in the sidebar, and refuses overlapping hours', async ({ page }) => {
-  // The plugin is on and open every day from the test above; book the first time tomorrow or later.
-  const { slots } = await (await page.request.get('/api/v1/user/appointments/slots?offset=0&days=3')).json() as { slots: { start: string }[] }
-  const soon = slots.find(slot => new Date(slot.start).getTime() - Date.now() < 36 * 3600_000)!
-  expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: soon.start, fullName: 'Bob Badge', email: 'bob@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
-  const { count } = await (await page.request.get('/api/plugins/appointments/appointments/soon-count')).json() as { count: number }
-  expect(count).toBeGreaterThan(0)
-
+  // The plugin is on from the test above. Confirmed appointments soon (a booking counts once its visitor confirmed it,
+  // which can't be done here): the count as the API answers it.
+  expect((await page.request.get('/api/plugins/appointments/appointments/soon-count')).ok()).toBe(true)
+  await page.route('**/api/plugins/appointments/appointments/soon-count', route => route.fulfill({ json: { count: 7 } }))
   await page.goto('/plugins/appointments/appointments')
-  await expect(page.getByRole('link', { name: /^Appointments/ }).first()).toContainText(String(count))
+  await expect(page.getByRole('link', { name: /^Appointments/ }).first()).toContainText('7')
 
   // Two periods on one day that overlap are refused, with the reason.
   const refused = await page.request.put('/api/plugins/appointments/opening-hours', { data: { week: [[{ from: '09:00', to: '12:00' }, { from: '11:00', to: '13:00' }], [], [], [], [], [], []] } })
   expect(refused.status()).toBe(422)
   expect(JSON.stringify(await refused.json())).toContain('Periods on one day may not overlap')
 
-  // Cancel it again: an appointment within a day keeps the plugin from being switched off (plugins.spec).
-  const list = await (await page.request.get('/api/plugins/appointments/appointments')).json() as { id: string, name: string }[]
-  for (const appointment of list.filter(item => item.name === 'Bob Badge')) {
-    expect((await page.request.post(`/api/plugins/appointments/appointments/${appointment.id}/cancel`)).ok()).toBe(true)
-  }
 })
 
 test('a list that could not be loaded says so, instead of "no appointments", and loads again on retry', async ({ page }) => {

@@ -8,7 +8,7 @@ const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
  * Logs an email that could not be sent: the appointment and the kind of error only. The error's own text is left out:
  * SMTP and Brevo name the recipient there, and a log is kept where erasing a person does not reach.
  */
-export function logEmailFailure(what: 'confirmation' | 'cancellation', appointmentId: string, error: unknown): void {
+export function logEmailFailure(what: 'confirm request' | 'confirmation' | 'cancellation', appointmentId: string, error: unknown): void {
   const kind = error instanceof Error
     ? [error.name, (error as { code?: unknown }).code].filter(part => typeof part === 'string' && part).join(' ')
     : 'unknown'
@@ -26,6 +26,8 @@ export function whenText(appointment: Pick<Appointment, 'start' | 'end'>, timeZo
 
 const WORDS = {
   nl: {
+    pendingSubject: (site: string) => `Bevestig je afspraak bij ${site}`,
+    pending: (when: string, site: string, confirmUrl: string) => [`Bevestig je afspraak bij ${site}:`, '', when, '', 'Bevestig hier:', confirmUrl, '', 'De tijd is pas voor je vastgelegd als je bevestigt. De link werkt een uur.', '', 'Heb je geen afspraak gemaakt? Dan kun je deze e-mail negeren.'],
     confirmSubject: (site: string) => `Je afspraak bij ${site}`,
     confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} staat vast:`, '', when, '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
     canceledByVisitor: (name: string, when: string) => `${name} heeft de afspraak van ${when} geannuleerd. De tijd is weer vrij.`,
@@ -35,6 +37,8 @@ const WORDS = {
     cancel: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} op ${when} is geannuleerd.`, '', 'Antwoord op deze e-mail als je een nieuwe afspraak wilt maken.']
   },
   en: {
+    pendingSubject: (site: string) => `Confirm your appointment at ${site}`,
+    pending: (when: string, site: string, confirmUrl: string) => [`Confirm your appointment at ${site}:`, '', when, '', 'Confirm here:', confirmUrl, '', 'The time is held for you only once you confirm. The link works for an hour.', '', 'Did you not book an appointment? Then you can ignore this email.'],
     confirmSubject: (site: string) => `Your appointment at ${site}`,
     confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Dear ${name},`, '', `Your appointment at ${site} is booked:`, '', when, '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
     canceledByVisitor: (name: string, when: string) => `${name} canceled their appointment of ${when}. The time is free again.`,
@@ -66,8 +70,27 @@ export function reminderMessage(
 }
 
 /**
- * The visitor's confirmation (reply-to: the first recipient, so a reply reaches the business) and the business's
- * notification (reply-to: the visitor). Plain text, through the email service.
+ * The email sent on booking (security review S5): when, and the link that confirms it, in the visitor's language. It
+ * holds nothing the visitor typed (not their name or note), so a stranger's booking can't put words in someone's inbox.
+ */
+export async function notifyPending(
+  ctx: ServiceContext,
+  appointment: Pick<Appointment, 'start' | 'end' | 'email'> & { locale: string | null },
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string, confirmUrl: string }
+): Promise<void> {
+  const locale = appointment.locale ?? context.defaultLocale
+  const words = wordsFor(locale)
+  await sendEmail(ctx, {
+    to: [appointment.email],
+    subject: words.pendingSubject(context.siteName),
+    text: words.pending(whenText(appointment, context.timeZone, locale), context.siteName, context.confirmUrl).join('\n'),
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+  })
+}
+
+/**
+ * The visitor's confirmation, once they confirmed (reply-to: the first recipient, so a reply reaches the business), and
+ * the business's notification (reply-to: the visitor). Plain text, through the email service.
  */
 export async function notifyBooked(
   ctx: ServiceContext,
