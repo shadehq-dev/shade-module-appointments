@@ -45,6 +45,8 @@ import {
   listAppointments,
   listLocations,
   listSlots,
+  myAppointments,
+  myCancel,
   soonAppointments,
   soonCount,
   staffAppointments,
@@ -635,6 +637,30 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect((await staffAppointments(context(null), asUser(sam, []))).appointments).toEqual([])
     await expect(staffAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     expect(zuid.id).not.toBe(noord.id)
+  })
+
+  it('shows a signed-in visitor the appointments booked with their address only, and lets them cancel those', async () => {
+    const { noord } = await twoLocations()
+    // Kees booked as a guest, with the address his account has now (in other letters); Sam has none.
+    const kees = await member('kees@example.org')
+    const visitor = asUser({ id: kees.id, email: 'Kees@example.org' }, [])
+    const route = routes.find(candidate => candidate.path === '/my/appointments')!
+    const list = async () => (await route.handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: undefined, headers: {}, ip: null, user: visitor }) as { appointments: { location: string | null, canceled: boolean, cancel: boolean }[] }).appointments
+    expect(await list()).toMatchObject([{ location: 'Noord', canceled: false, cancel: true }])
+    expect(await myAppointments(context(null), asUser(await member('sam@example.org'), []))).toEqual([])
+    await expect(myAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+
+    // Someone else's is not found, as an unknown one; their own is canceled, and they and the business are emailed.
+    const [piet] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Piet Zuid'))
+    const [own] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Kees Noord'))
+    await expect(myCancel(context(null), visitor, piet!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(myCancel(context(null), visitor, own!.id, new Date(own!.startsAt.getTime() + 60_000))).rejects.toMatchObject({ code: 'CONFLICT' })
+    sent = []
+    expect(await myCancel(context(null), visitor, own!.id)).toMatchObject({ status: 'canceled', location: { id: noord.id } })
+    expect(sent.map(message => message.to)).toEqual([['kees@example.org'], ['kapper@voorbeeld.test']])
+    expect(await list()).toMatchObject([{ canceled: true, cancel: false }])
+    const [audit] = await test.db.select().from(tables.auditLog).where(and(eq(tables.auditLog.action, 'appointments.cancel-own'), eq(tables.auditLog.targetId, own!.id)))
+    expect(audit!.meta).toMatchObject({ user: kees.id })
   })
 
   it('lets a manager give and take the staff role in their own location only, never the manager role', async () => {

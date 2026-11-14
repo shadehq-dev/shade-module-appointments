@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { and, asc, eq, gte, inArray, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   addDays,
@@ -22,6 +22,7 @@ import {
   recordAudit,
   reserveSlot,
   toIso,
+  unauthorized,
   updateCalendar,
   validation,
   withDb,
@@ -419,10 +420,11 @@ export async function cancelAppointment(ctx: ServiceContext, id: string, now = n
 }
 
 /**
- * Cancels an appointment the caller may cancel: the record and its time in one transaction, audited; the visitor emailed.
+ * Cancels an appointment the caller may cancel: the record and its time in one transaction, audited; the visitor emailed
+ * (`byVisitor`: the business too).
  * CONFLICT when it has started: the visitor would be told it was canceled after it took place.
  */
-async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: string, summary: string, meta?: Record<string, unknown> }, now: Date): Promise<Appointment> {
+async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: string, summary: string, meta?: Record<string, unknown> }, now: Date, byVisitor = false): Promise<Appointment> {
   const names = await locationNames(ctx.db, [current])
   if (current.status === 'canceled') return toAppointment(current, names)
   if (current.startsAt <= now) throw conflict('This appointment has started already')
@@ -439,7 +441,10 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   // Canceled by someone else meanwhile: as it is now, without a second email.
   if (!row) return toAppointment({ ...current, status: 'canceled' }, names)
   try {
-    await notifyCanceled(ctx, { ...toAppointment(row, names), locale: row.locale }, await emailContext(ctx, await calendarOf(ctx)))
+    const context = await emailContext(ctx, await calendarOf(ctx))
+    await notifyCanceled(ctx, { ...toAppointment(row, names), locale: row.locale }, context)
+    // The visitor canceled it themselves: the business hears, as from the email's cancel link.
+    if (byVisitor) await notifyCanceledByVisitor(ctx, toAppointment(row, names), context)
   } catch (error) {
     logEmailFailure('cancellation', row.id, error)
   }
@@ -537,6 +542,43 @@ export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefi
 export async function changeStaff(ctx: ServiceContext, user: PluginUser | undefined, input: unknown): Promise<{ changed: boolean }> {
   const change = parseInput(StaffMemberInput, input)
   return assignUserRole(ctx, user, { user: { email: change.email }, role: 'staff', scope: change.locationId, ...(change.take ? { take: true } : {}) })
+}
+
+// ─── a visitor's own appointments, signed in on the site (SHADE decision 0011) ────────────────────────────────────
+
+/**
+ * The appointments booked with the user's address: an account's address is verified, as a booking's is by its confirm
+ * link, so they are the user's whether booked signed in or as a guest. Without a user it throws UNAUTHORIZED instead of
+ * matching every row.
+ */
+function bookedBy(user: PluginUser | undefined) {
+  if (!user?.email) throw unauthorized('Sign in first')
+  return sql`lower(${appointmentsBookings.email}) = ${user.email.toLowerCase()}`
+}
+
+/**
+ * The user's own appointments from the start of today on, earliest first, never the pending ones (their time is not
+ * held until the email's link confirms them). Canceled ones too, marked.
+ */
+export async function myAppointments(ctx: ServiceContext, user: PluginUser | undefined, now = new Date()): Promise<Appointment[]> {
+  const where = bookedBy(user)
+  const calendar = await calendarOf(ctx)
+  const rows = await ctx.db.select().from(appointmentsBookings)
+    .where(and(where, ne(appointmentsBookings.status, 'pending'), gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
+    .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
+  return appointmentsOf(ctx.db, rows)
+}
+
+/**
+ * The user cancels one of their own appointments, as with the email's cancel link: someone else's is not found, as an
+ * unknown one; CONFLICT once it has started. The user and the business are emailed. Audited, naming the user's account.
+ */
+export async function myCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string, now = new Date()): Promise<Appointment> {
+  const where = bookedBy(user)
+  const key = normalizeUuid(id)
+  const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
+  if (!current) throw notFound('Appointment not found')
+  return cancelRow(ctx, current, { action: 'appointments.cancel-own', summary: 'A visitor canceled their appointment', meta: { user: user?.id } }, now, true)
 }
 
 /** The opening hours as the Opening hours screen shows them: with the site's time zone they are in, and when they were last saved. */

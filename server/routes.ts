@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { BookInput, ListAppointmentsQuery, LocationInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema.ts'
+import { BookInput, ListAppointmentsQuery, LocationInput, MyAppointmentsAnswer, MyCancelInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema.ts'
 import {
   book,
   cancelAppointment,
@@ -13,6 +13,8 @@ import {
   listAppointments,
   listLocations,
   listSlots,
+  myAppointments,
+  myCancel,
   soonAppointments,
   soonCount,
   staffAppointments,
@@ -25,7 +27,7 @@ import { confirmPage } from './confirm-page.ts'
 
 /**
  * Thin: parse, call the service, return. `public` and user routes are served at /api/v1/user/appointments/* (the
- * site's booking and staff parts), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
+ * site's booking, own appointments and staff parts), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
  * ability of the user's roles (SHADE decision 0011), which SHADE checks before the handler runs. The routes the
  * Booking and Staff starters call say what they answer (`answer`, SHADE decision 0014): SHADE sends only that.
  */
@@ -81,6 +83,39 @@ export const routes: PluginRoute[] = [
     rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'ip' },
     rawBody: true,
     handler: async (ctx, request) => confirmPage(await confirmOwnAppointment(ctx, linkQuery(request.query)), '')
+  },
+  // A visitor's own appointments, signed in on the site (SHADE decision 0011): those booked with their account's address.
+  {
+    method: 'GET',
+    path: '/my/appointments',
+    auth: 'user',
+    doc: { summary: 'The user\'s own appointments from today on' },
+    answer: MyAppointmentsAnswer,
+    handler: async (ctx, request) => {
+      const now = Date.now()
+      return {
+        appointments: (await myAppointments(ctx, request.user)).map(appointment => ({
+          id: appointment.id,
+          start: appointment.start,
+          location: appointment.location?.name ?? null,
+          canceled: appointment.status === 'canceled',
+          cancel: appointment.status !== 'canceled' && Date.parse(appointment.start) > now
+        }))
+      }
+    }
+  },
+  {
+    // The appointment in the body, so a page's button inside its list of appointments can name it.
+    method: 'POST',
+    path: '/my/cancel',
+    auth: 'user',
+    rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'user' },
+    doc: { summary: 'Cancels one of the user\'s own appointments', body: MyCancelInput },
+    answer: z.object({ ok: z.literal(true) }),
+    handler: async (ctx, request) => {
+      await myCancel(ctx, request.user, parseInput(MyCancelInput, request.body).id)
+      return { ok: true as const }
+    }
   },
   // Staff and managers of a location, signed in on the site (SHADE decision 0011).
   {

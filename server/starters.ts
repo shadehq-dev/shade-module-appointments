@@ -4,7 +4,8 @@ import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations }
 
 /*
  * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Staff, the
- * old booking and staff blocks rebuilt from elements (Dimitri, 28 and 29 October 2026). The website plugin lists them
+ * old booking and staff blocks rebuilt from elements (Dimitri, 28 and 29 October 2026), and My appointments for the
+ * account page (14 November 2026). The website plugin lists them
  * on its Components screen; an admin adds one to the library, where it is an ordinary component. They are data: the
  * website plugin checks them as any component when added. Their texts are in English and Dutch (`{ en, nl }`), and
  * they style themselves with the theme's variables, so they look right on any theme.
@@ -15,6 +16,9 @@ import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations }
  * - Staff: for a signed-in visitor with a staff role, their locations' appointments from today (`GET
  *   /staff/appointments`), each one they may cancel with a button (`POST /staff/cancel`); a manager also gives and
  *   takes the staff role by email address (`POST /staff/members`). Anyone else is asked to sign in.
+ * - My appointments: for the account page, a signed-in visitor's own appointments from today (`GET /my/appointments`,
+ *   those booked with their account's address), each they may still cancel with a button (`POST /my/cancel`). Anyone
+ *   else is asked to sign in.
  */
 
 // ─── formulas, as the tree stores them ─────────────────────────────────────────────────────────────────────────────
@@ -304,5 +308,88 @@ const staff = {
   classes: []
 }
 
+// ─── My appointments ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const loadMine = route('GET', '/my/appointments', { result: 'mine' })
+
+const mine = {
+  name: 'appointments-my-appointments',
+  label: { en: 'My appointments', nl: 'Mijn afspraken' },
+  description: {
+    en: 'A signed-in visitor sees their own appointments and cancels them, for the account page. Others are asked to sign in.',
+    nl: 'Een aangemelde bezoeker ziet de eigen afspraken en annuleert ze, voor de accountpagina. Anderen wordt gevraagd zich aan te melden.'
+  },
+  component: {
+    tree: {
+      version: 2,
+      nodes: [{
+        id: 'mine-island',
+        type: 'island',
+        render: 'client',
+        state: {
+          mine: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/my/appointments' }, initial: literal(null) },
+          how: { type: 'text', initial: literal('') },
+          cancelling: { type: 'text', initial: literal('') }
+        },
+        children: [el('mine-root', 'div', [
+          introHead('mine'),
+          when('mine-loading', stateIs('how', 'sending'), [el('mine-loading-text', 'p', [words('mine-loading-words', { en: 'Loading…', nl: 'Laden…' })])]),
+          when('mine-signin', stateIs('how', 'refused'), [
+            el('mine-signin-text', 'p', [
+              words('mine-signin-words', { en: 'Sign in to see your appointments. ', nl: 'Meld je aan om je afspraken te zien. ' }),
+              el('mine-signin-link', 'a', [words('mine-signin-link-text', { en: 'Sign in', nl: 'Aanmelden' })], { href: bound(path('props', 'signIn')) })
+            ])
+          ]),
+          when('mine-offline', binary('||', stateIs('how', 'failed'), stateIs('how', 'busy')), [el('mine-offline-text', 'p', [words('mine-offline-words', { en: 'Your appointments could not be loaded. Please try again later.', nl: 'Je afspraken konden niet worden geladen. Probeer het later opnieuw.' })])]),
+          when('mine-done', stateIs('how', 'done'), [
+            el('mine-appointments', 'ul', [
+              each('mine-appointment', path('state', 'mine', 'appointments'), 'appointment', path('appointment', 'id'), [
+                el('mine-item', 'li', [
+                  el('mine-item-when', 'p', [
+                    el('mine-item-time', 'strong', [show('mine-item-time-text', call('formatDate', path('appointment', 'start'), lit('datetime')))]),
+                    when('mine-item-where-if', not(call('isEmpty', path('appointment', 'location'))), [show('mine-item-where', binary('+', lit(' · '), binary('??', path('appointment', 'location'), lit(''))))])
+                  ]),
+                  when('mine-item-canceled', path('appointment', 'canceled'), [el('mine-item-canceled-text', 'p', [words('mine-item-canceled-words', { en: 'Canceled', nl: 'Geannuleerd' })])]),
+                  when('mine-item-cancel-if', path('appointment', 'cancel'), [
+                    el('mine-item-cancel', 'button', [words('mine-item-cancel-text', { en: 'Cancel', nl: 'Annuleren' })], { type: literal('button') }, [
+                      on('click', route('POST', '/my/cancel', { body: { id: path('appointment', 'id') }, status: 'cancelling' }), loadMine)
+                    ])
+                  ])
+                ])
+              ], [el('mine-empty', 'li', [words('mine-empty-text', { en: 'You have no appointments from today.', nl: 'Je hebt geen afspraken vanaf vandaag.' })])])
+            ]),
+            outcomes('mine-cancel-status', 'cancelling', {
+              done: { en: 'Your appointment is canceled. You get an email.', nl: 'Je afspraak is geannuleerd. Je krijgt een e-mail.' },
+              refused: { en: 'This appointment can\'t be canceled.', nl: 'Deze afspraak kan niet worden geannuleerd.' },
+              busy: { en: 'Too many at once. Please try again in a few minutes.', nl: 'Te veel tegelijk. Probeer het over een paar minuten opnieuw.' },
+              failed: { en: 'Canceling did not work. Please try again later.', nl: 'Annuleren is niet gelukt. Probeer het later opnieuw.' }
+            })
+          ])
+        ], undefined, [on('load', route('GET', '/my/appointments', { result: 'mine', status: 'how' }))])]
+      }]
+    },
+    props: {
+      headline: { type: 'text', label: { en: 'Headline', nl: 'Kop' } },
+      intro: { type: 'text', label: { en: 'Intro', nl: 'Inleiding' } },
+      signIn: { type: 'link', label: { en: 'Sign-in page', nl: 'Aanmeldpagina' } }
+    },
+    defaults: {
+      headline: { en: 'My appointments', nl: 'Mijn afspraken' },
+      intro: { en: '', nl: '' },
+      signIn: { kind: 'url', url: '/account' }
+    }
+  },
+  local: {
+    ...themeIntroStyles('mine'),
+    'mine-root': style({ ...stack('space-6'), 'max-width': rem(48) }),
+    'mine-appointments': style({ ...stack('space-3'), ...sides('padding', px(0)), 'list-style-type': kw('none') }),
+    'mine-item': style({ ...stack('space-1'), ...sides('padding', v('space-3')), ...themeBorder(), ...radius(v('radius')) }),
+    'mine-item-canceled-text': style({ 'color': v('color-muted') }),
+    'mine-item-cancel': style({ ...themeButton(false), 'justify-self': kw('start') }),
+    'mine-signin-link': style({ 'color': v('color-primary'), 'font-weight': num(600) })
+  },
+  classes: []
+}
+
 /** What this plugin gives the website editor (`contributes.website.starters`). */
-export const STARTERS = [booking, staff]
+export const STARTERS = [booking, staff, mine]

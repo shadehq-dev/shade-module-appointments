@@ -126,6 +126,23 @@ export const StaffAppointmentsAnswer = z.object({
 /** What a staff member sends to cancel an appointment of one of their locations. */
 export const StaffCancelInput = z.object({ id: Id })
 
+/**
+ * What `GET /my/appointments` answers a page: the signed-in visitor's own appointments from today, each with whether
+ * they may still `cancel` it. Their own name and address are not repeated.
+ */
+export const MyAppointmentsAnswer = z.object({
+  appointments: z.array(z.object({
+    id: z.string(),
+    start: z.iso.datetime({ offset: true }),
+    location: z.string().nullable(),
+    canceled: z.boolean(),
+    cancel: z.boolean()
+  }))
+})
+
+/** What a signed-in visitor sends to cancel one of their own appointments. */
+export const MyCancelInput = z.object({ id: Id })
+
 /** A location as a signed-in staff member or manager sees it on the site: what they may do there. */
 export interface StaffLocation extends Location {
   /** Cancel appointments here (`bookings.manage`). */

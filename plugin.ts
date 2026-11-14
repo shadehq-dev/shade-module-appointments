@@ -23,8 +23,8 @@ export default definePlugin({
 
   // What it may do (SHADE decision 0008): its public and user routes, booking confirmations by email, the bookings'
   // personal data, and, optional, its user roles and routes (staff and managers per location, signed in on the site).
-  // Guests book without an account, so it works with users' accounts off; its staff routes answer only while the
-  // users capability is on. Email is set up before it can be switched on.
+  // Guests book without an account, so it works with users' accounts off; its staff routes and a visitor's own
+  // appointments (`/my/*`) answer only while the users capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026).
   capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {} },
 

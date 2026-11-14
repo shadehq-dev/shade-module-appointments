@@ -44,6 +44,8 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
 }, t => [
   index('appointments_bookings_starts_at_idx').on(t.startsAt),
   index('appointments_bookings_location_id_idx').on(t.locationId),
+  // A signed-in visitor's own appointments are found by address, case-blind.
+  index('appointments_bookings_email_idx').on(sql`lower(${t.email})`),
   // A canceled appointment says when (the state machines audit, S2).
   check('appointments_bookings_canceled_check', sql`${t.status} <> 'canceled' or ${t.canceledAt} is not null`),
   // Only a pending appointment holds no time (security review S5).

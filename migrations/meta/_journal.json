@@ -29,6 +29,13 @@
       "when": 1794622823823,
       "tag": "0003_pending",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794661217441,
+      "tag": "0004_email_lookup",
+      "breakpoints": true
     }
   ]
 }

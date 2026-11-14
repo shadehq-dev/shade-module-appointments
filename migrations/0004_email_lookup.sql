@@ -1,0 +1,1 @@
+CREATE INDEX "appointments_bookings_email_idx" ON "appointments_bookings" USING btree (lower("email"));

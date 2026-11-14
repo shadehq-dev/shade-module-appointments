@@ -33,9 +33,10 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
 
   const [zuid] = await ctx.db.insert(appointmentsLocations).values({ name: 'Zuid' }).returning()
   const [noord] = await ctx.db.insert(appointmentsLocations).values({ name: 'Noord' }).returning()
-  // An appointment at each, tomorrow morning.
+  // An appointment at each, tomorrow morning; and Max's own at Noord, booked as a guest with his account's address in
+  // other letters (site/mine.spec.ts).
   const tomorrow = addDays(localParts(new Date(), calendar.timeZone).date, 1)
-  for (const [location, time, name, email] of [[zuid!, '10:00', 'Piet Zuid', 'piet@example.test'], [noord!, '10:30', 'Kees Noord', 'kees@example.test']] as const) {
+  for (const [location, time, name, email] of [[zuid!, '10:00', 'Piet Zuid', 'piet@example.test'], [noord!, '10:30', 'Kees Noord', 'kees@example.test'], [noord!, '11:00', 'Max Nieuw', STAFF.newcomer.toUpperCase()]] as const) {
     const id = crypto.randomUUID()
     const booking = await reserveSlot(plugin, { calendarId: calendar.id, start: zonedInstant(tomorrow, time, calendar.timeZone).toISOString(), reference: id })
     await ctx.db.insert(appointmentsBookings).values({ id, bookingId: booking.id, locationId: location.id, startsAt: new Date(booking.start), endsAt: new Date(booking.end), name, email, locale: 'nl' })

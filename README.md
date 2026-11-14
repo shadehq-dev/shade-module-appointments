@@ -54,16 +54,17 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
     and the IP hash too. Guests book with user
-    accounts off; the staff routes (`server/routes.ts`) answer only while `users` is on, which SHADE's route
+    accounts off; the staff routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `users` is on, which SHADE's route
     controller checks before the handler runs. Calendars need the `calendars` capability (core checks it when the
     plugin asks for one) but no setting and no permission of their own.
   - `shared/actions.ts`: `APPOINTMENTS_ACTIONS`, the permission names.
   - `shared/schema.ts`: `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
     `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery`, `ListAppointmentsQuery`,
-    `StaffMemberInput` (`locationId`), `StaffCancelInput`, `StaffLocation`, and what the routes the starters call say
-    they answer (SHADE decision 0014): `SlotsAnswer`, `StaffLocationsAnswer`, `StaffAppointmentsAnswer`.
-  - `server/starters.ts`: the Booking and Staff starter components as data (`STARTERS`, `appointments-booking` and
-    `appointments-staff`), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
+    `StaffMemberInput` (`locationId`), `StaffCancelInput`, `MyCancelInput`, `StaffLocation`, and what the routes the
+    starters call say they answer (SHADE decision 0014): `SlotsAnswer`, `StaffLocationsAnswer`, `StaffAppointmentsAnswer`,
+    `MyAppointmentsAnswer`.
+  - `server/starters.ts`: the Booking, Staff and My appointments starter components as data (`STARTERS`,
+    `appointments-booking`, `appointments-staff` and `appointments-my-appointments`, for the account page), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
     0009): client islands that call the routes below and keep what they answer, their texts in English and Dutch, their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
     written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional
@@ -86,7 +87,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `server/service.ts`: `listSlots`, `book`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
     `updateOpeningHours`, `upcomingCount`, `calendarOf`, `recipientsOf`; locations: `listLocations`,
     `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
-    `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`).
+    `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`); a visitor's own on the site:
+    `myAppointments` and `myCancel`, the appointments booked with the account's verified address, as a guest too.
   - `server/notify.ts`: `notifyPending`, `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`, `logEmailFailure` (a failed
     email logged with the appointment's id and the kind of error, never the error's text, which names the recipient).
   - Reminders: `confirmOwnAppointment` plans one with SHADE's `notify` in the confirmation's transaction (key `reminder:<appointment id>`,
@@ -114,6 +116,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 | `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
 | `POST /api/v1/user/appointments/staff/cancel` (`{ id }`, was `/staff/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `staffCancel` → `{ ok: true }` |
 | `POST /api/v1/user/appointments/staff/members` | visitor, `staff.assign`, 20 / min | `changeStaff` → `{ ok: true }` |
+| `GET /api/v1/user/appointments/my/appointments` | visitor | `myAppointments` → `{ appointments }`, those booked with the account's address from today, each with its location's name, `canceled` and whether they may `cancel` it |
+| `POST /api/v1/user/appointments/my/cancel` (`{ id }`) | visitor, 10 / 10 min | `myCancel` → `{ ok: true }`; the visitor and the business are emailed, as with the cancel link |
 | `GET /api/plugins/appointments/locations` | `appointments.read` | `listLocations` |
 | `POST /api/plugins/appointments/locations` | `appointments.manage` | `createLocation` |
 | `DELETE /api/plugins/appointments/locations/:id` | `appointments.manage` | `deleteLocation` |
@@ -130,7 +134,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   `ends_at`, `name`, `email`, `phone`, `note`, `locale`, `status` (`pending`/`confirmed`/`canceled`), `ip_hash`,
   `created_at`, `canceled_at`; index on `starts_at`. The time itself lives in the calendars' tables
   (`calendars`, `calendar_bookings`).
-- Audit actions: `appointments.book`, `appointments.confirm`, `appointments.manage`, `appointments.staff-cancel` (SHADE audits the groups as
+- Audit actions: `appointments.book`, `appointments.confirm`, `appointments.manage`, `appointments.staff-cancel`, `appointments.cancel-own` (the cancel link, and a visitor on the
+  site, with their account's id in `meta.user`) (SHADE audits the groups as
   `users.roles`); opening-hour changes are audited by calendars
   (`calendars.hours.update`, target `calendar`). See [Audit](https://docs.shadehq.dev/guide/users-and-security/audit).
 - No hooks or events are emitted.
@@ -160,7 +165,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   from the setting, a text of the visitor's own refused and the business's kept (S9); with locations a booking needs
   one, and removing one leaves its appointments without; staff see and cancel only their own location's
   appointments (another's is NOT_FOUND); a manager gives and takes `staff` only in their own location, never
-  themselves, and staff give nothing.
+  themselves, and staff give nothing; a signed-in visitor sees and cancels only the appointments booked with their
+  account's address (in any letters; someone else's is NOT_FOUND), and the business hears.
 - `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the plugin on, opens every day in **Opening hours**
   and saves (with the site's time zone shown), books through the public route and does not see the pending booking;
   cancels a confirmed appointment (the API's answers mocked: a confirm link can't be followed here) on **Upcoming** and
@@ -182,6 +188,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   to sign in, without a role told so; Sam sees and cancels Noord's appointment and never Zuid's; Ann sees Zuid's, is
   refused an unknown address, makes Max staff (who then sees Zuid's appointments in his own browser) and takes it back
   (Max's next load shows nothing).
+- `plugins/appointments/e2e/site/mine.spec.ts`, on `/account` (the website plugin's site seed puts My appointments
+  there): signed out it asks to sign in; Max, signed in, sees his own appointment at Noord (booked as a guest) and
+  nobody else's, passes axe, and cancels it.
 - The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
   `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
 
