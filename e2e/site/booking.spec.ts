@@ -41,6 +41,8 @@ test('booking without the details sends nothing and goes to what is missing', as
   await page.getByRole('button', { name: 'Boek' }).click()
   await expect(page.getByLabel('Vestiging')).toBeFocused()
   await expect(page.getByRole('status')).toHaveText('')
+  // Sent without its details, the form still meets WCAG 2.1 AA (decision 0016).
+  await expectAccessible(page)
 })
 
 test('a visitor books a free time, and is asked to confirm it by email (security review S5)', async ({ page }) => {
@@ -64,6 +66,8 @@ test('a visitor books a free time, and is asked to confirm it by email (security
   await expect(page.getByRole('status')).toHaveText('Kijk in je e-mail: bevestig je afspraak met de link die we je stuurden. Pas dan staat de tijd voor je vast.', { timeout: 30_000 })
   // The times load again: the time is held only once the visitor confirms it with the link in the email.
   await expect(page.locator(`input[value="${start}"]`)).toHaveCount(1)
+  // Sent, with what to do next said, the form meets WCAG 2.1 AA.
+  await expectAccessible(page)
 
   // The business sees nothing of it until then.
   await signIn(page, admin.email, admin.password, { at: api })
@@ -78,4 +82,5 @@ test('a confirm link that does not work says so, without confirming anything', a
   await expect(page.getByRole('heading', { name: 'Afspraak bevestigen' })).toBeVisible()
   await expect(page.getByText('Deze link werkt niet.')).toBeVisible()
   await expect(page.getByRole('button')).toHaveCount(0)
+  await expectAccessible(page)
 })
