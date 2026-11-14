@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
+import { signIn } from '@shadestack/e2e/helpers'
 
 /*
  * The Booking starter on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content
@@ -62,11 +63,7 @@ test('a visitor books an appointment at a free time', async ({ page }) => {
   // The times load again, without the one booked.
   await expect(page.locator(`input[value="${start}"]`)).toHaveCount(0)
 
-  await page.goto(`${api}/login`)
-  await page.getByLabel('Email').fill(admin.email)
-  await page.getByLabel('Password').fill(admin.password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL(/\/login/)
+  await signIn(page, admin.email, admin.password, { at: api })
   const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments`)).json() as { name: string, start: string, locale: string | null, location: { name: string } | null }[]
   expect(appointments.filter(appointment => appointment.name === 'Ann de Vries').map(appointment => ({ ...appointment, start: new Date(appointment.start).toISOString() })))
     .toMatchObject([{ start: new Date(start!).toISOString(), location: { name: 'Zuid' } }])
