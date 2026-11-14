@@ -93,7 +93,10 @@
       "soonDescription": "Confirmed appointments from now until the end of tomorrow.",
       "soonCount": "appointment today or tomorrow | appointments today or tomorrow",
       "soonEmpty": "No appointments today or tomorrow.",
-      "soonOpen": "Open the appointments"
+      "soonOpen": "Open the appointments",
+      "soonMore": "and {n} more | and {n} more",
+      "today": "Today",
+      "tomorrow": "Tomorrow"
     },
     "errors": {
       "timeTaken": "This time is no longer free. Choose another."

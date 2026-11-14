@@ -13,6 +13,7 @@ import {
   listAppointments,
   listLocations,
   listSlots,
+  soonAppointments,
   soonCount,
   staffAppointments,
   staffCancel,
@@ -165,6 +166,11 @@ export const routes: PluginRoute[] = [
     method: 'GET',
     path: '/appointments/soon-count',
     handler: ctx => soonCount(ctx)
+  },
+  {
+    method: 'GET',
+    path: '/appointments/soon',
+    handler: ctx => soonAppointments(ctx)
   },
   {
     method: 'POST',

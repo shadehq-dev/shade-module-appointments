@@ -559,20 +559,39 @@ export async function updateOpeningHours(ctx: ServiceContext, input: unknown): P
   return { ...calendar.settings, timeZone: calendar.timeZone, updatedAt: calendar.updatedAt }
 }
 
+/** Confirmed appointments from now until the end of tomorrow (in the site's time zone). */
+function soonWhere(calendar: Calendar, now: Date) {
+  const today = localParts(now, calendar.timeZone).date
+  return and(
+    eq(appointmentsBookings.status, 'confirmed'),
+    gte(appointmentsBookings.startsAt, now),
+    lt(appointmentsBookings.startsAt, zonedInstant(addDays(today, 2), '00:00', calendar.timeZone))
+  )
+}
+
 /**
  * Confirmed appointments today and tomorrow (in the site's time zone): the sidebar badge (decision 1 of section 5).
  * Permission `appointments.read`.
  */
 export async function soonCount(ctx: ServiceContext, now = new Date()): Promise<{ count: number }> {
   assertCan(ctx.actor, 'appointments.read')
-  const calendar = await calendarOf(ctx)
-  const today = localParts(now, calendar.timeZone).date
-  const rows = await ctx.db.select({ id: appointmentsBookings.id }).from(appointmentsBookings).where(and(
-    eq(appointmentsBookings.status, 'confirmed'),
-    gte(appointmentsBookings.startsAt, now),
-    lt(appointmentsBookings.startsAt, zonedInstant(addDays(today, 2), '00:00', calendar.timeZone))
-  ))
+  const rows = await ctx.db.select({ id: appointmentsBookings.id }).from(appointmentsBookings).where(soonWhere(await calendarOf(ctx), now))
   return { count: rows.length }
+}
+
+/** One of the appointments coming up, as the dashboard lists it: when, who and where, nothing more. */
+export interface SoonAppointment { id: string, start: string, name: string, location: string | null }
+
+/**
+ * The dashboard's Coming up (dashboard polish, 2026-11-14): the same appointments as `soonCount`, and the first `limit`
+ * of them, earliest first, with the site's time zone to show their times in. Permission `appointments.read`.
+ */
+export async function soonAppointments(ctx: ServiceContext, limit = 5, now = new Date()): Promise<{ count: number, timeZone: string, items: SoonAppointment[] }> {
+  assertCan(ctx.actor, 'appointments.read')
+  const calendar = await calendarOf(ctx)
+  const rows = await ctx.db.select().from(appointmentsBookings).where(soonWhere(calendar, now)).orderBy(asc(appointmentsBookings.startsAt))
+  const items = (await appointmentsOf(ctx.db, rows.slice(0, limit))).map(item => ({ id: item.id, start: item.start, name: item.name, location: item.location?.name ?? null }))
+  return { count: rows.length, timeZone: calendar.timeZone, items }
 }
 
 /** Confirmed appointments starting within the next `hours` (switching the plugin off checks these). */

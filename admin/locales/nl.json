@@ -93,7 +93,10 @@
       "soonDescription": "Bevestigde afspraken vanaf nu tot het einde van morgen.",
       "soonCount": "afspraak vandaag of morgen | afspraken vandaag of morgen",
       "soonEmpty": "Geen afspraken vandaag of morgen.",
-      "soonOpen": "Open de afspraken"
+      "soonOpen": "Open de afspraken",
+      "soonMore": "en nog {n} | en nog {n}",
+      "today": "Vandaag",
+      "tomorrow": "Morgen"
     },
     "errors": {
       "timeTaken": "Deze tijd is niet meer vrij. Kies een andere."

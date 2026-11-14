@@ -45,6 +45,7 @@ import {
   listAppointments,
   listLocations,
   listSlots,
+  soonAppointments,
   soonCount,
   staffAppointments,
   staffCancel,
@@ -441,6 +442,10 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
 
     expect(await soonCount(context('editor'), now)).toEqual({ count: 2 })
     await expect(soonCount(context('ai'), now)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    // The dashboard's list: the same two, earliest first, cut at the limit with the count kept; who, when and where only.
+    const soon = await soonAppointments(context('editor'), 1, now)
+    expect(soon).toEqual({ count: 2, timeZone: 'Europe/Amsterdam', items: [{ id: expect.any(String), start: '2026-10-13T07:00:00.000Z', name: 'Ann', location: null }] })
+    await expect(soonAppointments(context('ai'), 5, now)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     // From the start of Monday (Amsterdam), not 24 hours back.
     expect((await listAppointments(context(), {}, now)).map(item => item.start)).toEqual(['2026-10-12T07:00:00.000Z', '2026-10-13T07:00:00.000Z', '2026-10-13T21:30:00.000Z', '2026-10-13T22:30:00.000Z'])
     expect(await listAppointments(context(), { all: true }, now)).toHaveLength(5)
