@@ -23,6 +23,7 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
+  createVault,
   TEST_DATABASE_URL,
   testInstance,
   userRouteContext,
@@ -248,6 +249,30 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     } finally {
       await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
     }
+  })
+
+  // Rotating APP_SECRET (SHADE's decision 0003 point 12): the links in emails already sent are hashes with the old secret.
+  it('keeps the confirm and cancel links sent before APP_SECRET changed working while the old one is in APP_SECRET_PREVIOUS', async () => {
+    await open()
+    const slot = await firstSlot()
+    const before = context(null)
+    await book(before, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    const [stored] = await test.db.select().from(appointmentsBookings)
+    const confirm = confirmToken(before, stored!.id)!
+    const cancel = cancelToken(before, stored!.id)!
+    const NEW = 'the-app-secret-after-the-rotation-of-it'
+    // The test instance's vault is made from this secret (the testing entry's `createVault`).
+    const OLD = 'a-test-secret-that-is-long-enough-to-use'
+    const rotated = Object.create(before, { vault: { value: createVault(NEW, 'shade:secrets', [OLD]) } }) as ServiceContext
+    const replaced = Object.create(before, { vault: { value: createVault(NEW) } }) as ServiceContext
+    expect(confirmToken(rotated, stored!.id)).not.toBe(confirm)
+    expect((await confirmOwnAppointment(replaced, { id: stored!.id, token: confirm })).outcome).toBe('invalid')
+    expect((await confirmOwnAppointment(rotated, { id: stored!.id, token: confirm })).outcome).toBe('done')
+    expect((await cancelOwnAppointment(replaced, { id: stored!.id, token: cancel }, { look: true })).outcome).toBe('invalid')
+    expect((await cancelOwnAppointment(rotated, { id: stored!.id, token: cancel }, { look: true })).outcome).toBe('confirmed')
+    // A link made now carries the new secret's hash, and still not the other purpose's.
+    expect((await cancelOwnAppointment(replaced, { id: stored!.id, token: cancelToken(rotated, stored!.id)! }, { look: true })).outcome).toBe('confirmed')
+    expect((await cancelOwnAppointment(rotated, { id: stored!.id, token: confirm }, { look: true })).outcome).toBe('invalid')
   })
 
   it('lets visitors cancel their own appointment with the link from their confirmation', async () => {

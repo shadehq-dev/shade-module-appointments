@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto'
 import { and, asc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm'
 import * as z from 'zod'
 import {
@@ -135,10 +134,13 @@ export const cancelUrl = (ctx: ServiceContext, id: string): string | null => own
 /** The link in the email sent on booking that confirms the appointment, on the user API; null when unavailable. */
 export const confirmUrl = (ctx: ServiceContext, id: string): string | null => ownLink(ctx, 'confirm', id, confirmToken(ctx, id))
 
-/** Whether a token from a link is the expected one, compared in constant time. */
-function tokenMatches(expected: string | null, token: unknown): boolean {
-  const given = Buffer.from(String(token ?? ''))
-  return !!expected && given.length === Buffer.byteLength(expected) && timingSafeEqual(given, Buffer.from(expected))
+/**
+ * Whether a token from a link is the appointment's for `purpose` (`cancel` or `confirm`), compared in constant time.
+ * A link sent before APP_SECRET was changed still matches while the old one is in APP_SECRET_PREVIOUS (SHADE's
+ * decision 0003 point 12: the vault checks the hash against every key it has).
+ */
+function tokenMatches(ctx: ServiceContext, purpose: 'cancel' | 'confirm', id: string, token: unknown): boolean {
+  return !!ctx.vault && typeof token === 'string' && ctx.vault.hashMatches(`appointment-${purpose}|${id}`, token)
 }
 
 /** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
@@ -301,7 +303,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, input: { id: st
   const key = normalizeUuid(input.id)
   // The site's language: a link that does not work names no appointment, so nothing says which the visitor booked in.
   const siteLocale = (await readSiteSettings(ctx.db)).languages.default
-  if (!key || !tokenMatches(confirmToken(ctx, key), input.token)) return { outcome: 'invalid', locale: siteLocale }
+  if (!key || !tokenMatches(ctx, 'confirm', key, input.token)) return { outcome: 'invalid', locale: siteLocale }
   const [row] = await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
   if (!row) return { outcome: 'invalid', locale: siteLocale }
   const calendar = await calendarOf(ctx)
@@ -361,7 +363,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
   const key = normalizeUuid(input.id)
   // The site's language: a link that does not work names no appointment, so nothing says which the visitor booked in.
   const siteLocale = (await readSiteSettings(ctx.db)).languages.default
-  if (!key || !tokenMatches(cancelToken(ctx, key), input.token)) return { outcome: 'invalid', locale: siteLocale }
+  if (!key || !tokenMatches(ctx, 'cancel', key, input.token)) return { outcome: 'invalid', locale: siteLocale }
   const [row] = await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
   // A pending appointment was never sent a cancel link.
   if (!row || row.status === 'pending') return { outcome: 'invalid', locale: siteLocale }

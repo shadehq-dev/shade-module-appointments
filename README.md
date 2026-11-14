@@ -77,8 +77,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `booking_id` empty; refused with CONFLICT `appointments.errors.timeTaken` when the time is not free now) and
     emails the visitor a confirm link (`notifyPending`: when, the site's name and the link, nothing the visitor typed).
     `confirmOwnAppointment` checks the link's token (`confirmToken`, the vault's keyed hash of
-    `appointment-confirm|<id>`, compared in constant time), then takes the time with `reserveSlot` (the calendar's
-    lock) and confirms, audits (`appointments.confirm`) and plans the reminder in one transaction, holding the
+    `appointment-confirm|<id>`, checked with `ctx.vault.hashMatches` in constant time against `APP_SECRET` and
+    `APP_SECRET_PREVIOUS`, so links sent before SHADE's secret was changed keep working; the cancel link alike), then
+    takes the time with `reserveSlot` (the calendar's lock) and confirms, audits (`appointments.confirm`) and plans the reminder in one transaction, holding the
     location (`for key share`, concurrency pass A2); then the visitor's confirmation with the cancel link and the
     business's notification go out. A time taken meanwhile, or one that has started, is `gone`; a link older than
     `CONFIRM_WITHIN_MS` (an hour) is `expired`: the visitor books again. Pending bookings are left out of every list,
