@@ -13,6 +13,7 @@ import {
   listPlugins,
   purgeExpired,
   refreshPluginSwitch,
+  runQueuedJobs,
   sendDueNotifications,
   setPluginEnabled,
   tables,
@@ -372,8 +373,11 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await open()
     await test.db.delete(tables.notifications)
     const reminderOf = async (id: string) => (await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${id}`)))[0]
-    // Saved on the Plugins page: the plugins' hooks run after it, as in the API.
-    const hours = (reminderHours: number) => updatePluginSettings(test.ctx('admin', { extra: { hooks: test.hooks } }), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
+    // Saved on the Plugins page: the plugin's hook hears it on the worker, as the plugin itself (SHADE decision 0051).
+    const hours = async (reminderHours: number) => {
+      await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
+      await runQueuedJobs(context())
+    }
     await hours(24)
     const zuid = await createLocation(context(), { name: 'Zuidkant' })
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!

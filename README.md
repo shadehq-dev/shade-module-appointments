@@ -147,7 +147,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   in English and Dutch (`checkPluginTexts`).
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
-  planned reminders when their hours change…" (moved with the hours through `onPluginSettings`, given `test.hooks`;
+  planned reminders when their hours change…" (moved with the hours through `onPluginSettings`, which SHADE delivers on its worker as the
+  plugin itself (SHADE decision 0051; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
 - `plugins/appointments/test/server/service.test.ts`: "holds no time until the visitor confirms…" (pending: no time,
