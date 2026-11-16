@@ -26,7 +26,6 @@ import {
   isPluginOn,
   log,
   trace,
-  noopHooks,
   testInstance,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
@@ -118,7 +117,6 @@ describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => 
         throw new Error('unused')
       },
       rebuild: { request: () => {}, flush: async () => {} },
-      hooks: noopHooks,
       log,
       trace,
       vault: createVault('a-test-secret-that-is-long-enough-to-use'),
