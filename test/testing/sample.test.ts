@@ -1,0 +1,47 @@
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import appointments from '../../plugin.ts'
+import { appointmentsBookings } from '../../server/appointments.sql.ts'
+import { createLocation, getOpeningHours, listAppointments, updateOpeningHours } from '../../server/service.ts'
+import { setPluginEnabled, TEST_DATABASE_URL, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { seedSampleBookings } from '../../testing/sample.ts'
+
+const pluginDirs = { appointments: fileURLToPath(new URL('../..', import.meta.url)) }
+
+describe.skipIf(!TEST_DATABASE_URL)('sample bookings', () => {
+  let test: TestInstance
+
+  beforeAll(async () => {
+    test = await testInstance([appointments], { pluginDirs, context: () => ({ mail: { send: async () => {} } }) })
+    const ctx = test.ctx()
+    await updateEmailSettings(ctx, { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
+    await setPluginEnabled(ctx, 'appointments', { enabled: true })
+    await createLocation(ctx, { name: 'Noord' })
+    await createLocation(ctx, { name: 'Zuid' })
+    const day = [{ from: '09:00', to: '17:00' }]
+    await updateOpeningHours(ctx, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, [], []], noticeMinutes: 0, daysAhead: 30 })
+  }, 60_000)
+  afterAll(() => test.close())
+
+  it('books and confirms a week of appointments through the services, cancels a few, and adds nothing on a second run', async () => {
+    const first = await seedSampleBookings(test.ctx())
+    expect(first.booked).toBeGreaterThanOrEqual(10)
+    expect(first.canceled).toBe(2)
+    const listed = await listAppointments(test.ctx(), { all: true })
+    expect(listed.filter(appointment => appointment.status === 'confirmed')).toHaveLength(first.booked - first.canceled)
+    expect(listed.filter(appointment => appointment.status === 'canceled')).toHaveLength(2)
+    expect(new Set(listed.map(appointment => appointment.location?.name))).toEqual(new Set(['Noord', 'Zuid']))
+    expect(new Set(listed.map(appointment => appointment.start.slice(0, 10))).size).toBeGreaterThan(2)
+
+    expect(await seedSampleBookings(test.ctx())).toEqual({ booked: 0, canceled: 0 })
+    expect(await test.db.$count(appointmentsBookings)).toBe(first.booked)
+  })
+
+  it('refuses when nothing is open', async () => {
+    const ctx = test.ctx()
+    const closed = await getOpeningHours(ctx)
+    await updateOpeningHours(ctx, { ...closed, week: [[], [], [], [], [], [], []], baseUpdatedAt: closed.updatedAt })
+    await test.db.delete(appointmentsBookings)
+    await expect(seedSampleBookings(ctx)).rejects.toThrow('No free times')
+  })
+})
