@@ -1,5 +1,5 @@
 {
-  "id": "3ff70586-b048-4883-a14a-9838ddcb4f56",
+  "id": "61629765-1fd6-4047-a1b8-fe39373e49b2",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -19,7 +19,13 @@
           "name": "booking_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "location_id": {
+          "name": "location_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "starts_at": {
           "name": "starts_at",
@@ -113,8 +119,94 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "appointments_bookings_location_id_idx": {
+          "name": "appointments_bookings_location_id_idx",
+          "columns": [
+            {
+              "expression": "location_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "appointments_bookings_email_idx": {
+          "name": "appointments_bookings_email_idx",
+          "columns": [
+            {
+              "expression": "lower(\"email\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
+      "foreignKeys": {
+        "appointments_bookings_location_id_appointments_locations_id_fk": {
+          "name": "appointments_bookings_location_id_appointments_locations_id_fk",
+          "tableFrom": "appointments_bookings",
+          "tableTo": "appointments_locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "appointments_bookings_canceled_check": {
+          "name": "appointments_bookings_canceled_check",
+          "value": "\"appointments_bookings\".\"status\" <> 'canceled' or \"appointments_bookings\".\"canceled_at\" is not null"
+        },
+        "appointments_bookings_booked_check": {
+          "name": "appointments_bookings_booked_check",
+          "value": "\"appointments_bookings\".\"status\" = 'pending' or \"appointments_bookings\".\"booking_id\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.appointments_locations": {
+      "name": "appointments_locations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

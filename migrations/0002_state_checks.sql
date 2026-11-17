@@ -1,2 +1,0 @@
--- A canceled appointment has a canceled_at (the state machines audit, S2): the database refuses the other.
-ALTER TABLE "appointments_bookings" ADD CONSTRAINT "appointments_bookings_canceled_check" CHECK ("appointments_bookings"."status" <> 'canceled' or "appointments_bookings"."canceled_at" is not null);

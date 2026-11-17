@@ -100,8 +100,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     changed (the plugin's `onPluginSettings` hook) and after a location was removed (its appointments' reminders no
     longer name it; locations cannot be renamed). Capability `notify: { channels: ['email'] }`
     (Notify).
-  - `server/appointments.sql.ts`, `migrations/0000_appointments.sql`, `0001_locations.sql`, `0002_state_checks.sql`,
-    `0003_pending.sql`: the tables.
+  - `server/appointments.sql.ts`, `migrations/0000_appointments.sql` (one baseline since 17 November 2026): the tables.
   - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
 - API routes (`server/routes.ts`; admin routes use the session or a token, plugin off = 404):
 

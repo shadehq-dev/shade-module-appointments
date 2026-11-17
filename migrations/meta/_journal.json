@@ -5,36 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1791809083052,
+      "when": 1794876877055,
       "tag": "0000_appointments",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1792460139380,
-      "tag": "0001_locations",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1794381434109,
-      "tag": "0002_state_checks",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1794622823823,
-      "tag": "0003_pending",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1794661217441,
-      "tag": "0004_email_lookup",
       "breakpoints": true
     }
   ]
