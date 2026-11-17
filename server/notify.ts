@@ -1,5 +1,6 @@
-import { sendEmail, sendEmailInLanguages, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { attachmentContent, sendEmail, sendEmailInLanguages, type EmailAttachment, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import type { Appointment } from '../shared/schema.ts'
+import { appointmentCalendar } from './ics.ts'
 
 /** Header-safe: no line breaks in values that end up in headers. */
 const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
@@ -32,6 +33,9 @@ const WORDS = {
     confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} staat vast:`, '', when, '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
     canceledByVisitor: (name: string, when: string) => `${name} heeft de afspraak van ${when} geannuleerd. De tijd is weer vrij.`,
     cancelSubject: (site: string) => `Je afspraak bij ${site} is geannuleerd`,
+    eventSummary: (site: string) => `Afspraak bij ${site}`,
+    calendarFile: 'afspraak.ics',
+    addToCalendar: 'Met het bijgevoegde bestand zet je de afspraak in je eigen agenda.',
     reminderSubject: (site: string) => `Herinnering: je afspraak bij ${site}`,
     reminder: (name: string, when: string, site: string, location?: string, cancelUrl?: string) => [`Beste ${name},`, '', `Een herinnering aan je afspraak bij ${site}:`, '', when, ...(location ? [`Locatie: ${location}`] : []), '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
     cancel: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} op ${when} is geannuleerd.`, '', 'Antwoord op deze e-mail als je een nieuwe afspraak wilt maken.']
@@ -43,6 +47,9 @@ const WORDS = {
     confirm: (name: string, when: string, site: string, cancelUrl?: string) => [`Dear ${name},`, '', `Your appointment at ${site} is booked:`, '', when, '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
     canceledByVisitor: (name: string, when: string) => `${name} canceled their appointment of ${when}. The time is free again.`,
     cancelSubject: (site: string) => `Your appointment at ${site} is canceled`,
+    eventSummary: (site: string) => `Appointment at ${site}`,
+    calendarFile: 'appointment.ics',
+    addToCalendar: 'Open the attached file to add the appointment to your own calendar.',
     reminderSubject: (site: string) => `Reminder: your appointment at ${site}`,
     reminder: (name: string, when: string, site: string, location?: string, cancelUrl?: string) => [`Dear ${name},`, '', `A reminder of your appointment at ${site}:`, '', when, ...(location ? [`Location: ${location}`] : []), '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
     cancel: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} on ${when} is canceled.`, '', 'Reply to this email if you would like another appointment.']
@@ -50,6 +57,31 @@ const WORDS = {
 }
 
 const wordsFor = (locale: string | null) => (locale?.startsWith('nl') ? WORDS.nl : WORDS.en)
+
+/**
+ * The appointment as an `.ics` attachment (BK5): `PUBLISH` with the confirmation, `CANCEL` with the cancellation, the
+ * same UID in both. Where: the business and the location's name, when it has one. The organiser is the business, at
+ * the first recipient's address (where replies go).
+ */
+export function calendarAttachment(
+  appointment: Pick<Appointment, 'id' | 'start' | 'end' | 'email' | 'location'> & { locale: string | null },
+  context: { siteName: string, recipients: string[], defaultLocale: string },
+  method: 'PUBLISH' | 'CANCEL',
+  now = new Date()
+): EmailAttachment {
+  const words = wordsFor(appointment.locale ?? context.defaultLocale)
+  const location = appointment.location?.name ? `${context.siteName}, ${appointment.location.name}` : context.siteName
+  const text = appointmentCalendar({
+    id: appointment.id,
+    start: appointment.start,
+    end: appointment.end,
+    summary: words.eventSummary(context.siteName),
+    location,
+    organizer: { name: context.siteName, ...(context.recipients[0] ? { email: context.recipients[0] } : {}) },
+    attendee: appointment.email
+  }, method, now)
+  return { filename: words.calendarFile, contentType: 'text/calendar', content: attachmentContent(new TextEncoder().encode(text)) }
+}
 
 /**
  * The visitor's reminder (Dimitri, 31 October 2026): when, where (when the business has locations), and the same
@@ -90,7 +122,8 @@ export async function notifyPending(
 
 /**
  * The visitor's confirmation, once they confirmed (reply-to: the first recipient, so a reply reaches the business), and
- * the business's notification (reply-to: the visitor). Plain text, through the email service.
+ * the business's notification (reply-to: the visitor). Plain text, through the email service; the visitor's comes with
+ * the appointment as an `.ics` file for their calendar (BK5).
  */
 export async function notifyBooked(
   ctx: ServiceContext,
@@ -103,8 +136,9 @@ export async function notifyBooked(
   await sendEmail(ctx, {
     to: [appointment.email],
     subject: words.confirmSubject(context.siteName),
-    text: words.confirm(oneLine(appointment.name), when, context.siteName, context.cancelUrl).join('\n'),
-    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+    text: [...words.confirm(oneLine(appointment.name), when, context.siteName, context.cancelUrl), '', words.addToCalendar].join('\n'),
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {}),
+    attachments: [calendarAttachment(appointment, context, 'PUBLISH')]
   })
   // The business's notification, in each recipient's own language (decision 0018).
   await sendEmailInLanguages(ctx, context.recipients, (language) => {
@@ -129,7 +163,7 @@ export async function notifyBooked(
   })
 }
 
-/** Tells the visitor their appointment was canceled. */
+/** Tells the visitor their appointment was canceled, with the `.ics` that takes it out of their calendar. */
 export async function notifyCanceled(
   ctx: ServiceContext,
   appointment: Appointment & { locale: string | null },
@@ -141,7 +175,9 @@ export async function notifyCanceled(
     to: [appointment.email],
     subject: words.cancelSubject(context.siteName),
     text: words.cancel(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName).join('\n'),
-    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {}),
+    // The same event, called off: the visitor's calendar removes it.
+    attachments: [calendarAttachment(appointment, context, 'CANCEL')]
   })
 }
 

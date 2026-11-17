@@ -59,6 +59,8 @@ import {
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+/** The text of an email's `.ics` attachment. */
+const icsOf = (message: { attachments?: { content: string }[] }) => Buffer.from(message.attachments?.[0]?.content ?? '', 'base64').toString('utf8')
 
 describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
   let test: TestInstance
@@ -121,6 +123,14 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
     expect(sent[0]).toMatchObject({ subject: 'Je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
     expect(sent[1]).toMatchObject({ replyTo: 'ann@example.org' })
+    // The visitor's comes with the appointment for their calendar (BK5); the business's without.
+    expect(sent[0]!.attachments).toEqual([expect.objectContaining({ filename: 'afspraak.ics', contentType: 'text/calendar' })])
+    const calendar = icsOf(sent[0]!)
+    expect(calendar).toContain('METHOD:PUBLISH\r\n')
+    expect(calendar).toContain(`UID:${stored!.id}\r\n`)
+    expect(calendar).toContain(`DTSTART:${slot.start.replace(/[-:]/g, '').replace(/\.\d{3}/, '')}\r\n`)
+    expect(calendar).not.toContain('Knippen')
+    expect(sent[1]!.attachments).toBeUndefined()
 
     // The time is gone; booking it again is refused.
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).not.toBe(slot.start)
@@ -413,6 +423,11 @@ describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
     await cancelAppointment(context('editor'), appointment!.id)
     expect(await listAppointments(context('editor'))).toEqual([])
     expect(sent[0]).toMatchObject({ to: ['ann@example.org'], subject: 'Your appointment at Kapsalon Zuid is canceled' })
+    // The same event called off, so the visitor's calendar removes it (BK5).
+    const calendar = icsOf(sent[0]!)
+    expect(calendar).toContain('METHOD:CANCEL\r\n')
+    expect(calendar).toContain(`UID:${appointment!.id}\r\n`)
+    expect(calendar).toContain('SEQUENCE:1\r\n')
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 

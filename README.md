@@ -92,6 +92,11 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `myAppointments` and `myCancel`, the appointments booked with the account's verified address, as a guest too.
   - `server/notify.ts`: `notifyPending`, `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`, `logEmailFailure` (a failed
     email logged with the appointment's id and the kind of error, never the error's text, which names the recipient).
+  - `server/ics.ts` (BK5): the appointment as an iCalendar file (RFC 5545), written by hand: `PUBLISH` with the
+    visitor's confirmation, `CANCEL` (same UID, `SEQUENCE:1`, the visitor as attendee) with their cancellation. The UID
+    is the appointment's id; times in UTC, so no VTIMEZONE; text escaped, lines folded at 75 octets, CRLF. Only when,
+    where (the site's name and the location's) and the business as organiser (the first recipient), never the
+    visitor's name, note or cancel link. `calendarAttachment` in `notify.ts` makes it an email attachment.
   - Reminders: `confirmOwnAppointment` plans one with SHADE's `notify` in the confirmation's transaction (key `reminder:<appointment id>`,
     at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
