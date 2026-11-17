@@ -21,7 +21,6 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
-  TEST_DATABASE_URL,
   createVault,
   isPluginOn,
   log,
@@ -33,7 +32,7 @@ import {
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 // The guided turn-off and uninstall (features/plugin-manager/server/turn-off.ts), on the appointments plugin.
-describe.skipIf(!TEST_DATABASE_URL)('turning a plugin off: appointments', () => {
+describe('turning a plugin off: appointments', () => {
   let test: TestInstance
 
   beforeAll(async () => {

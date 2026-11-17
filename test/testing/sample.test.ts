@@ -3,12 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
 import { appointmentsBookings } from '../../server/appointments.sql.ts'
 import { createLocation, getOpeningHours, listAppointments, updateOpeningHours } from '../../server/service.ts'
-import { setPluginEnabled, TEST_DATABASE_URL, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { setPluginEnabled, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
 import { seedSampleBookings } from '../../testing/sample.ts'
 
 const pluginDirs = { appointments: fileURLToPath(new URL('../..', import.meta.url)) }
 
-describe.skipIf(!TEST_DATABASE_URL)('sample bookings', () => {
+describe('sample bookings', () => {
   let test: TestInstance
 
   beforeAll(async () => {

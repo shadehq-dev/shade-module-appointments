@@ -25,7 +25,6 @@ import {
 import { hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createVault,
-  TEST_DATABASE_URL,
   testInstance,
   userRouteContext,
   type EmailDriver,
@@ -62,7 +61,7 @@ const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toI
 /** The text of an email's `.ics` attachment. */
 const icsOf = (message: { attachments?: { content: string }[] }) => Buffer.from(message.attachments?.[0]?.content ?? '', 'base64').toString('utf8')
 
-describe.skipIf(!TEST_DATABASE_URL)('appointments', () => {
+describe('appointments', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
 
