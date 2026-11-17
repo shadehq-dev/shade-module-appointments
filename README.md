@@ -50,7 +50,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - Paths are from this repository's root.
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
-  - `plugin.ts`: manifest (`capabilities: { http, email, notify, calendars, users, personalData, adminPlaces }`, with `users`
+  - `plugin.ts`: manifest (`capabilities: { http, email, notify, calendars, users, personalData, adminPlaces, subscribe }`, with `users`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
     and the IP hash too. Guests book with user
@@ -102,7 +102,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
     waiting again (taken back with `cancelNotification`, planned with `notify` under the same key; at 0 only taken
     back; one whose new time has passed goes at once; one already sent is never sent again): after `reminderHours`
-    changed (the plugin's `onPluginSettings` hook) and after a location was removed (its appointments' reminders no
+    changed (the event `plugins.plugin.settings-changed`, heard in `on` with the `subscribe` capability) and after a location was removed (its appointments' reminders no
     longer name it; locations cannot be renamed). Capability `notify: { channels: ['email'] }`
     (Notify).
   - `server/appointments.sql.ts`, `migrations/0000_appointments.sql` (one baseline since 17 November 2026): the tables.
@@ -143,7 +143,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   site, with their account's id in `meta.user`) (SHADE audits the groups as
   `users.roles`); opening-hour changes are audited by calendars
   (`calendars.hours.update`, target `calendar`). See [Audit](https://docs.shadehq.dev/guide/users-and-security/audit).
-- No hooks or events are emitted.
+- No events are emitted.
 
 ### Tests
 
@@ -151,7 +151,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   in English and Dutch (`checkPluginTexts`).
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
-  planned reminders when their hours change…" (moved with the hours through `onPluginSettings`, which SHADE delivers on its worker as the
+  planned reminders when their hours change…" (moved with the hours through `plugins.plugin.settings-changed`, which SHADE delivers on its worker as the
   plugin itself (SHADE decision 0051; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).

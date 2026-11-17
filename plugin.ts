@@ -25,8 +25,9 @@ export default definePlugin({
   // personal data, and, optional, its user roles and routes (staff and managers per location, signed in on the site).
   // Guests book without an account, so it works with users' accounts off; its staff routes and a visitor's own
   // appointments (`/my/*`) answer only while the users capability is on. Email is set up before it can be switched on.
-  // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026).
-  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {} },
+  // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026); it hears
+  // its own settings saved, to move them (subscribe).
+  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {} },
 
   settings: { fields: SETTINGS_FIELDS },
 
@@ -38,8 +39,9 @@ export default definePlugin({
   server: { routes },
 
   // A changed reminder time moves the reminders still waiting (0 calls them off).
-  hooks: {
-    onPluginSettings: async (ctx, { plugin, changed }) => {
+  on: {
+    'plugins.plugin.settings-changed': async (ctx, event) => {
+      const { plugin, changed } = event.data as { plugin: string, changed: string[] }
       if (plugin === 'appointments' && changed.includes('reminderHours')) await replanReminders(ctx)
     }
   },

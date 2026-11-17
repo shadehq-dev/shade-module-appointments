@@ -382,7 +382,7 @@ describe('appointments', () => {
     await open()
     await test.db.delete(tables.notifications)
     const reminderOf = async (id: string) => (await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${id}`)))[0]
-    // Saved on the Plugins page: the plugin's hook hears it on the worker, as the plugin itself (SHADE decision 0051).
+    // Saved on the Plugins page: the plugin hears it in `on` on the worker, as the plugin itself (SHADE decision 0051).
     const hours = async (reminderHours: number) => {
       await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
       await runQueuedJobs(context())
