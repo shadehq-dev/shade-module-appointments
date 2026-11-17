@@ -5,7 +5,7 @@ import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations }
 /*
  * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Staff, the
  * old booking and staff blocks rebuilt from elements (Dimitri, 28 and 29 October 2026), and My appointments for the
- * account page (14 November 2026). The website plugin lists them
+ * account page (14 November 2026), and Free times, live, which listens to the plugin's socket (decision 0011 point 21.6). The website plugin lists them
  * on its Components screen; an admin adds one to the library, where it is an ordinary component. They are data: the
  * website plugin checks them as any component when added. Their texts are in English and Dutch (`{ en, nl }`), and
  * they style themselves with the theme's variables, so they look right on any theme.
@@ -16,6 +16,9 @@ import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations }
  * - Staff: for a signed-in visitor with a staff role, their locations' appointments from today (`GET
  *   /staff/appointments`), each one they may cancel with a button (`POST /staff/cancel`); a manager also gives and
  *   takes the staff role by email address (`POST /staff/members`). Anyone else is asked to sign in.
+ * - Free times, live: the free times of the next days (`GET /slots`), read again whenever the socket `/slots/live` says a time
+ *   was taken or freed, or the visitor presses Refresh (`sendSocket`); it says whether it is live, and without scripts it says
+ *   the times appear once the page has loaded.
  * - My appointments: for the account page, a signed-in visitor's own appointments from today (`GET /my/appointments`,
  *   those booked with their account's address), each they may still cancel with a button (`POST /my/cancel`). Anyone
  *   else is asked to sign in.
@@ -391,5 +394,91 @@ const mine = {
   classes: []
 }
 
+// ─── Free times ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The same free times as Booking reads, for `props.days` days from today, in the page's language. */
+const loadFreeTimes = route('GET', '/slots', { query: { days: path('props', 'days'), locale: path('page', 'language') }, result: 'slots', status: 'loading' })
+
+const liveIs = (status: string) => binary('==', path('state', 'live', 'status'), lit(status))
+
+const freeTimes = {
+  name: 'appointments-free-times',
+  label: { en: 'Free times, live', nl: 'Vrije tijden, live' },
+  description: {
+    en: 'The free times of the next days, updated while a visitor looks: when someone else books or cancels, the times change by themselves. Without scripts it says so instead.',
+    nl: 'De vrije tijden van de komende dagen, bijgewerkt terwijl een bezoeker kijkt: boekt of annuleert iemand anders, dan veranderen de tijden vanzelf. Zonder scripts staat er een melding.'
+  },
+  component: {
+    tree: {
+      version: 2,
+      nodes: [{
+        id: 'free-island',
+        type: 'island',
+        render: 'client',
+        state: {
+          slots: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/slots' }, initial: literal(null) },
+          loading: { type: 'text', initial: literal('') },
+          live: { type: 'socket', initial: literal(null) }
+        },
+        children: [el('free-root', 'div', [
+          introHead('free'),
+          // Listens to the plugin's socket; every message (a time taken or freed, or the reply to Refresh) reads the times again.
+          el('free-live', 'p', [
+            when('free-live-open', liveIs('open'), [words('free-live-open-text', { en: 'Updated live', nl: 'Live bijgewerkt' })]),
+            when('free-live-connecting', liveIs('connecting'), [words('free-live-connecting-text', { en: 'Connecting…', nl: 'Verbinden…' })]),
+            when('free-live-failed', binary('||', liveIs('failed'), liveIs('closed')), [
+              words('free-live-failed-text', { en: 'Not updated live: refresh the times yourself.', nl: 'Niet live bijgewerkt: ververs de tijden zelf.' })
+            ])
+          ], undefined, [on('load', { action: 'listenSocket', plugin: 'appointments', path: '/slots/live', socket: 'live', then: [loadFreeTimes] })]),
+          el('free-times', 'div', [
+            when('free-idle', stateIs('loading', ''), [el('free-idle-text', 'p', [words('free-idle-words', { en: 'The free times appear here once the page has loaded.', nl: 'De vrije tijden verschijnen hier zodra de pagina is geladen.' })])]),
+            when('free-loading', stateIs('loading', 'sending'), [el('free-loading-text', 'p', [words('free-loading-words', { en: 'Loading free times…', nl: 'Vrije tijden laden…' })])]),
+            when('free-offline', binary('||', stateIs('loading', 'failed'), stateIs('loading', 'busy')), [
+              el('free-offline-text', 'p', [words('free-offline-words', { en: 'The free times could not be loaded. Please try again later.', nl: 'De vrije tijden konden niet worden geladen. Probeer het later opnieuw.' })])
+            ]),
+            when('free-days-if', stateIs('loading', 'done'), [
+              each('free-days', path('state', 'slots', 'days'), 'day', path('day', 'id'), [
+                el('free-day', 'section', [
+                  el('free-day-title', 'h3', [show('free-day-text', call('formatDate', path('day', 'date'), lit('full')))]),
+                  el('free-day-times', 'ul', [
+                    each('free-day-time', path('day', 'times'), 'time', path('time', 'id'), [
+                      el('free-time', 'li', [show('free-time-text', call('formatDate', path('time', 'start'), lit('time')))])
+                    ])
+                  ])
+                ])
+              ], [el('free-none', 'p', [words('free-none-text', { en: 'There are no free times in these days.', nl: 'Er zijn in deze dagen geen vrije tijden.' })])])
+            ])
+          ], undefined, [on('load', loadFreeTimes)]),
+          // Asks the socket for the same: its reply reads the times again.
+          el('free-refresh', 'button', [words('free-refresh-text', { en: 'Refresh', nl: 'Verversen' })], { type: literal('button') }, [
+            on('click', { action: 'sendSocket', socket: 'live', type: 'refresh' })
+          ])
+        ])]
+      }]
+    },
+    props: {
+      headline: { type: 'text', label: { en: 'Headline', nl: 'Kop' } },
+      intro: { type: 'text', label: { en: 'Intro', nl: 'Inleiding' } },
+      days: { type: 'number', label: { en: 'Days shown', nl: 'Aantal dagen' } }
+    },
+    defaults: {
+      headline: { en: 'Free times', nl: 'Vrije tijden' },
+      intro: { en: '', nl: '' },
+      days: 7
+    }
+  },
+  local: {
+    ...themeIntroStyles('free'),
+    'free-root': style({ ...stack('space-6'), 'max-width': rem(40) }),
+    'free-live': style({ color: v('color-muted') }),
+    'free-times': style(stack('space-4')),
+    'free-day': style(stack('space-2')),
+    'free-day-times': style({ ...row('space-2'), ...sides('padding', px(0)), ...sides('margin', px(0)), 'list-style-type': kw('none') }),
+    'free-time': style({ ...sides('padding', v('space-1'), v('space-2')), ...themeBorder(), ...radius(v('radius')) }),
+    'free-refresh': style({ ...themeButton(false), 'justify-self': kw('start') })
+  },
+  classes: []
+}
+
 /** What this plugin gives the website editor (`contributes.website.starters`). */
-export const STARTERS = [booking, staff, mine]
+export const STARTERS = [booking, staff, mine, freeTimes]

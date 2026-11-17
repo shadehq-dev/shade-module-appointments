@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { findVisitorSocket } from '@shadestack/plugin-sdk/server'
 import { loadPlugins } from '@shadestack/plugin-sdk/testing'
 import { checkComponent } from '@shadestack/plugin-website/sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -19,4 +20,10 @@ describe('the starter components', () => {
       expect(checkComponent(starter as never, { uses: STARTERS as never })).toEqual([])
     })
   }
+
+  it('finds the live free times socket and the messages a visitor may send on it, as the editor checks the Free times starter', () => {
+    expect(findVisitorSocket('appointments', '/slots/live')).toEqual({ messages: ['refresh'] })
+    expect(findVisitorSocket('appointments', '/slots')).toBeUndefined()
+    expect(findVisitorSocket('nobody', '/slots/live')).toBeUndefined()
+  })
 })

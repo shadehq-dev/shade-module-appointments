@@ -71,6 +71,9 @@
     "actions": {
       "read": "Afspraken bekijken",
       "manage": "Afspraken beheren",
+      "ai": {
+        "read": "Afspraaktijden lezen met de tools van de AI"
+      },
       "book": "Boeking",
       "cancel-own": "Geannuleerd door de bezoeker",
       "staff-cancel": "Geannuleerd door een medewerker"

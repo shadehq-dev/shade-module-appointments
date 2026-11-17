@@ -3,7 +3,9 @@ import { SETTINGS_FIELDS } from './shared/settings.ts'
 import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
+import { appointmentsTools } from './server/mcp.ts'
 import { routes } from './server/routes.ts'
+import { slotsSocket } from './server/sockets.ts'
 import { STARTERS } from './server/starters.ts'
 import { CONFIRM_WITHIN_MS, replanReminders, upcomingCount } from './server/service.ts'
 
@@ -27,7 +29,10 @@ export default definePlugin({
   // appointments (`/my/*`) answer only while the users capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026); it hears
   // its own settings saved, to move them (subscribe).
-  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {} },
+  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
+
+  // Free times that change while a visitor looks (SHADE decision 0011 point 21.6): the Free times starter listens here.
+  realtime: { sockets: [slotsSocket] },
 
   settings: { fields: SETTINGS_FIELDS },
 
@@ -73,10 +78,14 @@ export default definePlugin({
     ]
   },
 
+  // Read-only tools for an AI assistant (BK6): today's and the week's bookings, free times and a location's day.
+  mcp: { tools: appointmentsTools },
   permissions: {
     actions: APPOINTMENTS_ACTIONS,
     grants: {
-      editor: ['appointments.read', 'appointments.manage']
+      editor: ['appointments.read', 'appointments.manage'],
+      // The AI's read-only tools (BK6) are gated by an action of their own, since `appointments.read` shows who booked and the AI never does.
+      ai: ['appointments.ai.read']
     }
   },
 

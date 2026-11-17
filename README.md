@@ -63,8 +63,12 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `StaffMemberInput` (`locationId`), `StaffCancelInput`, `MyCancelInput`, `StaffLocation`, and what the routes the
     starters call say they answer (SHADE decision 0014): `SlotsAnswer`, `StaffLocationsAnswer`, `StaffAppointmentsAnswer`,
     `MyAppointmentsAnswer`.
-  - `server/starters.ts`: the Booking, Staff and My appointments starter components as data (`STARTERS`,
-    `appointments-booking`, `appointments-staff` and `appointments-my-appointments`, for the account page), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
+  - `server/sockets.ts`: the public socket `/slots/live` (`slotsSocket`, topic `slots`, one message type `refresh`, answered `refreshed`) and
+    `announceSlot`, which tells its listeners a time was taken or freed (from confirming and both ways of cancelling, within their
+    transaction; a courtesy that never stops a booking, a failure recorded in SHADE's error log as a warning, scope `live free times`).
+    Tests: `test/server/sockets.test.ts`, `test/server/service.test.ts`.
+  - `server/starters.ts`: the Booking, Staff, My appointments and Free times, live starter components as data (`STARTERS`,
+    `appointments-booking`, `appointments-staff`, `appointments-my-appointments`, for the account page, and `appointments-free-times`, which listens to the socket), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
     0009): client islands that call the routes below and keep what they answer, their texts in English and Dutch, their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
     written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional

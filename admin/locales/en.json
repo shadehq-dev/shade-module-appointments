@@ -71,6 +71,9 @@
     "actions": {
       "read": "View appointments",
       "manage": "Manage appointments",
+      "ai": {
+        "read": "Read appointment times through the AI's tools"
+      },
       "book": "Booking",
       "cancel-own": "Cancelled by the visitor",
       "staff-cancel": "Cancelled by staff"

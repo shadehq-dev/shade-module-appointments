@@ -35,6 +35,7 @@ import {
 import { DEFAULT_CONSENT_TEXTS, type AppointmentSettingValues } from '../shared/settings.ts'
 import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema.ts'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
+import { announceSlot } from './sockets.ts'
 import { logEmailFailure, notifyBooked, notifyCanceled, notifyCanceledByVisitor, notifyPending, reminderMessage } from './notify.ts'
 
 /*
@@ -324,6 +325,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, input: { id: st
       const [location] = current.locationId ? await tx.select().from(appointmentsLocations).where(eq(appointmentsLocations.id, current.locationId)).for('key share') : []
       const booking = await reserveSlot(withDb(ctx, tx), { calendarId: calendar.id, start: toIso(current.startsAt), reference: current.id })
       const [after] = await tx.update(appointmentsBookings).set({ status: 'confirmed', bookingId: booking.id }).where(eq(appointmentsBookings.id, current.id)).returning()
+      await announceSlot(withDb(ctx, tx), current.startsAt, false)
       await recordAudit(tx, ctx, { action: 'appointments.confirm', targetType: 'appointment', targetId: current.id, summary: 'A visitor confirmed their appointment' })
       // Its reminder (Dimitri, 31 October 2026): none when the appointment is sooner than that.
       const at = reminderAt(after!, settings.reminderHours)
@@ -376,6 +378,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
     const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
     if (!after) return null
     if (row.bookingId) await cancelBooking(withDb(ctx, tx), row.bookingId)
+    await announceSlot(withDb(ctx, tx), row.startsAt, true)
     await cancelNotification(withDb(ctx, tx), reminderKey(row.id))
     await recordAudit(tx, ctx, { action: 'appointments.cancel-own', targetType: 'appointment', targetId: row.id, summary: 'A visitor canceled their appointment' })
     return after
@@ -436,6 +439,7 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
       .where(and(eq(appointmentsBookings.id, current.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
     if (!updated) return null
     if (current.bookingId) await cancelBooking(withDb(ctx, tx), current.bookingId)
+    await announceSlot(withDb(ctx, tx), current.startsAt, true)
     await cancelNotification(withDb(ctx, tx), reminderKey(current.id))
     await recordAudit(tx, ctx, { action: audit.action, targetType: 'appointment', targetId: current.id, summary: audit.summary, ...(audit.meta ? { meta: audit.meta } : {}) })
     return updated

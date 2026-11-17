@@ -31,6 +31,7 @@ import {
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { SlotsAnswer } from '../../shared/schema.ts'
+import { ANNOUNCE_SCOPE } from '../../server/sockets.ts'
 import { whenText } from '../../server/notify.ts'
 import {
   book,
@@ -110,6 +111,21 @@ describe('appointments', () => {
     expect((await confirmOwnAppointment(ctx, { id: row!.id, token: confirmToken(ctx, row!.id)! })).outcome).toBe('done')
     return answer
   }
+
+  it('keeps the booking when the free times cannot be announced, and says so in the error log as a warning, once as a group', async () => {
+    // The test instance has no two-way connections (no Redis): every announcement fails at once.
+    await test.db.delete(tables.errorLog)
+    await open()
+    const [first, second] = (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots
+    for (const [slot, email] of [[first!, 'ann@example.org'], [second!, 'bob@example.org']] as const) {
+      expect(await booked(context(null), { start: slot.start, fullName: 'Ann de Vries', email, phone: '0612345678', note: '', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.9' })).toEqual({ ok: true })
+    }
+    expect(await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.status, 'confirmed'))).toHaveLength(2)
+    const logged = await test.db.select().from(tables.errorLog).where(eq(tables.errorLog.scope, ANNOUNCE_SCOPE))
+    // One group per place a booking is announced from, its repeats counted: two bookings, one group of two.
+    expect(logged).toMatchObject([{ source: 'plugin:appointments', plugin: 'appointments', level: 'warning', count: 2 }])
+    expect(logged[0]!.message).toMatch(/^Live free times could not be announced, the booking is kept: /)
+  })
 
   it('books a free time, emails the visitor and the business, and takes the time', async () => {
     await open()
