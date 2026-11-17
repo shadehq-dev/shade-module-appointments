@@ -4,6 +4,7 @@ import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
 import { appointmentsTools } from './server/mcp.ts'
+import { EMAIL_TEMPLATES } from './server/email-templates.ts'
 import { routes } from './server/routes.ts'
 import { slotsSocket } from './server/sockets.ts'
 import { STARTERS } from './server/starters.ts'
@@ -40,6 +41,9 @@ export default definePlugin({
     tables: { appointmentsBookings, appointmentsLocations },
     migrationsFolder: 'migrations'
   },
+
+  // The emails admins may edit on SHADE's Messages screen (decision 0010 point 32): the booking confirmation.
+  emailTemplates: EMAIL_TEMPLATES,
 
   server: { routes },
 

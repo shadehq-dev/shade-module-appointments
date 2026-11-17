@@ -81,6 +81,7 @@ describe('appointments', () => {
     await test.db.delete(appointmentsBookings)
     await test.db.delete(appointmentsLocations)
     await test.db.delete(tables.users)
+    await test.db.delete(tables.notifyChannelChoices)
     await test.db.delete(tables.calendarBookings)
     await test.db.delete(tables.plugins)
     await refreshPluginSwitch(test.db)
@@ -125,6 +126,22 @@ describe('appointments', () => {
     // One group per place a booking is announced from, its repeats counted: two bookings, one group of two.
     expect(logged).toMatchObject([{ source: 'plugin:appointments', plugin: 'appointments', level: 'warning', count: 2 }])
     expect(logged[0]!.message).toMatch(/^Live free times could not be announced, the booking is kept: /)
+  })
+
+  it('sends the booking confirmation in the wording an admin edited on the Messages screen, still with the .ics (SHADE decision 0010 point 32)', async () => {
+    await test.db.insert(tables.emailTemplates).values({ template: 'appointments.booking-confirmation', language: 'en', subject: 'See you at {siteName}', body: 'Hi {name}, you are booked:\n\n{when}\n\n{cancel}' })
+    try {
+      await open()
+      const slot = await firstSlot()
+      await booked(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: '', locale: 'en', elapsedMs: 9000, consent: 'I agree.' }, { ip: '203.0.113.9' })
+      expect(sent[0]).toMatchObject({ to: ['ann@example.org'], subject: 'See you at Kapsalon Zuid' })
+      expect(sent[0]!.text).toMatch(/^Hi Ann de Vries, you are booked:\n\n.+\n\nCan't make it\?/)
+      expect(sent[0]!.text).not.toContain('Open the attached file')
+      expect(sent[0]!.attachments).toEqual([expect.objectContaining({ filename: 'appointment.ics', contentType: 'text/calendar' })])
+      expect(icsOf(sent[0]!)).toContain('METHOD:PUBLISH\r\n')
+    } finally {
+      await test.db.delete(tables.emailTemplates)
+    }
   })
 
   it('books a free time, emails the visitor and the business, and takes the time', async () => {
@@ -376,6 +393,8 @@ describe('appointments', () => {
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
     expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: 'Herinnering: je afspraak bij Kapsalon Zuid' }])
+    // Through the visitor's channel, decided when it went: email, as they chose nothing (SHADE decision 0049 point 9.6).
+    expect((await reminders())[0]).toMatchObject({ status: 'sent', sentVia: ['email'], error: null })
 
     // A second booking, cancelled by the business: its reminder is called off with it.
     const next = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
@@ -720,6 +739,33 @@ describe('appointments', () => {
     expect(await list()).toMatchObject([{ canceled: true, cancel: false }])
     const [audit] = await test.db.select().from(tables.auditLog).where(and(eq(tables.auditLog.action, 'appointments.cancel-own'), eq(tables.auditLog.targetId, own!.id)))
     expect(audit!.meta).toMatchObject({ user: kees.id })
+  })
+
+  it('lets a signed-in visitor choose their reminders\' channels, only their own, and the reminder goes through them', async () => {
+    await open()
+    const kees = await member('kees@example.org')
+    const visitor = asUser(kees, [])
+    const route = (method: string) => routes.find(candidate => candidate.path === '/my/reminders' && candidate.method === method)!
+    const call = async (method: string, user: PluginUser, body?: unknown) => route(method).handler(userRouteContext(context(null), user), { params: {}, query: {}, body, headers: {}, ip: null, user })
+    // Email is the only channel, chosen while they chose nothing.
+    expect(await call('GET', visitor)).toEqual({ channels: [{ name: 'email', chosen: true, ready: true }] })
+    expect(await call('PUT', visitor, { channels: ['email'] })).toEqual({ channels: [{ name: 'email', chosen: true, ready: true }] })
+    expect((await test.db.select().from(tables.notifyChannelChoices)).map(row => [row.userId, row.channel])).toEqual([[kees.id, 'email']])
+    // A channel the plugin doesn't offer, or someone else's choice through their request: refused.
+    await expect(call('PUT', visitor, { channels: ['whatsapp'] })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    const sam = asUser(await member('sam@example.org'), [])
+    await expect(route('PUT').handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: { channels: ['email'] }, headers: {}, ip: null, user: sam })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    // Their reminder, booked with their address, goes through their chosen channel when it is due.
+    await test.db.delete(tables.notifications)
+    const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
+    await booked(context(null), { start: slot.start, fullName: 'Kees', email: 'Kees@example.org', elapsedMs: 9000 }, { ip: null })
+    const [reminder] = await test.db.select().from(tables.notifications).where(eq(tables.notifications.plugin, 'appointments'))
+    sent = []
+    const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
+    expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
+    expect(sent.map(message => message.to)).toEqual([['Kees@example.org']])
+    expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.id, reminder!.id)))[0]).toMatchObject({ sentVia: ['email'] })
   })
 
   it('lets a manager give and take the staff role in their own location only, never the manager role', async () => {

@@ -101,6 +101,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     is the appointment's id; times in UTC, so no VTIMEZONE; text escaped, lines folded at 75 octets, CRLF. Only when,
     where (the site's name and the location's) and the business as organiser (the first recipient), never the
     visitor's name, note or cancel link. `calendarAttachment` in `notify.ts` makes it an email attachment.
+  - The visitor's confirmation is an email an admin may edit (`server/email-templates.ts`, manifest `emailTemplates`, SHADE decision 0010 point 32: `appointments.booking-confirmation`, English and Dutch); `notifyBooked` writes it with `composePluginEmail` and always attaches the `.ics` (the cancel paragraph is filled in as text).
   - Reminders: `confirmOwnAppointment` plans one with SHADE's `notify` in the confirmation's transaction (key `reminder:<appointment id>`,
     at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
@@ -108,7 +109,10 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     back; one whose new time has passed goes at once; one already sent is never sent again): after `reminderHours`
     changed (the event `plugins.plugin.settings-changed`, heard in `on` with the `subscribe` capability) and after a location was removed (its appointments' reminders no
     longer name it; locations cannot be renamed). Capability `notify: { channels: ['email'] }`
-    (Notify).
+    (Notify). SHADE decides a reminder's channels when it goes (decision 0049 point 9.6): the ones the visitor chose
+    on their account, email while they chose nothing, falling back to email when a chosen one can't take it. A
+    signed-in visitor sees and chooses them through `/my/reminders` (`notifyChoices`, `chooseNotifyChannels`: only
+    their own, among the channels this plugin declares; email is the only one so far).
   - `server/appointments.sql.ts`, `migrations/0000_appointments.sql` (one baseline since 17 November 2026): the tables.
   - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
 - API routes (`server/routes.ts`; admin routes use the session or a token, plugin off = 404):
@@ -125,6 +129,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 | `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
 | `POST /api/v1/user/appointments/staff/cancel` (`{ id }`, was `/staff/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `staffCancel` → `{ ok: true }` |
 | `POST /api/v1/user/appointments/staff/members` | visitor, `staff.assign`, 20 / min | `changeStaff` → `{ ok: true }` |
+| `GET /api/v1/user/appointments/my/reminders` | visitor | `notifyChoices` → `{ channels }`: each channel the reminders can take (`name`, `chosen`, `ready`) |
+| `PUT /api/v1/user/appointments/my/reminders` | visitor | `chooseNotifyChannels` with `{ channels }`, the visitor's own choice (rate limited 10 per 10 minutes) → `{ channels }` |
 | `GET /api/v1/user/appointments/my/appointments` | visitor | `myAppointments` → `{ appointments }`, those booked with the account's address from today, each with its location's name, `canceled` and whether they may `cancel` it |
 | `POST /api/v1/user/appointments/my/cancel` (`{ id }`) | visitor, 10 / 10 min | `myCancel` → `{ ok: true }`; the visitor and the business are emailed, as with the cancel link |
 | `GET /api/plugins/appointments/locations` | `appointments.read` | `listLocations` |
@@ -158,6 +164,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   planned reminders when their hours change…" (moved with the hours through `plugins.plugin.settings-changed`, which SHADE delivers on its worker as the
   plugin itself (SHADE decision 0051; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
+- `plugins/appointments/test/server/service.test.ts`: "lets a signed-in visitor choose their reminders' channels, only their
+  own, and the reminder goes through them" (email chosen while nothing is, a channel not offered and someone else's
+  request refused, `sent_via` on the reminder).
 - `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
 - `plugins/appointments/test/server/service.test.ts`: "holds no time until the visitor confirms…" (pending: no time,
   no list, no reminder, one email with the link and without the typed name; a wrong token or the cancel token refused;
