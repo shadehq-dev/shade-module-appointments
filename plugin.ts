@@ -49,11 +49,11 @@ export default definePlugin({
   contributes: { website: { starters: STARTERS } },
 
   // User roles (SHADE decision 0011): given per location by an admin on the user's screen; a manager gives and takes
-  // staff in their own location.
+  // staff in their own location (`users.roles.give`, SHADE decision 0050).
   users: {
     roles: {
       staff: { scope: 'locations', can: ['bookings.read', 'bookings.manage'] },
-      manager: { scope: 'locations', includes: ['staff'], can: ['staff.assign'], canGive: ['staff'] }
+      manager: { scope: 'locations', includes: ['staff'], can: ['staff.assign', { ability: 'users.roles.give', roles: ['staff'] }] }
     }
   },
 
