@@ -84,15 +84,27 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - Confirm by email (security review S5): `book` stores a booking from the site as `pending` (no calendar booking,
     `booking_id` empty; refused with CONFLICT `appointments.errors.timeTaken` when the time is not free now) and
     emails the visitor a confirm link (`notifyPending`: when, the site's name and the link, nothing the visitor typed).
-    `confirmOwnAppointment` checks the link's token (`confirmToken`, the vault's keyed hash of
-    `appointment-confirm|<id>`, checked with `ctx.vault.hashMatches` in constant time against `APP_SECRET` and
-    `APP_SECRET_PREVIOUS`, so links sent before SHADE's secret was changed keep working; the cancel link alike), then
+    The link is SHADE's signed link (decision 0055 point 7.8, batch EB3): `issueLink` with the purpose
+    `appointment-confirm`, the appointment as its subject, the contact it is sent to, one use and a day's life; SHADE
+    keeps only its keyed hash, checks it, and following it confirms the contact (decision 0053 point 6.3).
+    `confirmOwnAppointment` gets what SHADE opened (`OpenedLink`: the appointment's id, the uses left, `use`), then
     takes the time with `reserveSlot` (the calendar's lock) and confirms, audits (`appointments.confirm`) and plans the reminder in one transaction, holding the
     location (`for key share`, concurrency pass A2); then the visitor's confirmation with the cancel link and the
-    business's notification go out. A time taken meanwhile, or one that has started, is `gone`; a link older than
+    business's notification go out, with the cancel and reschedule links. A time taken meanwhile, or one that has started, is `gone`; a link older than
     `CONFIRM_WITHIN_MS` (an hour) is `expired`: the visitor books again. Pending bookings are left out of every list,
     count, cancel and reminder, and the retention kind `appointments` deletes them an hour after they were made (the
-    retention job runs hourly). `server/confirm-page.ts` is the link's page (`linkPage` from `cancel-page.ts`).
+    retention job runs hourly).
+  - The visitor's links (`server/links.ts`, the manifest part `links`): the purposes `appointment-confirm`,
+    `appointment-cancel` and `appointment-reschedule`, each a `view` (looking, `{ look: true }`) and a `redeem` (the
+    button), answering SHADE's `LinkView` with this plugin's words in the language booked in, never HTML. SHADE serves
+    them on its own link page (`/api/v1/user/links`) or the frontend's links page (Settings, Other frontends).
+  - Reschedule (moved here from BK3): `rescheduleOwnAppointment` offers the free times of the next 14 days (60 at most,
+    the current one left out) as the link's one choice; pressing the button takes the new time under the calendar's
+    lock (`reserveSlot`, CONFLICT → `gone`, the link still works), frees the old one, uses the link (one move per link)
+    and plans the reminder again in one transaction, audited `appointments.reschedule-own`; then the visitor gets the
+    confirmation of the new time with new links and the `.ics` (the same UID, a higher SEQUENCE: seconds since 2026),
+    and the business hears what moved where (`notifyRescheduled`). The slot move is today's calendar bookings; it moves
+    onto holds with E1b.
   - `server/service.ts`: `listSlots`, `book`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
     `updateOpeningHours`, `upcomingCount`, `calendarOf`, `recipientsOf`; locations: `listLocations`,
     `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
@@ -125,10 +137,6 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 |---|---|---|
 | `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent, consentText }` |
 | `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }`: a pending booking and an email with its confirm link |
-| `GET /api/v1/user/appointments/confirm?id&token` | public, 30 / 10 min / IP | `confirmOwnAppointment` (look): a page showing the appointment and a button, so a mail scanner opening the link confirms nothing (a link that does not work: 404, in the site's default language) |
-| `POST /api/v1/user/appointments/confirm?id&token` | public, 10 / 10 min / IP | `confirmOwnAppointment`: confirms, or says the time is gone or the link expired, and answers a page |
-| `GET /api/v1/user/appointments/cancel?id&token` | public, 30 / 10 min / IP | `cancelOwnAppointment` (look): a page showing the appointment and a button (a link that does not work: 404, in the site's default language) |
-| `POST /api/v1/user/appointments/cancel?id&token` | public, 10 / 10 min / IP | `cancelOwnAppointment`: cancels and answers a page |
 | `GET /api/v1/user/appointments/staff/locations` | visitor | `staffLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
 | `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
 | `POST /api/v1/user/appointments/staff/cancel` (`{ id }`, was `/staff/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `staffCancel` → `{ ok: true }` |
@@ -173,10 +181,13 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   request refused, `sent_via` on the reminder).
 - `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
 - `plugins/appointments/test/server/service.test.ts`: "holds no time until the visitor confirms…" (pending: no time,
-  no list, no reminder, one email with the link and without the typed name; a wrong token or the cancel token refused;
-  look, confirm, a second click) and "tells a visitor whose time was taken meanwhile to book again…" (`gone`,
-  `expired` after an hour, removed by retention). The other tests book through `booked`, which confirms as the
-  visitor does. `confirm-page.test.ts`: the confirm link's page (unit).
+  no list, no reminder, one email with the link and without the typed name; a wrong token or another purpose's
+  refused; look, confirm, a second click; the confirmation's cancel and reschedule links) and "tells a visitor whose
+  time was taken meanwhile to book again…" (`gone`, `expired` after an hour, removed by retention); the cancel link,
+  a started appointment, and "lets visitors move their own appointment…" (the times offered, a time not free, the move,
+  the reminder, both emails, one move per link). Links are followed with the testing entry's `openLink` and
+  `followLink`, as SHADE's page does. The other tests book through `booked`, which confirms as the visitor does.
+  `links.test.ts`: the links' views (unit).
 - `plugins/appointments/test/server/service.test.ts` (Postgres integration):
   a confirmed booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
   (reply-to the visitor) and takes the time, a second booking of it is CONFLICT; honeypot and too-fast bookings
@@ -233,10 +244,10 @@ Facts the guide used to give, kept here for developers.
   `ensureCalendar(ctx, 'default', 'Appointments')`, created closed the first time it is needed.
 - Emails go through the email service with kind `appointments`; the visitor's language is Dutch for `nl*` locales,
   English otherwise; line breaks are removed from values that end up in email headers.
-- Visitor cancel (`cancelOwnAppointment`): the link is `<user URL>/api/v1/user/appointments/cancel?id=…&token=…`; the
-  token is a keyed hash of the appointment id (the vault's key, nothing extra stored), compared in constant time; a
-  wrong link answers 404; posting cancels and frees the time in one transaction, audited `appointments.cancel-own`;
-  rate limits 30 views and 10 cancels per 10 minutes per IP. Staff routes: 60 requests a minute per visitor.
+- Visitor cancel (`cancelOwnAppointment`): SHADE's signed link (`appointment-cancel`, working until the appointment
+  starts); a wrong link answers SHADE's page for links that do not work (404); posting cancels, uses the link and frees
+  the time in one transaction, audited `appointments.cancel-own`; SHADE's rate limits, 30 views and 10 uses per 10
+  minutes per IP. Staff routes: 60 requests a minute per visitor.
 - `cancelAppointment` and `staffCancel` refuse (CONFLICT) an appointment that has started, like the visitor's own cancel (`past`); the admin page and the staff route's `cancel` flag leave the button out for it.
 - `cancelAppointment` sets `status` `canceled` with `canceled_at`, audits `appointments.manage` and frees the calendar
   slot in one transaction, then emails; an already canceled one is returned unchanged without email; an unknown id is

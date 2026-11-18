@@ -34,7 +34,8 @@ const WORDS = {
     eventSummary: (site: string) => `Afspraak bij ${site}`,
     calendarFile: 'afspraak.ics',
     reminderSubject: (site: string) => `Herinnering: je afspraak bij ${site}`,
-    reminder: (name: string, when: string, site: string, location?: string, cancelUrl?: string) => [`Beste ${name},`, '', `Een herinnering aan je afspraak bij ${site}:`, '', when, ...(location ? [`Locatie: ${location}`] : []), '', ...(cancelUrl ? ['Kun je niet? Annuleer je afspraak hier:', cancelUrl, '', 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.'] : ['Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'])],
+    reminder: (name: string, when: string, site: string, location: string | undefined, change: string) => [`Beste ${name},`, '', `Een herinnering aan je afspraak bij ${site}:`, '', when, ...(location ? [`Locatie: ${location}`] : []), '', change],
+    moved: (name: string, from: string, to: string) => `${name} heeft de afspraak van ${from} verzet naar ${to}.`,
     cancel: (name: string, when: string, site: string) => [`Beste ${name},`, '', `Je afspraak bij ${site} op ${when} is geannuleerd.`, '', 'Antwoord op deze e-mail als je een nieuwe afspraak wilt maken.']
   },
   en: {
@@ -45,17 +46,35 @@ const WORDS = {
     eventSummary: (site: string) => `Appointment at ${site}`,
     calendarFile: 'appointment.ics',
     reminderSubject: (site: string) => `Reminder: your appointment at ${site}`,
-    reminder: (name: string, when: string, site: string, location?: string, cancelUrl?: string) => [`Dear ${name},`, '', `A reminder of your appointment at ${site}:`, '', when, ...(location ? [`Location: ${location}`] : []), '', ...(cancelUrl ? ['Can\'t make it? Cancel your appointment here:', cancelUrl, '', 'Or reply to this email and we will find another time.'] : ['Can\'t make it? Reply to this email and we will find another time.'])],
+    reminder: (name: string, when: string, site: string, location: string | undefined, change: string) => [`Dear ${name},`, '', `A reminder of your appointment at ${site}:`, '', when, ...(location ? [`Location: ${location}`] : []), '', change],
+    moved: (name: string, from: string, to: string) => `${name} moved their appointment of ${from} to ${to}.`,
     cancel: (name: string, when: string, site: string) => [`Dear ${name},`, '', `Your appointment at ${site} on ${when} is canceled.`, '', 'Reply to this email if you would like another appointment.']
   }
 }
 
 const wordsFor = (locale: string | null) => (locale?.startsWith('nl') ? WORDS.nl : WORDS.en)
 
-/** The paragraph of the confirmation about cancelling: with the visitor's own link when there is one (the `{cancel}` placeholder). */
-const cancelParagraph = (dutch: boolean, cancelUrl?: string): string => (dutch
-  ? (cancelUrl ? `Kun je niet? Annuleer je afspraak hier:\n${cancelUrl}\n\nOf antwoord op deze e-mail, dan maken we een nieuwe afspraak.` : 'Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.')
-  : (cancelUrl ? `Can't make it? Cancel your appointment here:\n${cancelUrl}\n\nOr reply to this email and we will find another time.` : 'Can\'t make it? Reply to this email and we will find another time.'))
+/** The visitor's own links to change the appointment, when there are (SHADE's signed links, decision 0055 point 7.8). */
+export interface ChangeLinks { cancelUrl?: string, rescheduleUrl?: string }
+
+/**
+ * The paragraph of the confirmation and the reminder about changing the appointment (the `{cancel}` placeholder): the
+ * visitor's own links to move or cancel it when there are, and replying always works.
+ */
+export function changeParagraph(dutch: boolean, links: ChangeLinks): string {
+  const lines = dutch
+    ? [
+        ...(links.rescheduleUrl ? ['Kun je niet? Verzet je afspraak hier:', links.rescheduleUrl, ''] : []),
+        ...(links.cancelUrl ? [links.rescheduleUrl ? 'Of annuleer hem hier:' : 'Kun je niet? Annuleer je afspraak hier:', links.cancelUrl, ''] : []),
+        links.cancelUrl || links.rescheduleUrl ? 'Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.' : 'Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak.'
+      ]
+    : [
+        ...(links.rescheduleUrl ? ['Can\'t make it? Move your appointment here:', links.rescheduleUrl, ''] : []),
+        ...(links.cancelUrl ? [links.rescheduleUrl ? 'Or cancel it here:' : 'Can\'t make it? Cancel your appointment here:', links.cancelUrl, ''] : []),
+        links.cancelUrl || links.rescheduleUrl ? 'Or reply to this email and we will find another time.' : 'Can\'t make it? Reply to this email and we will find another time.'
+      ]
+  return lines.join('\n')
+}
 
 /**
  * The appointment as an `.ics` attachment (BK5): `PUBLISH` with the confirmation, `CANCEL` with the cancellation, the
@@ -88,14 +107,14 @@ export function calendarAttachment(
  */
 export function reminderMessage(
   appointment: Pick<Appointment, 'start' | 'end' | 'name' | 'email'> & { locale: string | null },
-  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string, cancelUrl?: string, location?: string }
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string, location?: string } & ChangeLinks
 ): NotificationMessage {
   const locale = appointment.locale ?? context.defaultLocale
   const words = wordsFor(locale)
   return {
     to: { email: appointment.email },
     subject: words.reminderSubject(context.siteName),
-    text: words.reminder(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName, context.location && oneLine(context.location), context.cancelUrl).join('\n'),
+    text: words.reminder(oneLine(appointment.name), whenText(appointment, context.timeZone, locale), context.siteName, context.location && oneLine(context.location), changeParagraph(locale.startsWith('nl'), context)).join('\n'),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   }
 }
@@ -127,24 +146,9 @@ export async function notifyPending(
 export async function notifyBooked(
   ctx: ServiceContext,
   appointment: Appointment & { locale: string | null },
-  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string, cancelUrl?: string }
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string } & ChangeLinks
 ): Promise<void> {
-  const locale = appointment.locale ?? context.defaultLocale
-  const when = whenText(appointment, context.timeZone, locale)
-  // The wording is the admin's to edit (the Messages screen, `appointments.booking-confirmation`); the `.ics` is always attached.
-  const { subject, text } = await composePluginEmail(ctx, 'booking-confirmation', locale, {
-    name: oneLine(appointment.name),
-    siteName: context.siteName,
-    when,
-    cancel: cancelParagraph(locale.startsWith('nl'), context.cancelUrl)
-  })
-  await sendEmail(ctx, {
-    to: [appointment.email],
-    subject,
-    text,
-    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {}),
-    attachments: [calendarAttachment(appointment, context, 'PUBLISH')]
-  })
+  await sendConfirmation(ctx, appointment, context)
   // The business's notification, in each recipient's own language (decision 0018).
   await sendEmailInLanguages(ctx, context.recipients, (language) => {
     const dutch = language === 'nl'
@@ -165,6 +169,49 @@ export async function notifyBooked(
       ].join('\n'),
       replyTo: appointment.email
     }
+  })
+}
+
+/**
+ * The visitor's confirmation of their appointment as it is now, with the links to change it; the wording is the
+ * admin's to edit (the Messages screen, `appointments.booking-confirmation`), and the `.ics` is always attached: after a
+ * move, the same event at its new time, which the visitor's calendar updates.
+ */
+async function sendConfirmation(
+  ctx: ServiceContext,
+  appointment: Appointment & { locale: string | null },
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string } & ChangeLinks
+): Promise<void> {
+  const locale = appointment.locale ?? context.defaultLocale
+  const { subject, text } = await composePluginEmail(ctx, 'booking-confirmation', locale, {
+    name: oneLine(appointment.name),
+    siteName: context.siteName,
+    when: whenText(appointment, context.timeZone, locale),
+    cancel: changeParagraph(locale.startsWith('nl'), context)
+  })
+  await sendEmail(ctx, {
+    to: [appointment.email],
+    subject,
+    text,
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {}),
+    attachments: [calendarAttachment(appointment, context, 'PUBLISH')]
+  })
+}
+
+/**
+ * A visitor moved their appointment with their reschedule link: they get the confirmation of the new time (with new
+ * links), and the business hears what moved where, in each recipient's language.
+ */
+export async function notifyRescheduled(
+  ctx: ServiceContext,
+  appointment: Appointment & { locale: string | null },
+  before: Pick<Appointment, 'start' | 'end'>,
+  context: { siteName: string, recipients: string[], timeZone: string, defaultLocale: string } & ChangeLinks
+): Promise<void> {
+  await sendConfirmation(ctx, appointment, context)
+  await sendEmailInLanguages(ctx, context.recipients, (language) => {
+    const line = wordsFor(language).moved(oneLine(appointment.name), whenText(before, context.timeZone, language), whenText(appointment, context.timeZone, language))
+    return { subject: line, text: line, replyTo: appointment.email }
   })
 }
 

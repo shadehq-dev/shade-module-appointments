@@ -1,13 +1,13 @@
 import { and, desc, eq, gte, inArray } from 'drizzle-orm'
 import { contactEmail, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { appointmentsBookings } from '../server/appointments.sql.ts'
-import { book, cancelAppointment, confirmOwnAppointment, confirmToken, listSlots } from '../server/service.ts'
+import { book, cancelAppointment, confirmOwnAppointment, listSlots } from '../server/service.ts'
 
 /*
  * Development only: sample bookings for a local instance's screenshots (the SHADE workspace's `pnpm screenshots:sample`).
  * Never imported by plugin.ts, so not in the plugin's package. Each booking goes the way a visitor's goes, through the
- * plugin's own services: booked in a free time (`book`), confirmed with the token its email would carry
- * (`confirmOwnAppointment`), and a few canceled by the business (`cancelAppointment`). No row is written directly.
+ * plugin's own services: booked in a free time (`book`), confirmed as its link does (`confirmOwnAppointment`, the link
+ * taken as used: a sample's contact stays unconfirmed), and a few canceled by the business (`cancelAppointment`). No row is written directly.
  * Every name is made up (`example.org`).
  */
 
@@ -68,7 +68,7 @@ export async function seedSampleBookings(ctx: ServiceContext, now = new Date()):
       .where(and(eq(email, visitor.email), eq(appointmentsBookings.startsAt, new Date(time.start)), eq(appointmentsBookings.status, 'pending')))
       .orderBy(desc(appointmentsBookings.createdAt)).limit(1)
     if (!row) throw new Error(`The booking of ${visitor.name} was not stored`)
-    const confirmed = await confirmOwnAppointment(ctx, { id: row.id, token: confirmToken(ctx, row.id) ?? '' }, {}, now)
+    const confirmed = await confirmOwnAppointment(ctx, { subject: row.id, left: 1, use: async () => true }, {}, now)
     if (confirmed.outcome !== 'done') throw new Error(`The booking of ${visitor.name} was not confirmed: ${confirmed.outcome}`)
     booked++
     if (visitor.cancel) {

@@ -5,6 +5,7 @@ import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
 import { appointmentsTools } from './server/mcp.ts'
 import { EMAIL_TEMPLATES } from './server/email-templates.ts'
+import { LINK_PURPOSES } from './server/links.ts'
 import { routes } from './server/routes.ts'
 import { slotsSocket } from './server/sockets.ts'
 import { STARTERS } from './server/starters.ts'
@@ -46,6 +47,8 @@ export default definePlugin({
   emailTemplates: EMAIL_TEMPLATES,
 
   server: { routes },
+  // The visitor's confirm, cancel and reschedule links: SHADE's signed links, with this plugin's words (decision 0055 point 7.8).
+  links: { purposes: LINK_PURPOSES },
 
   // A changed reminder time moves the reminders still waiting (0 calls them off).
   on: {

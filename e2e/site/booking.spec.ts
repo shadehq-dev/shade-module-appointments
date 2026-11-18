@@ -77,10 +77,10 @@ test('a visitor books a free time, and is asked to confirm it by email (security
 
 test('a confirm link that does not work says so, without confirming anything', async ({ page }) => {
   const { api } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string }
-  const answer = await page.goto(`${api}/api/v1/user/appointments/confirm?id=00000000-0000-4000-8000-000000000001&token=not-the-token`)
+  // SHADE's page for signed links (decision 0055 point 7.8), in the site's language: nothing tells what the link was for.
+  const answer = await page.goto(`${api}/api/v1/user/links?owner=appointments&purpose=appointment-confirm&token=not-the-token`)
   expect(answer!.status()).toBe(404)
-  await expect(page.getByRole('heading', { name: 'Afspraak bevestigen' })).toBeVisible()
-  await expect(page.getByText('Deze link werkt niet.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Deze link werkt niet' })).toBeVisible()
   await expect(page.getByRole('button')).toHaveCount(0)
   await expectAccessible(page)
 })

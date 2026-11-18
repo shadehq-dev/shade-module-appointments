@@ -72,8 +72,13 @@ export function foldLine(line: string): string {
 
 /**
  * The appointment as an `.ics` file: `PUBLISH` when it is booked (an event to add, not an invitation to answer),
- * `CANCEL` when it is canceled, with the same UID and a higher SEQUENCE, so the calendar removes it. `now`: DTSTAMP.
+ * `CANCEL` when it is canceled, with the same UID, so the calendar removes it, or moves it when a later `PUBLISH` gives a
+ * new time (a reschedule). `now`: DTSTAMP. SEQUENCE is the seconds from 2026 to `now`, so every later message about the
+ * appointment has a higher one than every earlier, without anything stored.
  */
+/** The SEQUENCE of a message sent at `now`: whole seconds since the start of 2026, never below 0. */
+export const sequenceAt = (now: Date): number => Math.max(0, Math.floor((now.getTime() - Date.UTC(2026, 0, 1)) / 1000))
+
 export function appointmentCalendar(event: CalendarEvent, method: 'PUBLISH' | 'CANCEL', now = new Date()): string {
   const cancel = method === 'CANCEL'
   const organizer = event.organizer.email
@@ -90,7 +95,7 @@ export function appointmentCalendar(event: CalendarEvent, method: 'PUBLISH' | 'C
     `DTSTAMP:${utcStamp(now)}`,
     `DTSTART:${utcStamp(event.start)}`,
     `DTEND:${utcStamp(event.end)}`,
-    `SEQUENCE:${cancel ? 1 : 0}`,
+    `SEQUENCE:${sequenceAt(now)}`,
     `STATUS:${cancel ? 'CANCELLED' : 'CONFIRMED'}`,
     `SUMMARY:${escapeText(event.summary)}`,
     ...(event.location ? [`LOCATION:${escapeText(event.location)}`] : []),

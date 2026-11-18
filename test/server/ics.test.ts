@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appointmentCalendar, escapeText, foldLine, utcStamp, type CalendarEvent } from '../../server/ics.ts'
+import { appointmentCalendar, escapeText, foldLine, sequenceAt, type CalendarEvent, utcStamp } from '../../server/ics.ts'
 import { calendarAttachment } from '../../server/notify.ts'
 
 const event: CalendarEvent = {
@@ -69,7 +69,8 @@ describe('appointmentCalendar', () => {
       'DTSTAMP:20261001T123456Z',
       'DTSTART:20261019T070000Z',
       'DTEND:20261019T073000Z',
-      'SEQUENCE:0',
+      // Seconds from 2026 to DTSTAMP: 1 October 2026, 12:34:56 UTC.
+      `SEQUENCE:${(Date.UTC(2026, 9, 1, 12, 34, 56) - Date.UTC(2026, 0, 1)) / 1000}`,
       'STATUS:CONFIRMED',
       'SUMMARY:Afspraak bij Voorbeeld',
       'LOCATION:Voorbeeld\\, Noord',
@@ -81,10 +82,11 @@ describe('appointmentCalendar', () => {
   })
 
   it('calls the same event off: CANCEL, the same UID, a higher SEQUENCE and the attendee', () => {
-    const lines = unfold(appointmentCalendar(event, 'CANCEL', now))
+    const lines = unfold(appointmentCalendar(event, 'CANCEL', new Date(now.getTime() + 1000)))
     expect(lines).toContain('METHOD:CANCEL')
     expect(lines).toContain(`UID:${event.id}`)
-    expect(lines).toContain('SEQUENCE:1')
+    // Any later message outranks the earlier ones: a cancel, or a move to a new time.
+    expect(lines).toContain(`SEQUENCE:${sequenceAt(now) + 1}`)
     expect(lines).toContain('STATUS:CANCELLED')
     expect(lines).toContain('ATTENDEE:mailto:ann@example.org')
   })

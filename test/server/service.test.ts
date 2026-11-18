@@ -24,7 +24,8 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
-  createVault,
+  followLink,
+  openLink,
   testInstance,
   userRouteContext,
   type EmailDriver,
@@ -37,10 +38,8 @@ import {
   book,
   cancelAppointment,
   cancelOwnAppointment,
-  cancelToken,
   changeStaff,
   confirmOwnAppointment,
-  confirmToken,
   createLocation,
   deleteLocation,
   getOpeningHours,
@@ -111,11 +110,22 @@ describe('appointments', () => {
    * then holds the emails sent on confirming.
    */
   async function booked(ctx: ServiceContext, input: Parameters<typeof book>[1], meta: { ip: string | null }) {
-    const answer = await book(ctx, input, meta)
-    const [row] = await test.db.select().from(appointmentsBookings).where(and(eq(appointmentsBookings.status, 'pending'), eq(bookingEmail, input.email.toLowerCase()))).orderBy(desc(appointmentsBookings.createdAt))
     sent = []
-    expect((await confirmOwnAppointment(ctx, { id: row!.id, token: confirmToken(ctx, row!.id)! })).outcome).toBe('done')
+    const answer = await book(ctx, input, meta)
+    const link = sent.length ? linkIn(sent.at(-1)!.text, 'confirm') : undefined
+    sent = []
+    if (link) expect(await followLink(ctx, link)).toMatchObject({ status: 'closed', text: [expect.stringMatching(/staat vast|is booked/)] })
     return answer
+  }
+
+  /**
+   * A visitor's link in a message (SHADE's signed link, decision 0055 point 7.8): on SHADE's link page, as the test
+   * instance has no frontend with a links page.
+   */
+  function linkIn(text: string, kind: 'confirm' | 'cancel' | 'reschedule'): string {
+    const found = new RegExp(`https?://\\S+/api/v1/user/links\\?owner=appointments&purpose=appointment-${kind}&token=[\\w-]+`).exec(text)?.[0]
+    if (!found) throw new Error(`No ${kind} link in: ${text}`)
+    return found
   }
 
   it('keeps the booking when the free times cannot be announced, and says so in the error log as a warning, once as a group', async () => {
@@ -188,56 +198,64 @@ describe('appointments', () => {
     expect(await listAppointments(context('editor'), { all: true })).toEqual([])
     expect(await test.db.select().from(tables.notifications)).toEqual([])
     // Only the visitor's email, with the link, and without the name typed in the form.
-    const token = confirmToken(visitor, stored!.id)!
     expect(sent.map(message => message.to)).toEqual([['ann@example.org']])
     expect(sent[0]!.subject).toBe('Bevestig je afspraak bij Kapsalon Zuid')
-    expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/confirm?id=${stored!.id}&token=${token}`)
+    const confirm = linkIn(sent[0]!.text, 'confirm')
+    expect(confirm.startsWith('https://example.org/api/v1/user/links?owner=appointments&purpose=appointment-confirm&token=')).toBe(true)
     expect(sent[0]!.text).not.toContain('Mallory')
     expect(sent[0]!.text).not.toContain('evil.example')
 
-    // A wrong token (the cancel link's too), then a look (the page with the button), then the confirmation.
-    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
-    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token: cancelToken(visitor, stored!.id)! })).outcome).toBe('invalid')
-    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('pending')
-    // Booking proves nothing about the address; following the link does, and confirms its contact (SHADE decision 0053).
+    // A wrong token, another purpose's token, then a look (the page with the button), then the confirmation.
+    expect(await openLink(visitor, confirm.replace(/token=[\w-]+/, 'token=wrong'))).toMatchObject({ status: 'invalid' })
+    expect(await openLink(visitor, confirm.replace('appointment-confirm', 'appointment-cancel'))).toMatchObject({ status: 'invalid' })
+    expect(await openLink(visitor, confirm)).toMatchObject({ status: 'open', language: 'nl', title: 'Afspraak bevestigen', action: { button: 'Afspraak bevestigen' } })
+    // Booking proves nothing about the address; following the link does, and SHADE confirms its contact (decision 0053).
     const contactOf = async () => (await test.db.select().from(tables.contacts).where(eq(tables.contacts.id, stored!.contactId)))[0]!
     expect((await contactOf()).confirmedAt).toBeNull()
     sent = []
-    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
+    expect(await followLink(visitor, confirm)).toMatchObject({ status: 'closed', text: [expect.stringContaining('staat vast')] })
     const [confirmed] = await test.db.select().from(appointmentsBookings)
     expect(confirmed).toMatchObject({ status: 'confirmed', bookingId: expect.any(String) })
     expect(await contactOf()).toMatchObject({ email: 'ann@example.org', confirmedAt: expect.any(Date), accountId: null })
     expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!.start).not.toBe(slot.start)
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
-    expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${cancelToken(visitor, stored!.id)}`)
+    // The confirmation carries the links to move or cancel it.
+    expect(await openLink(visitor, linkIn(sent[0]!.text, 'cancel'))).toMatchObject({ status: 'open', title: 'Afspraak annuleren' })
+    expect(await openLink(visitor, linkIn(sent[0]!.text, 'reschedule'))).toMatchObject({ status: 'open', title: 'Afspraak verzetten' })
     expect(await test.db.select().from(tables.notifications)).toMatchObject([{ key: `reminder:${stored!.id}`, status: 'scheduled' }])
     expect(await listAppointments(context('editor'))).toMatchObject([{ id: stored!.id, status: 'confirmed' }])
-    // A second click says it is confirmed already, without emailing again.
+    // The link is used: a second look and a second click say it is confirmed already, without emailing again.
     sent = []
-    expect((await confirmOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('confirmed')
+    expect(await openLink(visitor, confirm)).toMatchObject({ status: 'closed', text: ['Deze afspraak is al bevestigd.'] })
+    expect(await followLink(visitor, confirm)).toMatchObject({ status: 'closed', text: ['Deze afspraak is al bevestigd.'] })
     expect(sent).toEqual([])
   })
 
   it('tells a visitor whose time was taken meanwhile to book again, and lets a link run out after an hour (security review S5)', async () => {
     await open()
     const slot = await firstSlot()
+    sent = []
     await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
     await book(context(null), { start: slot.start, fullName: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })
+    const [annLink, bobLink] = sent.map(message => linkIn(message.text, 'confirm'))
     const rows = await bookingRows()
     const ann = rows.find(row => row.email === 'ann@example.org')!
-    const bob = rows.find(row => row.email === 'bob@example.org')!
-    expect((await confirmOwnAppointment(context(null), { id: bob.id, token: confirmToken(context(null), bob.id)! })).outcome).toBe('done')
+    expect(await followLink(context(null), bobLink!)).toMatchObject({ status: 'closed' })
     sent = []
-    expect((await confirmOwnAppointment(context(null), { id: ann.id, token: confirmToken(context(null), ann.id)! })).outcome).toBe('gone')
+    expect(await followLink(context(null), annLink!)).toMatchObject({ status: 'closed', text: [expect.stringContaining('niet meer vrij')] })
     expect(sent).toEqual([])
     expect((await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, ann.id)))[0]).toMatchObject({ status: 'pending', bookingId: null })
 
-    // A link older than an hour no longer confirms; the retention job removes the pending booking after that hour.
+    // A booking older than an hour can no longer be confirmed (its link says so for a day); the retention job removes it.
     const next = await firstSlot()
+    sent = []
     await book(context(null), { start: next.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
+    const casLink = linkIn(sent[0]!.text, 'confirm')
     const [cas] = await bookingRows().where(eq(bookingEmail, 'cas@example.org'))
     const later = new Date(cas!.createdAt.getTime() + 61 * 60_000)
-    expect((await confirmOwnAppointment(context(null), { id: cas!.id, token: confirmToken(context(null), cas!.id)! }, {}, later)).outcome).toBe('expired')
+    await test.db.update(appointmentsBookings).set({ createdAt: new Date(cas!.createdAt.getTime() - 61 * 60_000) }).where(eq(appointmentsBookings.id, cas!.id))
+    expect(await followLink(context(null), casLink)).toMatchObject({ status: 'closed', text: [expect.stringContaining('verlopen')] })
+    await test.db.update(appointmentsBookings).set({ createdAt: cas!.createdAt }).where(eq(appointmentsBookings.id, cas!.id))
     expect((await firstSlot()).start).toBe(next.start)
     await purgeExpired(context(), new Date(cas!.createdAt.getTime() + 59 * 60_000))
     expect((await bookingRows()).map(row => row.email).sort()).toEqual(['ann@example.org', 'bob@example.org', 'cas@example.org'])
@@ -303,54 +321,85 @@ describe('appointments', () => {
     }
   })
 
-  // Rotating APP_SECRET (SHADE's decision 0003 point 12): the links in emails already sent are hashes with the old secret.
-  it('keeps the confirm and cancel links sent before APP_SECRET changed working while the old one is in APP_SECRET_PREVIOUS', async () => {
-    await open()
-    const slot = await firstSlot()
-    const before = context(null)
-    await book(before, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
-    const [stored] = await test.db.select().from(appointmentsBookings)
-    const confirm = confirmToken(before, stored!.id)!
-    const cancel = cancelToken(before, stored!.id)!
-    const NEW = 'the-app-secret-after-the-rotation-of-it'
-    // The test instance's vault is made from this secret (the testing entry's `createVault`).
-    const OLD = 'a-test-secret-that-is-long-enough-to-use'
-    const rotated = Object.create(before, { vault: { value: createVault(NEW, 'shade:secrets', [OLD]) } }) as ServiceContext
-    const replaced = Object.create(before, { vault: { value: createVault(NEW) } }) as ServiceContext
-    expect(confirmToken(rotated, stored!.id)).not.toBe(confirm)
-    expect((await confirmOwnAppointment(replaced, { id: stored!.id, token: confirm })).outcome).toBe('invalid')
-    expect((await confirmOwnAppointment(rotated, { id: stored!.id, token: confirm })).outcome).toBe('done')
-    expect((await cancelOwnAppointment(replaced, { id: stored!.id, token: cancel }, { look: true })).outcome).toBe('invalid')
-    expect((await cancelOwnAppointment(rotated, { id: stored!.id, token: cancel }, { look: true })).outcome).toBe('confirmed')
-    // A link made now carries the new secret's hash, and still not the other purpose's.
-    expect((await cancelOwnAppointment(replaced, { id: stored!.id, token: cancelToken(rotated, stored!.id)! }, { look: true })).outcome).toBe('confirmed')
-    expect((await cancelOwnAppointment(rotated, { id: stored!.id, token: confirm }, { look: true })).outcome).toBe('invalid')
-  })
-
   it('lets visitors cancel their own appointment with the link from their confirmation', async () => {
     await open()
     const slot = await firstSlot()
     const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
-    await booked(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
-    const [stored] = await test.db.select().from(appointmentsBookings)
-    const token = cancelToken(visitor, stored!.id)!
-    // The confirmation holds the link, on the user API.
-    expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${token}`)
-
-    // A link that does not work still answers in the site's language: nothing tells which the visitor booked in.
-    expect(await cancelOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).toEqual({ outcome: 'invalid', locale: (await readSiteSettings(test.db)).languages.default })
-    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('confirmed')
     sent = []
-    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
+    await book(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    const confirm = linkIn(sent[0]!.text, 'confirm')
+    // A pending booking was never sent a cancel link; one made for it would not work either.
+    sent = []
+    await followLink(visitor, confirm)
+    const cancel = linkIn(sent[0]!.text, 'cancel')
+
+    // A link that does not work answers in the site's language: nothing tells which the visitor booked in.
+    expect(await openLink(visitor, cancel.replace(/token=[\w-]+/, 'token=wrong'))).toMatchObject({ status: 'invalid', language: (await readSiteSettings(test.db)).languages.default })
+    expect(await openLink(visitor, cancel)).toMatchObject({ status: 'open', action: { button: 'Afspraak annuleren' } })
+    sent = []
+    expect(await followLink(visitor, cancel)).toMatchObject({ status: 'closed', text: [expect.stringContaining('is geannuleerd')] })
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
     expect(sent[1]!.text).toContain('Ann de Vries heeft de afspraak van')
     // The time is free again, and a second click says so.
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
-    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('canceled')
-    // Once it has started, the link no longer cancels.
-    const later = new Date(new Date(slot.start).getTime() + 60_000)
-    await test.db.update(appointmentsBookings).set({ status: 'confirmed' })
-    expect((await cancelOwnAppointment(visitor, { id: stored!.id, token }, {}, later)).outcome).toBe('past')
+    expect(await followLink(visitor, cancel)).toMatchObject({ status: 'closed', text: ['Deze afspraak is al geannuleerd.'] })
+  })
+
+  it('stops cancelling once the appointment has started', async () => {
+    await open()
+    const slot = await firstSlot()
+    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    sent = []
+    await book(visitor, { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    const confirm = linkIn(sent[0]!.text, 'confirm')
+    sent = []
+    await followLink(visitor, confirm)
+    const cancel = linkIn(sent[0]!.text, 'cancel')
+    await test.db.update(appointmentsBookings).set({ startsAt: new Date(Date.now() - 60_000) })
+    expect(await followLink(visitor, cancel)).toMatchObject({ status: 'closed', text: [expect.stringContaining('has started')] })
+    expect((await bookingRows())[0]).toMatchObject({ status: 'confirmed' })
+  })
+
+  it('lets visitors move their own appointment to another free time with the link, once, and both sides hear of it', async () => {
+    await open()
+    const [first, second] = (await listSlots(context(null), { from: dateAfter(2), to: dateAfter(3) })).slots
+    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    sent = []
+    await book(visitor, { start: first!.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
+    const confirm = linkIn(sent[0]!.text, 'confirm')
+    sent = []
+    await followLink(visitor, confirm)
+    const move = linkIn(sent[0]!.text, 'reschedule')
+    const cancel = linkIn(sent[0]!.text, 'cancel')
+
+    // The page offers the free times of the next two weeks, the current one left out.
+    const view = await openLink(visitor, move)
+    expect(view).toMatchObject({ status: 'open', title: 'Move appointment', action: { button: 'Move appointment', choose: { legend: 'New time' } } })
+    const options = view.action!.choose!.options
+    expect(options.some(option => option.value === first!.start)).toBe(false)
+    expect(options).toContainEqual({ value: second!.start, label: whenText(second!, 'Europe/Amsterdam', 'en') })
+    // A time that is not free is refused, and the link still works.
+    expect(await followLink(visitor, move, '2000-01-01T09:00:00.000Z')).toMatchObject({ status: 'closed', text: [expect.stringContaining('just taken')] })
+
+    sent = []
+    expect(await followLink(visitor, move, second!.start)).toMatchObject({ status: 'closed', text: [expect.stringContaining('is moved to')] })
+    const [moved] = await bookingRows()
+    expect(moved).toMatchObject({ status: 'confirmed', startsAt: new Date(second!.start) })
+    // The old time is free again, the new one taken, and the reminder follows the new time.
+    const free = (await listSlots(context(null), { from: dateAfter(2), to: dateAfter(3) })).slots.map(slot => slot.start)
+    expect(free).toContain(first!.start)
+    expect(free).not.toContain(second!.start)
+    expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${moved!.id}`)))[0]!.sendAt.getTime()).toBe(new Date(second!.start).getTime() - 24 * 60 * 60_000)
+    // The visitor gets the new time with new links and the calendar file; the business hears what moved where.
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
+    expect(sent[0]!.text).toContain(whenText(second!, 'Europe/Amsterdam', 'en'))
+    expect(icsOf(sent[0]!)).toContain('METHOD:PUBLISH\r\n')
+    expect(sent[1]!.text).toContain('Ann de Vries heeft de afspraak van')
+    expect(await openLink(visitor, linkIn(sent[0]!.text, 'reschedule'))).toMatchObject({ status: 'open' })
+    // The link moved it once; the old cancel link still cancels the moved appointment.
+    expect(await openLink(visitor, move)).toMatchObject({ status: 'closed', text: [expect.stringContaining('used already')] })
+    expect(await followLink(visitor, cancel)).toMatchObject({ status: 'closed', text: [expect.stringContaining('is cancelled')] })
+    expect(await openLink(visitor, linkIn(sent[0]!.text, 'reschedule'))).toMatchObject({ status: 'closed', text: ['This appointment is cancelled.'] })
   })
 
   it('drops bot bookings quietly', async () => {
@@ -394,9 +443,10 @@ describe('appointments', () => {
     const [reminder] = await reminders()
     expect(reminder).toMatchObject({ key: `reminder:${stored!.id}`, status: 'scheduled', recipient: 'ann@example.org', subject: 'Herinnering: je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
     expect(reminder!.sendAt.getTime()).toBe(new Date(slot.start).getTime() - 24 * 60 * 60_000)
-    // When, and the same cancel link as the confirmation.
+    // When, and links of its own to move or cancel it.
     expect(reminder!.body).toContain(whenText({ start: slot.start, end: stored!.endsAt.toISOString() }, 'Europe/Amsterdam', 'nl'))
-    expect(reminder!.body).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${cancelToken(visitor, stored!.id)}`)
+    expect(await openLink(visitor, linkIn(reminder!.body, 'cancel'))).toMatchObject({ status: 'open' })
+    expect(await openLink(visitor, linkIn(reminder!.body, 'reschedule'))).toMatchObject({ status: 'open' })
     // SHADE sends it when it is due.
     sent = []
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
@@ -470,7 +520,7 @@ describe('appointments', () => {
     const calendar = icsOf(sent[0]!)
     expect(calendar).toContain('METHOD:CANCEL\r\n')
     expect(calendar).toContain(`UID:${appointment!.id}\r\n`)
-    expect(calendar).toContain('SEQUENCE:1\r\n')
+    expect(calendar).toMatch(/SEQUENCE:\d+\r\n/)
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
@@ -682,7 +732,7 @@ describe('appointments', () => {
     await book(context(null), { start: slot.start, locationId: zuidkant.id, fullName: 'Eva', email: 'eva@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [pending] = await test.db.select().from(appointmentsBookings)
     const booking = test.db.transaction(async (tx) => {
-      expect((await confirmOwnAppointment(withDb(context(null), tx), { id: pending!.id, token: confirmToken(context(null), pending!.id)! })).outcome).toBe('done')
+      expect((await confirmOwnAppointment(withDb(context(null), tx), { subject: pending!.id, left: 1, use: async () => true })).outcome).toBe('done')
       confirmed()
       await committing
     })
