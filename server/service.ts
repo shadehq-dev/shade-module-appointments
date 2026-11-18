@@ -1,6 +1,8 @@
 import { and, asc, count, desc, eq, getTableColumns, gte, inArray, lt, ne, sql } from 'drizzle-orm'
 import * as z from 'zod'
 import {
+  acceptedText,
+  acceptTerms,
   addDays,
   assertCan,
   assignUserRole,
@@ -263,7 +265,9 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   // The business requires consent (the plugin's *Require consent* setting): the site sends the text the visitor ticked,
   // which must be the business's own in one of its languages (security review S9), and that text is what is kept.
   const settings = await settingsOf(ctx)
-  const consent = settings.requireConsent ? consentTextsOf(settings).map(entry => entry.text).find(text => text === parsed.consent?.trim()) : parsed.consent
+  // One of the business's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
+  const offered = acceptedText(consentTextsOf(settings), parsed.consent)
+  const consent = settings.requireConsent ? offered : parsed.consent
   if (settings.requireConsent && !consent) {
     throw validation('Invalid input', [{ path: 'consent', message: 'Agree to how your details are used to book' }])
   }
@@ -305,6 +309,9 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       consent: consent ? { text: consent, at: now.toISOString() } : null,
       createdAt: now
     }).returning(bookingColumns)
+    // The proof of the consent (SHADE's terms acceptance): the text, its version, the contact and when. A booking is no
+    // sale at a distance: no right of withdrawal.
+    if (offered) await acceptTerms(withDb(ctx, tx), { terms: 'booking', text: offered, contactId: inserted!.contactId, subject: { type: 'appointment', id }, withdrawal: 'none', at: now })
     await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking, waiting for its confirmation' })
     // The confirm link, with the booking: SHADE's signed link, kept as a hash (decision 0055 point 7.8).
     const confirmLink = await visitorLink(withDb(ctx, tx), 'confirm', inserted!, now)

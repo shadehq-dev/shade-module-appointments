@@ -236,7 +236,9 @@ Facts the guide used to give, kept here for developers.
   VALIDATION. SHADE's spam check (`SpamCheckFields`, `isSpam` and `SPAM_CHECK_RATE_LIMIT` from the plugin SDK): a filled-in
   `website` field, or a form submitted less than 3 seconds after the page loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
   after the rate limit; with *Require consent* on it is refused without consent or with a text that is none of the setting
-  `consentTexts` (per language; `DEFAULT_CONSENT_TEXTS` when empty), and the business's text is what is kept (VALIDATION
+  `consentTexts` (per language; `DEFAULT_CONSENT_TEXTS` when empty, checked with SHADE's `acceptedText`), and the
+  business's text is what is kept, with SHADE's proof of it (`acceptTerms`, decision 0055 point 7.11: terms `booking`,
+  the appointment, no right of withdrawal) (VALIDATION
   on `consent`; security review S9), with locations without a
   known location (VALIDATION on `locationId`).
 - `book` reserves the slot in the calendar, then stores the appointment and the audit entry `appointments.book` in one

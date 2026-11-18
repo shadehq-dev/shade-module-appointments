@@ -80,6 +80,7 @@ describe('appointments', () => {
     sent = []
     await test.db.delete(appointmentsBookings)
     await test.db.delete(appointmentsLocations)
+    await test.db.delete(tables.termsAcceptances)
     await test.db.delete(tables.contacts)
     await test.db.delete(tables.users)
     await test.db.delete(tables.notifyChannelChoices)
@@ -292,6 +293,9 @@ describe('appointments', () => {
       expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
       await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
       expect(await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.' }, { ip: null })).toEqual({ ok: true })
+      // Kept as proof by SHADE's terms acceptance (decision 0055 point 7.11): no sale, so no right of withdrawal.
+      const accepted = await test.db.select().from(tables.termsAcceptances).where(eq(tables.termsAcceptances.owner, 'appointments'))
+      expect(accepted).toMatchObject([{ terms: 'booking', text: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.', subjectType: 'appointment', withdrawal: 'none' }])
     } finally {
       await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
     }
