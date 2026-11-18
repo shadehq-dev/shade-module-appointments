@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray } from 'drizzle-orm'
-import type { ServiceContext } from '@shadestack/plugin-sdk/server'
+import { contactEmail, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { appointmentsBookings } from '../server/appointments.sql.ts'
 import { book, cancelAppointment, confirmOwnAppointment, confirmToken, listSlots } from '../server/service.ts'
 
@@ -35,8 +35,9 @@ const VISITORS: readonly Visitor[] = [
  * nothing. Answers how many it booked.
  */
 export async function seedSampleBookings(ctx: ServiceContext, now = new Date()): Promise<{ booked: number, canceled: number }> {
-  const known = new Set((await ctx.db.select({ email: appointmentsBookings.email }).from(appointmentsBookings)
-    .where(and(inArray(appointmentsBookings.email, VISITORS.map(visitor => visitor.email)), gte(appointmentsBookings.startsAt, new Date(now.getTime() - 86_400_000))))).map(row => row.email))
+  const email = contactEmail(appointmentsBookings.contactId)
+  const known = new Set((await ctx.db.select({ email }).from(appointmentsBookings)
+    .where(and(inArray(email, VISITORS.map(visitor => visitor.email)), gte(appointmentsBookings.startsAt, new Date(now.getTime() - 86_400_000))))).map(row => row.email))
   const open = await listSlots(ctx, { days: 7 }, now)
   const days = open.days.filter(day => day.times.length)
   if (!days.length) throw new Error('No free times in the next seven days: set the opening hours first')
@@ -64,7 +65,7 @@ export async function seedSampleBookings(ctx: ServiceContext, now = new Date()):
       ...(open.requireConsent ? { consent: open.consentText } : {})
     }, { ip: null }, now)
     const [row] = await ctx.db.select({ id: appointmentsBookings.id }).from(appointmentsBookings)
-      .where(and(eq(appointmentsBookings.email, visitor.email), eq(appointmentsBookings.startsAt, new Date(time.start)), eq(appointmentsBookings.status, 'pending')))
+      .where(and(eq(email, visitor.email), eq(appointmentsBookings.startsAt, new Date(time.start)), eq(appointmentsBookings.status, 'pending')))
       .orderBy(desc(appointmentsBookings.createdAt)).limit(1)
     if (!row) throw new Error(`The booking of ${visitor.name} was not stored`)
     const confirmed = await confirmOwnAppointment(ctx, { id: row.id, token: confirmToken(ctx, row.id) ?? '' }, {}, now)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { addDays, localParts, zonedInstant } from '@shadestack/plugin-sdk/server'
+import { addDays, findOrAddContact, localParts, zonedInstant } from '@shadestack/plugin-sdk/server'
 import { refreshPluginSwitch, setPluginEnabled, tables, testInstance, updateEmailSettings, updatePluginSettings, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
 import appointments from '../../plugin.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
@@ -44,10 +44,10 @@ describe('the MCP tools', () => {
     const [noord, zuid] = await test.db.insert(appointmentsLocations).values([{ name: 'Noord' }, { name: 'Zuid' }]).returning()
     const at = (time: string) => zonedInstant(tomorrow, time, timeZone)
     await test.db.insert(appointmentsBookings).values([
-      { bookingId: randomUUID(), locationId: noord!.id, startsAt: at('10:00'), endsAt: at('10:30'), name: 'Ann de Vries', email: 'ann@example.org', phone: '0612345678', note: 'Knippen', status: 'confirmed' },
-      { bookingId: randomUUID(), locationId: zuid!.id, startsAt: at('11:00'), endsAt: at('11:30'), name: 'Bram Smit', email: 'bram@example.org', status: 'confirmed' },
-      { locationId: noord!.id, startsAt: at('12:00'), endsAt: at('12:30'), name: 'Cor Bos', email: 'cor@example.org', status: 'pending' },
-      { bookingId: randomUUID(), locationId: noord!.id, startsAt: at('13:00'), endsAt: at('13:30'), name: 'Dirk Aal', email: 'dirk@example.org', status: 'canceled', canceledAt: new Date() }
+      { bookingId: randomUUID(), locationId: noord!.id, startsAt: at('10:00'), endsAt: at('10:30'), name: 'Ann de Vries', contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), phone: '0612345678', note: 'Knippen', status: 'confirmed' },
+      { bookingId: randomUUID(), locationId: zuid!.id, startsAt: at('11:00'), endsAt: at('11:30'), name: 'Bram Smit', contactId: await findOrAddContact(ctx(), { email: 'bram@example.org' }), status: 'confirmed' },
+      { locationId: noord!.id, startsAt: at('12:00'), endsAt: at('12:30'), name: 'Cor Bos', contactId: await findOrAddContact(ctx(), { email: 'cor@example.org' }), status: 'pending' },
+      { bookingId: randomUUID(), locationId: noord!.id, startsAt: at('13:00'), endsAt: at('13:30'), name: 'Dirk Aal', contactId: await findOrAddContact(ctx(), { email: 'dirk@example.org' }), status: 'canceled', canceledAt: new Date() }
     ])
     return { noord: noord!, zuid: zuid! }
   }

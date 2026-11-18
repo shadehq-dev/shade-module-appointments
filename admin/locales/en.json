@@ -91,6 +91,14 @@
         "assign": "Make others staff"
       }
     },
+    "contactPanel": {
+      "title": "Appointments",
+      "none": "No appointments.",
+      "more": "and {n} earlier appointment | and {n} earlier appointments",
+      "open": "To the appointments",
+      "confirmed": "Booked",
+      "canceled": "Cancelled"
+    },
     "widgets": {
       "soon": "Coming up",
       "soonDescription": "Confirmed appointments from now until the end of tomorrow.",

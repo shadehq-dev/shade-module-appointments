@@ -1,6 +1,6 @@
-import { and, eq, lt, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
-import { cancelBooking, definePlugin } from '@shadestack/plugin-sdk/server'
+import { cancelBooking, contactEmail, definePlugin } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
 import { appointmentsTools } from './server/mcp.ts'
@@ -59,10 +59,12 @@ export default definePlugin({
   // installed and on, and never a requirement; a site on another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
 
-  // User roles (SHADE decision 0011): given per location by an admin on the user's screen; a manager gives and takes
-  // staff in their own location (`users.roles.give`, SHADE decision 0050).
+  // User roles (SHADE decision 0011): every signed-in customer is one by default, and sees and cancels their own
+  // appointments; staff and managers are given per location by an admin on the user's screen, and a manager gives
+  // and takes staff in their own location (`users.roles.give`, SHADE decision 0050).
   users: {
     roles: {
+      customer: { default: true, can: ['bookings.own'] },
       staff: { scope: 'locations', can: ['bookings.read', 'bookings.manage'] },
       manager: { scope: 'locations', includes: ['staff'], can: ['staff.assign', { ability: 'users.roles.give', roles: ['staff'] }] }
     }
@@ -76,6 +78,10 @@ export default definePlugin({
     sidebar: [
       // The badge: confirmed appointments today and tomorrow (decision 1 of section 5).
       { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read', badge: '/appointments/soon-count' }
+    ],
+    // Who booked what, on SHADE's People screen (SHADE decision 0053 point 6.5).
+    contactPanels: [
+      { id: 'appointments', label: 'appointments.contactPanel.title', file: 'admin/ContactAppointments.vue', requires: 'appointments.read' }
     ],
     widgets: [
       { id: 'soon', label: 'appointments.widgets.soon', description: 'appointments.widgets.soonDescription', file: 'admin/SoonWidget.vue', requires: 'appointments.read', size: 'small', sizes: ['small', 'medium'] }
@@ -117,22 +123,25 @@ export default definePlugin({
     }
   ],
 
-  // What a person can ask to see or have deleted (decision 0018). Upcoming appointments free their time first.
+  // What a person can ask to see or have deleted (decision 0018), by their contacts (SHADE decision 0053 point 6).
+  // Upcoming appointments free their time first.
   personalData: [
     {
       key: 'appointments',
       label: 'appointments.privacy.appointments',
+      tables: [appointmentsBookings],
       // Every stored field: the location by its name, and the keyed hash of the address the booking came from
       // (pseudonymous: kept against abuse, never shown as the address).
-      find: async (ctx, email) => (await ctx.db.select({ row: appointmentsBookings, location: appointmentsLocations.name }).from(appointmentsBookings)
-        .leftJoin(appointmentsLocations, eq(appointmentsLocations.id, appointmentsBookings.locationId))
-        .where(sql`lower(${appointmentsBookings.email}) = ${email}`))
-        .map(({ row, location }) => ({
+      find: async (ctx, _email, _accountIds, contactIds) => contactIds.length
+        ? (await ctx.db.select({ row: appointmentsBookings, email: contactEmail(appointmentsBookings.contactId), location: appointmentsLocations.name }).from(appointmentsBookings)
+            .leftJoin(appointmentsLocations, eq(appointmentsLocations.id, appointmentsBookings.locationId))
+            .where(inArray(appointmentsBookings.contactId, [...contactIds])))
+            .map(({ row, email, location }) => ({
           start: row.startsAt.toISOString(),
           end: row.endsAt.toISOString(),
           location,
           name: row.name,
-          email: row.email,
+          email,
           phone: row.phone,
           note: row.note,
           locale: row.locale,
@@ -141,9 +150,11 @@ export default definePlugin({
           createdAt: row.createdAt.toISOString(),
           canceledAt: row.canceledAt?.toISOString() ?? null,
           ipHash: row.ipHash
-        })),
-      erase: async (ctx, email) => {
-        const rows = await ctx.db.delete(appointmentsBookings).where(sql`lower(${appointmentsBookings.email}) = ${email}`).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
+        }))
+        : [],
+      erase: async (ctx, _email, _accountIds, contactIds) => {
+        if (!contactIds.length) return 0
+        const rows = await ctx.db.delete(appointmentsBookings).where(inArray(appointmentsBookings.contactId, [...contactIds])).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
         for (const row of rows) if (row.status === 'confirmed' && row.bookingId) await cancelBooking(ctx, row.bookingId)
         return rows.length
       }

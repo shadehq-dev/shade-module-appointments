@@ -53,7 +53,11 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `plugin.ts`: manifest (`capabilities: { http, email, notify, calendars, users, personalData, adminPlaces, subscribe }`, with `users`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
-    and the IP hash too. Guests book with user
+    and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0053
+    point 6, `contactReference`, migration `0001_contacts.sql`), found or added on booking; the confirm link confirms
+    the contact (`confirmContact`); a signed-in user's own are `ownedByContact`. The People screen's panel
+    `appointments` (`admin/ContactAppointments.vue`, `GET /api/plugins/appointments/contacts/:id/appointments`,
+    `appointments.read`) lists a contact's latest 20. Guests book with user
     accounts off; the staff routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `users` is on, which SHADE's route
     controller checks before the handler runs. Calendars need the `calendars` capability (core checks it when the
     plugin asks for one) but no setting and no permission of their own.
@@ -218,8 +222,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 Facts the guide used to give, kept here for developers.
 
 - Booking input (`BookInput`): `start` an ISO date-time with offset; `locale` up to 10 characters; invalid input is
-  VALIDATION. The honeypot is a filled-in `website` field, or a form submitted less than 3 seconds after the page
-  loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
+  VALIDATION. SHADE's spam check (`SpamCheckFields`, `isSpam` and `SPAM_CHECK_RATE_LIMIT` from the plugin SDK): a filled-in
+  `website` field, or a form submitted less than 3 seconds after the page loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
   after the rate limit; with *Require consent* on it is refused without consent or with a text that is none of the setting
   `consentTexts` (per language; `DEFAULT_CONSENT_TEXTS` when empty), and the business's text is what is kept (VALIDATION
   on `consent`; security review S9), with locations without a

@@ -1,21 +1,26 @@
-import { and, asc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, lt, ne, sql } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   addDays,
   assertCan,
   assignUserRole,
   availableSlots,
-  conflict,
   cancelBooking,
   cancelNotification,
+  confirmContact,
+  conflict,
+  contactEmail,
   ensureCalendar,
+  findOrAddContact,
   getPluginSettings,
   inScope,
   isShadeError,
+  isSpam,
   localParts,
   normalizeUuid,
   notFound,
   notify,
+  ownedByContact,
   parseInput,
   readSiteSettings,
   recordAudit,
@@ -44,10 +49,12 @@ import { logEmailFailure, notifyBooked, notifyCanceled, notifyCanceledByVisitor,
  * email.
  */
 
-type Row = typeof appointmentsBookings.$inferSelect
-
-/** Bookings faster than this after the form loaded are bots. */
-const MIN_FILL_MS = 3000
+/**
+ * A booking as the service reads it: its row with the address of its contact (SHADE decision 0053 point 6), which the
+ * emails go to and the admin shows.
+ */
+const bookingColumns = { ...getTableColumns(appointmentsBookings), email: contactEmail(appointmentsBookings.contactId) }
+type Row = typeof appointmentsBookings.$inferSelect & { email: string }
 
 /**
  * How long a booking from the site waits for the visitor's confirmation (security review S5): its link stops working
@@ -147,13 +154,12 @@ function tokenMatches(ctx: ServiceContext, purpose: 'cancel' | 'confirm', id: st
 /** The key of an appointment's reminder in SHADE's notify: booking plans it, cancelling calls it off. */
 const reminderKey = (id: string) => `reminder:${id}`
 
-type BookingRow = typeof appointmentsBookings.$inferSelect
 
 /** When an appointment's reminder goes with `hours` (the setting `reminderHours`). */
-const reminderAt = (row: Pick<BookingRow, 'startsAt'>, hours: number) => new Date(row.startsAt.getTime() - hours * 60 * 60_000)
+const reminderAt = (row: Pick<Row, 'startsAt'>, hours: number) => new Date(row.startsAt.getTime() - hours * 60 * 60_000)
 
 /** Plans (or moves: the same key) an appointment's reminder at `at`, with its location's name as it is now. */
-async function planReminder(ctx: ServiceContext, row: BookingRow, context: Awaited<ReturnType<typeof emailContext>>, location: string | undefined, at: Date): Promise<void> {
+async function planReminder(ctx: ServiceContext, row: Row, context: Awaited<ReturnType<typeof emailContext>>, location: string | undefined, at: Date): Promise<void> {
   const link = cancelUrl(ctx, row.id)
   await notify(ctx, reminderMessage({ ...toAppointment(row), locale: row.locale }, { ...context, ...(link ? { cancelUrl: link } : {}), ...(location ? { location } : {}) }), { key: reminderKey(row.id), at })
 }
@@ -166,7 +172,7 @@ async function planReminder(ctx: ServiceContext, row: BookingRow, context: Await
  * the waiting ones are called off; one whose new time has passed goes at once. Each in its own transaction.
  */
 export async function replanReminders(ctx: ServiceContext, ids?: readonly string[], now = new Date()): Promise<number> {
-  const rows = await ctx.db.select().from(appointmentsBookings)
+  const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
     .where(and(eq(appointmentsBookings.status, 'confirmed'), gte(appointmentsBookings.startsAt, now), ...(ids ? [inArray(appointmentsBookings.id, ids.length ? [...ids] : [''])] : [])))
   if (!rows.length) return 0
   const [settings, locations, calendar] = await Promise.all([settingsOf(ctx), allLocations(ctx.db), calendarOf(ctx)])
@@ -217,8 +223,8 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
 
 /**
  * A visitor books a time. **Public**: no permission check; these are the protection:
- * - honeypot or a form filled in under 3 seconds → pretend success, store nothing;
- * - the route's rate limit (per IP);
+ * - SHADE's spam check (`isSpam`: honeypot, or a form filled in under 3 seconds) → pretend success, store nothing;
+ * - the route's rate limit per IP (`SPAM_CHECK_RATE_LIMIT`);
  * - with *Require consent* on, only the business's *Consent text* in one of its languages (VALIDATION on `consent`);
  * - only a time that is free now (CONFLICT otherwise: the visitor picks another);
  * - the booking is pending and holds no time until the visitor confirms it with the link in the email sent to the
@@ -230,7 +236,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
 export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>, meta: { ip: string | null }, now = new Date()): Promise<{ ok: true }> {
   const parsed = parseInput(BookInput, input)
   // A bot fills the hidden field, is too fast, or leaves out the time the form was open (the site always sends it).
-  if (parsed.website || parsed.elapsedMs === undefined || parsed.elapsedMs < MIN_FILL_MS) return { ok: true }
+  if (isSpam(parsed)) return { ok: true }
   // The business requires consent (the plugin's *Require consent* setting): the site sends the text the visitor ticked,
   // which must be the business's own in one of its languages (security review S9), and that text is what is kept.
   const settings = await settingsOf(ctx)
@@ -268,7 +274,8 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       startsAt: new Date(slot.start),
       endsAt: new Date(slot.end),
       name: parsed.fullName,
-      email: parsed.email,
+      // Who booked: core's contact of the address (SHADE decision 0053 point 6), added if new, in the booking's language.
+      contactId: await findOrAddContact(withDb(ctx, tx), { email: parsed.email, language: parsed.locale ?? null }),
       phone: parsed.phone,
       note: parsed.note,
       locale: parsed.locale ?? null,
@@ -276,7 +283,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       // What the visitor ticked, and when (known issue 2.8).
       consent: consent ? { text: consent, at: now.toISOString() } : null,
       createdAt: now
-    }).returning()
+    }).returning(bookingColumns)
     await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking, waiting for its confirmation' })
     return inserted!
   })
@@ -305,7 +312,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, input: { id: st
   // The site's language: a link that does not work names no appointment, so nothing says which the visitor booked in.
   const siteLocale = (await readSiteSettings(ctx.db)).languages.default
   if (!key || !tokenMatches(ctx, 'confirm', key, input.token)) return { outcome: 'invalid', locale: siteLocale }
-  const [row] = await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
+  const [row] = await ctx.db.select(bookingColumns).from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
   if (!row) return { outcome: 'invalid', locale: siteLocale }
   const calendar = await calendarOf(ctx)
   const shown = { appointment: toAppointment(row), timeZone: calendar.timeZone, locale: row.locale ?? siteLocale }
@@ -319,12 +326,14 @@ export async function confirmOwnAppointment(ctx: ServiceContext, input: { id: st
   let confirmed: Row | null
   try {
     confirmed = await ctx.db.transaction(async (tx) => {
-      const [current] = await tx.select().from(appointmentsBookings).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'pending'))).for('update')
+      const [current] = await tx.select(bookingColumns).from(appointmentsBookings).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'pending'))).for('update')
       if (!current) return null
       // Its location kept until this commits (concurrency pass A2): a removal waits, then rewrites the reminder.
       const [location] = current.locationId ? await tx.select().from(appointmentsLocations).where(eq(appointmentsLocations.id, current.locationId)).for('key share') : []
       const booking = await reserveSlot(withDb(ctx, tx), { calendarId: calendar.id, start: toIso(current.startsAt), reference: current.id })
-      const [after] = await tx.update(appointmentsBookings).set({ status: 'confirmed', bookingId: booking.id }).where(eq(appointmentsBookings.id, current.id)).returning()
+      const [after] = await tx.update(appointmentsBookings).set({ status: 'confirmed', bookingId: booking.id }).where(eq(appointmentsBookings.id, current.id)).returning(bookingColumns)
+      // The link went to the address: following it proves the address (SHADE decision 0053 point 6.3).
+      await confirmContact(withDb(ctx, tx), current.contactId)
       await announceSlot(withDb(ctx, tx), current.startsAt, false)
       await recordAudit(tx, ctx, { action: 'appointments.confirm', targetType: 'appointment', targetId: current.id, summary: 'A visitor confirmed their appointment' })
       // Its reminder (Dimitri, 31 October 2026): none when the appointment is sooner than that.
@@ -366,7 +375,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
   // The site's language: a link that does not work names no appointment, so nothing says which the visitor booked in.
   const siteLocale = (await readSiteSettings(ctx.db)).languages.default
   if (!key || !tokenMatches(ctx, 'cancel', key, input.token)) return { outcome: 'invalid', locale: siteLocale }
-  const [row] = await ctx.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
+  const [row] = await ctx.db.select(bookingColumns).from(appointmentsBookings).where(eq(appointmentsBookings.id, key))
   // A pending appointment was never sent a cancel link.
   if (!row || row.status === 'pending') return { outcome: 'invalid', locale: siteLocale }
   const calendar = await calendarOf(ctx)
@@ -375,7 +384,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
   if (row.startsAt <= now) return { outcome: 'past', ...shown }
   if (options.look) return { outcome: 'confirmed', ...shown }
   const updated = await ctx.db.transaction(async (tx) => {
-    const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
+    const [after] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: now }).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'confirmed'))).returning(bookingColumns)
     if (!after) return null
     if (row.bookingId) await cancelBooking(withDb(ctx, tx), row.bookingId)
     await announceSlot(withDb(ctx, tx), row.startsAt, true)
@@ -406,10 +415,31 @@ const startOfToday = (calendar: Calendar, now: Date) => zonedInstant(localParts(
 export async function listAppointments(ctx: ServiceContext, options: { all?: boolean } = {}, now = new Date()): Promise<Appointment[]> {
   assertCan(ctx.actor, 'appointments.read')
   const startOfDay = startOfToday(await calendarOf(ctx), now)
-  const rows = await ctx.db.select().from(appointmentsBookings)
+  const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
     .where(and(gte(appointmentsBookings.startsAt, startOfDay), options.all ? ne(appointmentsBookings.status, 'pending') : eq(appointmentsBookings.status, 'confirmed')))
     .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
   return appointmentsOf(ctx.db, rows)
+}
+
+/** The most appointments a contact's panel on the People screen shows: the newest. */
+const CONTACT_APPOINTMENTS = 20
+
+/**
+ * A contact's appointments for its panel on SHADE's People screen (SHADE decision 0053 point 6.5), latest first (the
+ * latest 20): when, where and their status, never the pending ones, with how many there are. Permission
+ * `appointments.read`; an id that is no contact's has none.
+ */
+export async function contactAppointments(ctx: ServiceContext, contactId: string): Promise<{ count: number, items: { id: string, start: string, location: string | null, status: Appointment['status'] }[] }> {
+  assertCan(ctx.actor, 'appointments.read')
+  const id = normalizeUuid(contactId)
+  if (!id) return { count: 0, items: [] }
+  const theirs = and(eq(appointmentsBookings.contactId, id), ne(appointmentsBookings.status, 'pending'))
+  const [rows, [total]] = await Promise.all([
+    ctx.db.select(bookingColumns).from(appointmentsBookings).where(theirs).orderBy(desc(appointmentsBookings.startsAt)).limit(CONTACT_APPOINTMENTS),
+    ctx.db.select({ value: count() }).from(appointmentsBookings).where(theirs)
+  ])
+  const appointments = await appointmentsOf(ctx.db, rows)
+  return { count: total?.value ?? 0, items: appointments.map(appointment => ({ id: appointment.id, start: appointment.start, location: appointment.location?.name ?? null, status: appointment.status })) }
 }
 
 /**
@@ -419,7 +449,7 @@ export async function listAppointments(ctx: ServiceContext, options: { all?: boo
 export async function cancelAppointment(ctx: ServiceContext, id: string, now = new Date()): Promise<Appointment> {
   assertCan(ctx.actor, 'appointments.manage')
   const key = normalizeUuid(id)
-  const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
+  const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
   if (!current) throw notFound('Appointment not found')
   return cancelRow(ctx, current, { action: 'appointments.manage', summary: 'Canceled an appointment' }, now)
 }
@@ -436,7 +466,7 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
   const row = await ctx.db.transaction(async (tx) => {
     // Only one that is still confirmed, as a visitor's own cancel: of two at the same time, the second finds it done.
     const [updated] = await tx.update(appointmentsBookings).set({ status: 'canceled', canceledAt: new Date() })
-      .where(and(eq(appointmentsBookings.id, current.id), eq(appointmentsBookings.status, 'confirmed'))).returning()
+      .where(and(eq(appointmentsBookings.id, current.id), eq(appointmentsBookings.status, 'confirmed'))).returning(bookingColumns)
     if (!updated) return null
     if (current.bookingId) await cancelBooking(withDb(ctx, tx), current.bookingId)
     await announceSlot(withDb(ctx, tx), current.startsAt, true)
@@ -523,7 +553,7 @@ export async function staffLocations(ctx: ServiceContext, user: PluginUser | und
 export async function staffAppointments(ctx: ServiceContext, user: PluginUser | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
   const where = inScope(appointmentsBookings.locationId, user, 'bookings.read')
   const calendar = await calendarOf(ctx)
-  const rows = await ctx.db.select().from(appointmentsBookings)
+  const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
     .where(and(where, ne(appointmentsBookings.status, 'pending'), gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
     .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
   return { timeZone: calendar.timeZone, appointments: await appointmentsOf(ctx.db, rows) }
@@ -536,7 +566,7 @@ export async function staffAppointments(ctx: ServiceContext, user: PluginUser | 
 export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string, now = new Date()): Promise<Appointment> {
   const where = inScope(appointmentsBookings.locationId, user, 'bookings.manage')
   const key = normalizeUuid(id)
-  const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
+  const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
   if (!current) throw notFound('Appointment not found')
   return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { user: user?.id } }, now)
 }
@@ -553,13 +583,13 @@ export async function changeStaff(ctx: ServiceContext, user: PluginUser | undefi
 // ─── a visitor's own appointments, signed in on the site (SHADE decision 0011) ────────────────────────────────────
 
 /**
- * The appointments booked with the user's address: an account's address is verified, as a booking's is by its confirm
- * link, so they are the user's whether booked signed in or as a guest. Without a user it throws UNAUTHORIZED instead of
- * matching every row.
+ * The appointments booked with the user's address or by a contact linked to their account (SHADE decision 0053 point 6):
+ * an account's address is verified, as a booking's is by its confirm link, so they are the user's whether booked signed
+ * in or as a guest. Without a user it throws UNAUTHORIZED instead of matching every row.
  */
 function bookedBy(user: PluginUser | undefined) {
   if (!user?.email) throw unauthorized('Sign in first')
-  return sql`lower(${appointmentsBookings.email}) = ${user.email.toLowerCase()}`
+  return ownedByContact(appointmentsBookings.contactId, user)
 }
 
 /**
@@ -569,7 +599,7 @@ function bookedBy(user: PluginUser | undefined) {
 export async function myAppointments(ctx: ServiceContext, user: PluginUser | undefined, now = new Date()): Promise<Appointment[]> {
   const where = bookedBy(user)
   const calendar = await calendarOf(ctx)
-  const rows = await ctx.db.select().from(appointmentsBookings)
+  const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
     .where(and(where, ne(appointmentsBookings.status, 'pending'), gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
     .orderBy(asc(appointmentsBookings.startsAt)).limit(500)
   return appointmentsOf(ctx.db, rows)
@@ -582,7 +612,7 @@ export async function myAppointments(ctx: ServiceContext, user: PluginUser | und
 export async function myCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string, now = new Date()): Promise<Appointment> {
   const where = bookedBy(user)
   const key = normalizeUuid(id)
-  const [current] = key ? await ctx.db.select().from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
+  const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), ne(appointmentsBookings.status, 'pending'))) : []
   if (!current) throw notFound('Appointment not found')
   return cancelRow(ctx, current, { action: 'appointments.cancel-own', summary: 'A visitor canceled their appointment', meta: { user: user?.id } }, now, true)
 }
@@ -637,7 +667,7 @@ export interface SoonAppointment { id: string, start: string, name: string, loca
 export async function soonAppointments(ctx: ServiceContext, limit = 5, now = new Date()): Promise<{ count: number, timeZone: string, items: SoonAppointment[] }> {
   assertCan(ctx.actor, 'appointments.read')
   const calendar = await calendarOf(ctx)
-  const rows = await ctx.db.select().from(appointmentsBookings).where(soonWhere(calendar, now)).orderBy(asc(appointmentsBookings.startsAt))
+  const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings).where(soonWhere(calendar, now)).orderBy(asc(appointmentsBookings.startsAt))
   const items = (await appointmentsOf(ctx.db, rows.slice(0, limit))).map(item => ({ id: item.id, start: item.start, name: item.name, location: item.location?.name ?? null }))
   return { count: rows.length, timeZone: calendar.timeZone, items }
 }

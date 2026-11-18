@@ -19,7 +19,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { findOrAddContact, SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createVault,
   isPluginOn,
@@ -52,13 +52,14 @@ describe('turning a plugin off: appointments', () => {
   const admin = (): ServiceContext => test.ctx('admin', { plugin: 'appointments', extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' } } })
 
   // A past appointment: data the plugin keeps, but nothing a guard worries about.
-  const submission = () => test.db.insert(appointmentsBookings).values({ bookingId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', email: 'ann@example.org', note: 'Hallo' })
+  const submission = async () => test.db.insert(appointmentsBookings).values({ bookingId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }), note: 'Hallo' })
 
   it('exports, then uninstalls with a backup', async () => {
     await submission()
     const exported = await exportPluginData(admin(), 'appointments')
     expect(exported.rows).toBe(1)
-    expect(exported.data).toMatchObject({ plugin: 'appointments', tables: { appointments_bookings: [{ name: 'Ann', email: 'ann@example.org' }] } })
+    // The address is core's contact's (SHADE decision 0053 point 6): the plugin's rows refer to it.
+    expect(exported.data).toMatchObject({ plugin: 'appointments', tables: { appointments_bookings: [{ name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }) }] } })
 
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
     await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toMatchObject({ code: 'CONFLICT' })

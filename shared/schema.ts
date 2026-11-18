@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { ConsentText, GivenConsent, Id, Timestamp } from '@shadestack/plugin-sdk/shared'
+import { ConsentText, GivenConsent, Id, SpamCheckFields, Timestamp } from '@shadestack/plugin-sdk/shared'
 
 /** A location of the business: the scope of the staff and manager roles (SHADE decision 0011). */
 export const Location = z.object({
@@ -42,10 +42,8 @@ export const BookInput = z.object({
   locale: z.string().max(10).optional(),
   /** Where, when the business has locations (then required): one of `GET /slots`'s `locations` (`locationId`: a form's control can't be called `location`). */
   locationId: Id.optional(),
-  /** Honeypot: people leave it empty; the service drops filled-in bookings quietly. */
-  website: z.string().max(500).optional(),
-  /** Milliseconds the form was open; very fast bookings are bots. */
-  elapsedMs: z.number().int().min(0).optional(),
+  /** SHADE's spam check: the honeypot (`website`) and how long the form was open (`elapsedMs`); the service drops spam quietly. */
+  ...SpamCheckFields,
   /** The consent checkbox's text, when the visitor ticked it: with *Require consent* on, one of the business's *Consent text*. */
   consent: ConsentText.optional()
 })

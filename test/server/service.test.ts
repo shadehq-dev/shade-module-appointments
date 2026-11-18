@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
@@ -22,7 +22,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createVault,
   testInstance,
@@ -44,6 +44,7 @@ import {
   createLocation,
   deleteLocation,
   getOpeningHours,
+  contactAppointments,
   listAppointments,
   listLocations,
   listSlots,
@@ -80,6 +81,7 @@ describe('appointments', () => {
     sent = []
     await test.db.delete(appointmentsBookings)
     await test.db.delete(appointmentsLocations)
+    await test.db.delete(tables.contacts)
     await test.db.delete(tables.users)
     await test.db.delete(tables.notifyChannelChoices)
     await test.db.delete(tables.calendarBookings)
@@ -99,6 +101,9 @@ describe('appointments', () => {
     await updateOpeningHours(context(), { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
   }
 
+  // A booking's address is its contact's (SHADE decision 0053 point 6).
+  const bookingEmail = contactEmail(appointmentsBookings.contactId)
+  const bookingRows = () => test.db.select({ ...getTableColumns(appointmentsBookings), email: bookingEmail }).from(appointmentsBookings)
   const firstSlot = async () => (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!
 
   /**
@@ -107,7 +112,7 @@ describe('appointments', () => {
    */
   async function booked(ctx: ServiceContext, input: Parameters<typeof book>[1], meta: { ip: string | null }) {
     const answer = await book(ctx, input, meta)
-    const [row] = await test.db.select().from(appointmentsBookings).where(and(eq(appointmentsBookings.status, 'pending'), eq(appointmentsBookings.email, input.email))).orderBy(desc(appointmentsBookings.createdAt))
+    const [row] = await test.db.select().from(appointmentsBookings).where(and(eq(appointmentsBookings.status, 'pending'), eq(bookingEmail, input.email.toLowerCase()))).orderBy(desc(appointmentsBookings.createdAt))
     sent = []
     expect((await confirmOwnAppointment(ctx, { id: row!.id, token: confirmToken(ctx, row!.id)! })).outcome).toBe('done')
     return answer
@@ -194,10 +199,14 @@ describe('appointments', () => {
     expect((await confirmOwnAppointment(visitor, { id: stored!.id, token: 'wrong' })).outcome).toBe('invalid')
     expect((await confirmOwnAppointment(visitor, { id: stored!.id, token: cancelToken(visitor, stored!.id)! })).outcome).toBe('invalid')
     expect((await confirmOwnAppointment(visitor, { id: stored!.id, token }, { look: true })).outcome).toBe('pending')
+    // Booking proves nothing about the address; following the link does, and confirms its contact (SHADE decision 0053).
+    const contactOf = async () => (await test.db.select().from(tables.contacts).where(eq(tables.contacts.id, stored!.contactId)))[0]!
+    expect((await contactOf()).confirmedAt).toBeNull()
     sent = []
     expect((await confirmOwnAppointment(visitor, { id: stored!.id, token })).outcome).toBe('done')
     const [confirmed] = await test.db.select().from(appointmentsBookings)
     expect(confirmed).toMatchObject({ status: 'confirmed', bookingId: expect.any(String) })
+    expect(await contactOf()).toMatchObject({ email: 'ann@example.org', confirmedAt: expect.any(Date), accountId: null })
     expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!.start).not.toBe(slot.start)
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
     expect(sent[0]!.text).toContain(`https://example.org/api/v1/user/appointments/cancel?id=${stored!.id}&token=${cancelToken(visitor, stored!.id)}`)
@@ -214,7 +223,7 @@ describe('appointments', () => {
     const slot = await firstSlot()
     await book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
     await book(context(null), { start: slot.start, fullName: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })
-    const rows = await test.db.select().from(appointmentsBookings)
+    const rows = await bookingRows()
     const ann = rows.find(row => row.email === 'ann@example.org')!
     const bob = rows.find(row => row.email === 'bob@example.org')!
     expect((await confirmOwnAppointment(context(null), { id: bob.id, token: confirmToken(context(null), bob.id)! })).outcome).toBe('done')
@@ -226,14 +235,14 @@ describe('appointments', () => {
     // A link older than an hour no longer confirms; the retention job removes the pending booking after that hour.
     const next = await firstSlot()
     await book(context(null), { start: next.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
-    const [cas] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.email, 'cas@example.org'))
+    const [cas] = await bookingRows().where(eq(bookingEmail, 'cas@example.org'))
     const later = new Date(cas!.createdAt.getTime() + 61 * 60_000)
     expect((await confirmOwnAppointment(context(null), { id: cas!.id, token: confirmToken(context(null), cas!.id)! }, {}, later)).outcome).toBe('expired')
     expect((await firstSlot()).start).toBe(next.start)
     await purgeExpired(context(), new Date(cas!.createdAt.getTime() + 59 * 60_000))
-    expect((await test.db.select().from(appointmentsBookings)).map(row => row.email).sort()).toEqual(['ann@example.org', 'bob@example.org', 'cas@example.org'])
+    expect((await bookingRows()).map(row => row.email).sort()).toEqual(['ann@example.org', 'bob@example.org', 'cas@example.org'])
     await purgeExpired(context(), later)
-    expect((await test.db.select().from(appointmentsBookings)).map(row => row.email)).toEqual(['bob@example.org'])
+    expect((await bookingRows()).map(row => row.email)).toEqual(['bob@example.org'])
   })
 
   it('takes guest bookings with user accounts off: its users capability is optional, and off (SHADE decision 0008)', async () => {
@@ -510,7 +519,8 @@ describe('appointments', () => {
     await open()
     // Monday 12 October 2026, 23:30 in Amsterdam (21:30 UTC).
     const now = new Date('2026-10-12T21:30:00Z')
-    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), bookingId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', email: 'ann@example.org', status, canceledAt: status === 'canceled' ? new Date(iso) : null })
+    const ann = await findOrAddContact(context(), { email: 'ann@example.org' })
+    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), bookingId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', contactId: ann, status, canceledAt: status === 'canceled' ? new Date(iso) : null })
     await test.db.insert(appointmentsBookings).values([
       at('2026-10-11T21:00:00Z'), // Sunday 23:00: before today
       at('2026-10-12T07:00:00Z'), // Monday 09:00: today, already over
@@ -568,12 +578,27 @@ describe('appointments', () => {
     expect(kinds.find(kind => kind.key === 'appointments.appointments')).toMatchObject({ days: 365 })
     const now = new Date()
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-    const booking = (name: string, endsAt: Date) => ({ bookingId: crypto.randomUUID(), startsAt: new Date(endsAt.getTime() - 30 * 60 * 1000), endsAt, name, email: 'x@example.org', createdAt: at(800) })
+    const contactId = await findOrAddContact(context(), { email: 'x@example.org' })
+    const booking = (name: string, endsAt: Date) => ({ bookingId: crypto.randomUUID(), startsAt: new Date(endsAt.getTime() - 30 * 60 * 1000), endsAt, name, contactId, createdAt: at(800) })
     await test.db.delete(appointmentsBookings)
     // Booked long ago for each; only the one that ended over a year ago goes.
     await test.db.insert(appointmentsBookings).values([booking('Lang geleden', at(366)), booking('Vorige maand', at(30)), booking('Straks', at(-7))])
     expect(await purgeExpired(context(), now)).toMatchObject({ 'appointments.appointments': 1 })
     expect((await test.db.select().from(appointmentsBookings)).map(row => row.name).sort()).toEqual(['Straks', 'Vorige maand'])
+  })
+
+  it('lists a contact’s appointments for its panel on the People screen, never pending ones (SHADE decision 0053 point 6.5)', async () => {
+    await open()
+    const slot = await firstSlot()
+    await booked(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    const later = await firstSlot()
+    await book(context(null), { start: later.start, fullName: 'Ann de Vries', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    const ann = await findOrAddContact(context(), { email: 'ann@example.org' })
+    const route = appointments.server!.routes!.find(entry => entry.path === '/contacts/:id/appointments')!
+    const answer = await route.handler(context('editor'), { params: { id: ann }, query: {}, body: undefined, headers: {}, ip: null }) as { count: number, items: { start: string, status: string }[] }
+    expect(answer).toEqual({ count: 1, items: [{ id: expect.any(String), start: slot.start, location: null, status: 'confirmed' }] })
+    expect(await contactAppointments(context(), 'not-an-id')).toEqual({ count: 0, items: [] })
+    await expect(contactAppointments(context('ai'), ann)).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
   it('hands over and deletes the appointments of one person, freeing their upcoming time', async () => {
@@ -764,7 +789,8 @@ describe('appointments', () => {
     sent = []
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
-    expect(sent.map(message => message.to)).toEqual([['Kees@example.org']])
+    // The booking's contact keeps the address normalised (SHADE decision 0053 point 6, C12b), so the reminder goes there.
+    expect(sent.map(message => message.to)).toEqual([['kees@example.org']])
     expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.id, reminder!.id)))[0]).toMatchObject({ sentVia: ['email'] })
   })
 

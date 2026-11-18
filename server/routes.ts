@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { chooseNotifyChannels, notifyChoices, parseInput, type PluginRoute } from '@shadestack/plugin-sdk/server'
+import { chooseNotifyChannels, notifyChoices, parseInput, SPAM_CHECK_RATE_LIMIT, type PluginRoute } from '@shadestack/plugin-sdk/server'
 import { BookInput, ListAppointmentsQuery, LocationInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer, MyRemindersInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema.ts'
 import {
   book,
@@ -7,6 +7,7 @@ import {
   cancelOwnAppointment,
   changeStaff,
   confirmOwnAppointment,
+  contactAppointments,
   createLocation,
   deleteLocation,
   getOpeningHours,
@@ -46,7 +47,7 @@ export const routes: PluginRoute[] = [
     method: 'POST',
     path: '/book',
     auth: 'public',
-    rateLimit: { limit: 5, windowMs: 10 * 60_000, key: 'ip' },
+    rateLimit: SPAM_CHECK_RATE_LIMIT,
     doc: { summary: 'Books a free time: pending until the visitor confirms it with the link emailed to them', body: BookInput },
     answer: z.object({ ok: z.literal(true) }),
     handler: (ctx, request) => book(ctx, parseInput(BookInput, request.body), { ip: request.ip })
@@ -88,7 +89,8 @@ export const routes: PluginRoute[] = [
   {
     method: 'GET',
     path: '/my/appointments',
-    auth: 'user',
+    // Every signed-in customer's (the default role `customer`).
+    auth: { user: 'bookings.own' },
     doc: { summary: 'The user\'s own appointments from today on' },
     answer: MyAppointmentsAnswer,
     handler: async (ctx, request) => {
@@ -108,7 +110,7 @@ export const routes: PluginRoute[] = [
     // The appointment in the body, so a page's button inside its list of appointments can name it.
     method: 'POST',
     path: '/my/cancel',
-    auth: 'user',
+    auth: { user: 'bookings.own' },
     rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'user' },
     doc: { summary: 'Cancels one of the user\'s own appointments', body: MyCancelInput },
     answer: z.object({ ok: z.literal(true) }),
@@ -215,6 +217,12 @@ export const routes: PluginRoute[] = [
     method: 'GET',
     path: '/appointments',
     handler: (ctx, request) => listAppointments(ctx, parseInput(ListAppointmentsQuery, request.query))
+  },
+  // A contact's appointments, for its panel on SHADE's People screen (SHADE decision 0053 point 6.5).
+  {
+    method: 'GET',
+    path: '/contacts/:id/appointments',
+    handler: (ctx, request) => contactAppointments(ctx, request.params.id ?? '')
   },
   {
     method: 'GET',

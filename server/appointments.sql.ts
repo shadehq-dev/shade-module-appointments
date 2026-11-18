@@ -1,4 +1,4 @@
-import { createdAt, id, type GivenConsent } from '@shadestack/plugin-sdk/server'
+import { contactReference, createdAt, id, type GivenConsent } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
@@ -25,7 +25,11 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   name: text('name').notNull(),
-  email: text('email').notNull(),
+  /**
+   * Who booked: core's contact of the address given (SHADE decision 0053 point 6), never a bare address. Its confirm
+   * link proves the address and confirms the contact.
+   */
+  contactId: contactReference('contact_id').notNull(),
   phone: text('phone').notNull().default(''),
   note: text('note').notNull().default(''),
   /** The language the visitor booked in, for emails. */
@@ -44,8 +48,8 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
 }, t => [
   index('appointments_bookings_starts_at_idx').on(t.startsAt),
   index('appointments_bookings_location_id_idx').on(t.locationId),
-  // A signed-in visitor's own appointments are found by address, case-blind.
-  index('appointments_bookings_email_idx').on(sql`lower(${t.email})`),
+  // Bookings are found by contact: a signed-in visitor's own, privacy and the People screen.
+  index('appointments_bookings_contact_id_idx').on(t.contactId),
   // A canceled appointment says when (the state machines audit, S2).
   check('appointments_bookings_canceled_check', sql`${t.status} <> 'canceled' or ${t.canceledAt} is not null`),
   // Only a pending appointment holds no time (security review S5).

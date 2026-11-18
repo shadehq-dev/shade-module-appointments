@@ -91,6 +91,14 @@
         "assign": "Anderen medewerker maken"
       }
     },
+    "contactPanel": {
+      "title": "Afspraken",
+      "none": "Geen afspraken.",
+      "more": "en {n} eerdere afspraak | en {n} eerdere afspraken",
+      "open": "Naar de afspraken",
+      "confirmed": "Geboekt",
+      "canceled": "Geannuleerd"
+    },
     "widgets": {
       "soon": "Binnenkort",
       "soonDescription": "Bevestigde afspraken vanaf nu tot het einde van morgen.",

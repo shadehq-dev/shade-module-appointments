@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm'
-import { addDays, ensureCalendar, localParts, reserveSlot, updateCalendar, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { addDays, ensureCalendar, findOrAddContact, localParts, reserveSlot, updateCalendar, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { pluginContext, tables } from '@shadestack/plugin-sdk/testing'
 import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql.ts'
 
@@ -39,7 +39,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   for (const [location, time, name, email] of [[zuid!, '10:00', 'Piet Zuid', 'piet@example.test'], [noord!, '10:30', 'Kees Noord', 'kees@example.test'], [noord!, '11:00', 'Max Nieuw', STAFF.newcomer.toUpperCase()]] as const) {
     const id = crypto.randomUUID()
     const booking = await reserveSlot(plugin, { calendarId: calendar.id, start: zonedInstant(tomorrow, time, calendar.timeZone).toISOString(), reference: id })
-    await ctx.db.insert(appointmentsBookings).values({ id, bookingId: booking.id, locationId: location.id, startsAt: new Date(booking.start), endsAt: new Date(booking.end), name, email, locale: 'nl' })
+    await ctx.db.insert(appointmentsBookings).values({ id, bookingId: booking.id, locationId: location.id, startsAt: new Date(booking.start), endsAt: new Date(booking.end), name, contactId: await findOrAddContact(ctx, { email }), locale: 'nl' })
   }
 
   // The staff: Ann manages Zuid; Sam and Max get accounts that sign in with Ann's password.
