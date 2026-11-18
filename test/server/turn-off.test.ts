@@ -81,7 +81,8 @@ describe('turning a plugin off: appointments', () => {
   })
 
   it('takes its user roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
-    const [mia] = await test.db.insert(tables.users).values({ email: 'mia@example.org', name: 'Mia', emailVerified: true }).returning()
+    const [mia] = await test.db.insert(tables.users).values({ email: 'mia@example.org', name: 'Mia' }).returning()
+    await test.db.insert(tables.userLogins).values({ id: mia!.id, email: mia!.email, name: mia!.name, emailVerified: true })
     const [voorbeeld] = await test.db.insert(appointmentsLocations).values({ name: 'Voorbeeld' }).returning()
     await test.db.insert(tables.userMemberships).values([
       { userId: mia!.id, role: 'appointments:manager', scope: voorbeeld!.id, scopeTable: 'locations' },

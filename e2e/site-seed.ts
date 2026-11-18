@@ -46,7 +46,9 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   const [credential] = await ctx.db.select().from(tables.userAccounts).where(and(eq(tables.userAccounts.userId, ann!.id), eq(tables.userAccounts.providerId, 'credential')))
   const people = { [STAFF.manager]: ann! }
   for (const [email, name] of [[STAFF.staff, 'Sam Noord'], [STAFF.newcomer, 'Max Nieuw']] as const) {
-    const [person] = await ctx.db.insert(tables.users).values({ email, name, emailVerified: true }).returning()
+    const [person] = await ctx.db.insert(tables.users).values({ email, name }).returning()
+    // Better Auth's copy of the account, where whether its address is confirmed is kept (SHADE decision 0006).
+    await ctx.db.insert(tables.userLogins).values({ id: person!.id, email, name, emailVerified: true })
     await ctx.db.insert(tables.userAccounts).values({ accountId: person!.id, providerId: 'credential', userId: person!.id, password: credential!.password })
     people[email] = person!
   }

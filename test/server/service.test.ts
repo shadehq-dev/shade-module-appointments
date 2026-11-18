@@ -686,7 +686,9 @@ describe('appointments', () => {
   }
   /** A confirmed user account, with these roles of the plugin (as an admin gives them on the user's screen). */
   async function member(email: string, roles: { role: 'staff' | 'manager', scope: string }[] = []) {
-    const [account] = await test.db.insert(tables.users).values({ email, name: email.split('@')[0]!, emailVerified: true }).returning()
+    const [account] = await test.db.insert(tables.users).values({ email, name: email.split('@')[0]! }).returning()
+    // Confirmed: Better Auth's copy of the account keeps that (SHADE decision 0006).
+    await test.db.insert(tables.userLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
     for (const { role, scope } of roles) await test.db.insert(tables.userMemberships).values({ userId: account!.id, role: `appointments:${role}`, scope, scopeTable: 'locations' })
     return account!
   }
