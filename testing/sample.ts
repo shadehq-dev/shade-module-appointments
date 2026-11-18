@@ -47,10 +47,13 @@ export async function seedSampleBookings(ctx: ServiceContext, now = new Date()):
   const taken = new Set<string>()
   for (const [n, visitor] of VISITORS.entries()) {
     if (known.has(visitor.email)) continue
-    // A day in turn, and a time on it a little further each round, so the week fills from morning to evening.
-    const day = days[n % days.length]!
+    // A day in turn, and a time on it a little further each round, so the week fills from morning to evening. A day
+    // with no time left (today, late in the day) passes the visitor to the next: everyone is booked on the first run,
+    // so a second one, when today is full, finds them all known and adds nothing.
     const round = Math.floor(n / days.length)
-    const time = [...day.times.slice((round * 5 + 1) % day.times.length), ...day.times].find(candidate => !taken.has(candidate.start))
+    const time = days.map((_, k) => days[(n + k) % days.length]!)
+      .map(day => [...day.times.slice((round * 5 + 1) % day.times.length), ...day.times].find(candidate => !taken.has(candidate.start)))
+      .find(Boolean)
     if (!time) continue
     taken.add(time.start)
     const location = open.locations.length ? open.locations[n % open.locations.length]!.id : undefined

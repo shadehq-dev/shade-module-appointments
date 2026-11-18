@@ -5,6 +5,7 @@ import { appointmentsBookings } from '../../server/appointments.sql.ts'
 import { createLocation, getOpeningHours, listAppointments, updateOpeningHours } from '../../server/service.ts'
 import { setPluginEnabled, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
 import { seedSampleBookings } from '../../testing/sample.ts'
+import { zonedInstant } from '@shadestack/plugin-sdk/server'
 
 const pluginDirs = { appointments: fileURLToPath(new URL('../..', import.meta.url)) }
 
@@ -34,6 +35,18 @@ describe('sample bookings', () => {
     expect(new Set(listed.map(appointment => appointment.start.slice(0, 10))).size).toBeGreaterThan(2)
 
     expect(await seedSampleBookings(test.ctx())).toEqual({ booked: 0, canceled: 0 })
+    expect(await test.db.$count(appointmentsBookings)).toBe(first.booked)
+  })
+
+  it('adds nothing on a second run late in the day, when today has one time left', async () => {
+    await test.db.delete(appointmentsBookings)
+    // Next Wednesday, 16:20 in Amsterdam (the site's time zone): only 16:30 is still free that day.
+    const wednesday = new Date()
+    wednesday.setUTCDate(wednesday.getUTCDate() + ((3 - wednesday.getUTCDay() + 7) % 7 || 7))
+    const late = zonedInstant(wednesday.toISOString().slice(0, 10), '16:20', 'Europe/Amsterdam')
+    const first = await seedSampleBookings(test.ctx(), late)
+    expect(first.booked).toBeGreaterThanOrEqual(10)
+    expect(await seedSampleBookings(test.ctx(), late)).toEqual({ booked: 0, canceled: 0 })
     expect(await test.db.$count(appointmentsBookings)).toBe(first.booked)
   })
 
