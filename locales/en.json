@@ -1,0 +1,226 @@
+{
+  "starters": {
+    "booking": {
+      "label": "Appointment booking",
+      "description": "Visitors pick a free time and book it, with their name and email address. Bookings arrive under Appointments.",
+      "fields": {
+        "location": "Location",
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone",
+        "note": "Note",
+        "website": "Website"
+      },
+      "words": {
+        "locationNone": "Choose a location",
+        "times": "Choose a time",
+        "loading": "Loading free times…",
+        "offline": "The free times could not be loaded. Please try again later.",
+        "none": "There are no free times in these days.",
+        "earlier": "Earlier",
+        "later": "Later"
+      },
+      "outcomes": {
+        "status": {
+          "sending": "Booking…",
+          "refused": "Booking did not work. Choose a time and fill in your details; if the time was just taken, choose another.",
+          "busy": "You just booked a few times. Please try again in a few minutes.",
+          "failed": "Booking did not work. Please try again later."
+        }
+      },
+      "props": {
+        "headline": "Headline",
+        "intro": "Intro",
+        "days": "Days shown at a time",
+        "submitLabel": "Button label",
+        "successMessage": "Message after booking"
+      },
+      "variants": {
+        "stacked": "Stacked",
+        "card": "Card"
+      },
+      "defaults": {
+        "headline": "Book an appointment",
+        "intro": "",
+        "submitLabel": "Book",
+        "successMessage": "Check your email: confirm your appointment with the link we sent you. Only then is the time yours."
+      }
+    },
+    "staff": {
+      "label": "Appointments for staff",
+      "description": "Signed-in staff see their locations' appointments and cancel them; managers also give and take the staff role. Others are asked to sign in.",
+      "words": {
+        "loading": "Loading…",
+        "signin": "Sign in with your staff account to see the appointments of your location. ",
+        "signinLink": "Sign in",
+        "offline": "The appointments could not be loaded. Please try again later.",
+        "none": "Your account is not staff of a location.",
+        "itemCanceled": "Canceled",
+        "itemCancel": "Cancel",
+        "empty": "No appointments from today.",
+        "teamTitle": "Staff",
+        "teamGive": "Make staff",
+        "teamTake": "Take the role away"
+      },
+      "outcomes": {
+        "cancelStatus": {
+          "done": "The appointment is canceled; the visitor gets an email.",
+          "refused": "This appointment can't be canceled.",
+          "busy": "Too many at once. Please try again in a minute.",
+          "failed": "Canceling did not work. Please try again later."
+        },
+        "teamStatus": {
+          "sending": "Saving…",
+          "done": "Done.",
+          "refused": "That did not work. Does this person have an account with this email address?",
+          "busy": "Too many at once. Please try again in a minute.",
+          "failed": "That did not work. Please try again later."
+        }
+      },
+      "fields": {
+        "teamLocation": "Location",
+        "teamEmail": "Email address of their account"
+      },
+      "props": {
+        "headline": "Headline",
+        "intro": "Intro",
+        "signIn": "Sign-in page"
+      },
+      "defaults": {
+        "headline": "Appointments",
+        "intro": ""
+      }
+    },
+    "mine": {
+      "label": "My appointments",
+      "description": "A signed-in visitor sees their own appointments and cancels them, for the account page. Others are asked to sign in.",
+      "words": {
+        "loading": "Loading…",
+        "signin": "Sign in to see your appointments. ",
+        "signinLink": "Sign in",
+        "offline": "Your appointments could not be loaded. Please try again later.",
+        "itemCanceled": "Canceled",
+        "itemCancel": "Cancel",
+        "empty": "You have no appointments from today."
+      },
+      "outcomes": {
+        "cancelStatus": {
+          "done": "Your appointment is canceled. You get an email.",
+          "refused": "This appointment can't be canceled.",
+          "busy": "Too many at once. Please try again in a few minutes.",
+          "failed": "Canceling did not work. Please try again later."
+        }
+      },
+      "props": {
+        "headline": "Headline",
+        "intro": "Intro",
+        "signIn": "Sign-in page"
+      },
+      "defaults": {
+        "headline": "My appointments",
+        "intro": ""
+      }
+    },
+    "freeTimes": {
+      "label": "Free times, live",
+      "description": "The free times of the next days, updated while a visitor looks: when someone else books or cancels, the times change by themselves. Without scripts it says so instead.",
+      "words": {
+        "liveOpen": "Updated live",
+        "liveConnecting": "Connecting…",
+        "liveFailed": "Not updated live: refresh the times yourself.",
+        "idle": "The free times appear here once the page has loaded.",
+        "loading": "Loading free times…",
+        "offline": "The free times could not be loaded. Please try again later.",
+        "none": "There are no free times in these days.",
+        "refresh": "Refresh"
+      },
+      "props": {
+        "headline": "Headline",
+        "intro": "Intro",
+        "days": "Days shown"
+      },
+      "defaults": {
+        "headline": "Free times",
+        "intro": ""
+      }
+    }
+  },
+  "notify": {
+    "pendingSubject": "Confirm your appointment at {site}",
+    "pending": "Confirm your appointment at {site}:\n\n{when}\n\nConfirm here:\n{confirmUrl}\n\nThe time is held for you only once you confirm. The link works for an hour.\n\nDid you not book an appointment? Then you can ignore this email.",
+    "canceledByVisitor": "{name} canceled their appointment of {when}. The time is free again.",
+    "cancelSubject": "Your appointment at {site} is canceled",
+    "eventSummary": "Appointment at {site}",
+    "calendarFile": "appointment.ics",
+    "reminderSubject": "Reminder: your appointment at {site}",
+    "reminder": "Dear {name},\n\nA reminder of your appointment at {site}:",
+    "reminderLocation": "Location: {location}",
+    "moved": "{name} moved their appointment of {from} to {to}.",
+    "cancel": "Dear {name},\n\nYour appointment at {site} on {when} is canceled.\n\nReply to this email if you would like another appointment.",
+    "change": {
+      "reschedule": "Can't make it? Move your appointment here:",
+      "cancelAfterReschedule": "Or cancel it here:",
+      "cancel": "Can't make it? Cancel your appointment here:",
+      "replyAfterLinks": "Or reply to this email and we will find another time.",
+      "reply": "Can't make it? Reply to this email and we will find another time."
+    },
+    "business": {
+      "subject": "New appointment: {name}, {when}",
+      "booked": "{name} <{email}> booked an appointment:",
+      "phone": "Phone: {phone}",
+      "footer": "It is in the Appointments page of your SHADE admin. Reply to this email to answer them."
+    }
+  },
+  "links": {
+    "invalidTitle": "This link does not work",
+    "invalid": "This link does not work. Use the link in your latest email about the appointment, or reply to that email.",
+    "confirm": {
+      "title": "Confirm appointment",
+      "ask": "Do you want to confirm your appointment of {when}?",
+      "button": "Confirm appointment",
+      "done": "Your appointment of {when} is booked. You will get a confirmation by email, with a link to move or cancel it.",
+      "confirmed": "This appointment is confirmed already.",
+      "canceled": "This appointment is cancelled.",
+      "gone": "This time is no longer free. Please book again.",
+      "expired": "This link has run out: an appointment is confirmed within an hour. Please book again.",
+      "invalid": "This link does not work. Use the link in the email you got, or book again."
+    },
+    "cancel": {
+      "title": "Cancel appointment",
+      "ask": "Do you want to cancel your appointment of {when}?",
+      "button": "Cancel appointment",
+      "done": "Your appointment of {when} is cancelled. You will get a confirmation by email.",
+      "canceled": "This appointment is cancelled already.",
+      "past": "This appointment has started or is over, and can no longer be cancelled."
+    },
+    "reschedule": {
+      "title": "Move appointment",
+      "ask": "Your appointment is now on {when}. Choose a new time.",
+      "legend": "New time",
+      "button": "Move appointment",
+      "done": "Your appointment is moved to {when}. You will get a confirmation by email.",
+      "full": "No other time is free in the next two weeks. Reply to your confirmation email and we will find a time together.",
+      "gone": "That time was just taken. Open the link again and choose another time.",
+      "used": "This link has been used already. Use the link in your latest email about the appointment.",
+      "canceled": "This appointment is cancelled.",
+      "past": "This appointment has started or is over, and can no longer be moved."
+    }
+  },
+  "emails": {
+    "booking-confirmation": {
+      "title": "Booking confirmation",
+      "description": "Sent to the visitor once they confirmed their appointment, with a calendar file attached.",
+      "subject": "Your appointment at {siteName}",
+      "body": "Dear {name},\n\nYour appointment at {siteName} is booked:\n\n{when}\n\n{cancel}\n\nOpen the attached file to add the appointment to your own calendar.",
+      "samples": {
+        "name": "Ann de Vries",
+        "siteName": "Voorbeeld",
+        "when": "Monday 19 October 2026, 09:00–10:00",
+        "cancel": "Can't make it? Cancel your appointment here:\nhttps://www.example.org/appointments/cancel#voorbeeld\n\nOr reply to this email and we will find another time."
+      }
+    }
+  },
+  "consent": {
+    "text": "I agree that my details are used for this appointment."
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "starters": {
+    "booking": {
+      "label": "Afspraak maken",
+      "description": "Bezoekers kiezen een vrije tijd en boeken die, met hun naam en e-mailadres. Afspraken komen binnen onder Afspraken.",
+      "fields": {
+        "location": "Vestiging",
+        "name": "Naam",
+        "email": "E-mail",
+        "phone": "Telefoon",
+        "note": "Opmerking",
+        "website": "Website"
+      },
+      "words": {
+        "locationNone": "Kies een vestiging",
+        "times": "Kies een tijd",
+        "loading": "Vrije tijden laden…",
+        "offline": "De vrije tijden konden niet worden geladen. Probeer het later opnieuw.",
+        "none": "Er zijn in deze dagen geen vrije tijden.",
+        "earlier": "Eerder",
+        "later": "Later"
+      },
+      "outcomes": {
+        "status": {
+          "sending": "Bezig met boeken…",
+          "refused": "Boeken is niet gelukt. Kies een tijd en vul je gegevens in; is de tijd net gekozen door iemand anders, kies dan een andere.",
+          "busy": "Je hebt net al een paar keer geboekt. Probeer het over een paar minuten opnieuw.",
+          "failed": "Boeken is niet gelukt. Probeer het later opnieuw."
+        }
+      },
+      "props": {
+        "headline": "Kop",
+        "intro": "Inleiding",
+        "days": "Dagen per keer",
+        "submitLabel": "Tekst op de knop",
+        "successMessage": "Bericht na het boeken"
+      },
+      "variants": {
+        "stacked": "Onder elkaar",
+        "card": "Kaart"
+      },
+      "defaults": {
+        "headline": "Maak een afspraak",
+        "intro": "",
+        "submitLabel": "Boek",
+        "successMessage": "Kijk in je e-mail: bevestig je afspraak met de link die we je stuurden. Pas dan staat de tijd voor je vast."
+      }
+    },
+    "staff": {
+      "label": "Afspraken voor medewerkers",
+      "description": "Aangemelde medewerkers zien de afspraken van hun vestigingen en annuleren ze; beheerders geven en nemen ook de rol van medewerker. Anderen wordt gevraagd zich aan te melden.",
+      "words": {
+        "loading": "Laden…",
+        "signin": "Meld je aan met je account als medewerker om de afspraken van je vestiging te zien. ",
+        "signinLink": "Aanmelden",
+        "offline": "De afspraken konden niet worden geladen. Probeer het later opnieuw.",
+        "none": "Je account is geen medewerker van een vestiging.",
+        "itemCanceled": "Geannuleerd",
+        "itemCancel": "Annuleren",
+        "empty": "Geen afspraken vanaf vandaag.",
+        "teamTitle": "Medewerkers",
+        "teamGive": "Medewerker maken",
+        "teamTake": "Rol afnemen"
+      },
+      "outcomes": {
+        "cancelStatus": {
+          "done": "De afspraak is geannuleerd; de bezoeker krijgt een e-mail.",
+          "refused": "Deze afspraak kan niet worden geannuleerd.",
+          "busy": "Te veel tegelijk. Probeer het over een minuut opnieuw.",
+          "failed": "Annuleren is niet gelukt. Probeer het later opnieuw."
+        },
+        "teamStatus": {
+          "sending": "Bezig met opslaan…",
+          "done": "Gelukt.",
+          "refused": "Dat is niet gelukt. Heeft deze persoon een account met dit e-mailadres?",
+          "busy": "Te veel tegelijk. Probeer het over een minuut opnieuw.",
+          "failed": "Dat is niet gelukt. Probeer het later opnieuw."
+        }
+      },
+      "fields": {
+        "teamLocation": "Vestiging",
+        "teamEmail": "E-mailadres van hun account"
+      },
+      "props": {
+        "headline": "Kop",
+        "intro": "Inleiding",
+        "signIn": "Aanmeldpagina"
+      },
+      "defaults": {
+        "headline": "Afspraken",
+        "intro": ""
+      }
+    },
+    "mine": {
+      "label": "Mijn afspraken",
+      "description": "Een aangemelde bezoeker ziet de eigen afspraken en annuleert ze, voor de accountpagina. Anderen wordt gevraagd zich aan te melden.",
+      "words": {
+        "loading": "Laden…",
+        "signin": "Meld je aan om je afspraken te zien. ",
+        "signinLink": "Aanmelden",
+        "offline": "Je afspraken konden niet worden geladen. Probeer het later opnieuw.",
+        "itemCanceled": "Geannuleerd",
+        "itemCancel": "Annuleren",
+        "empty": "Je hebt geen afspraken vanaf vandaag."
+      },
+      "outcomes": {
+        "cancelStatus": {
+          "done": "Je afspraak is geannuleerd. Je krijgt een e-mail.",
+          "refused": "Deze afspraak kan niet worden geannuleerd.",
+          "busy": "Te veel tegelijk. Probeer het over een paar minuten opnieuw.",
+          "failed": "Annuleren is niet gelukt. Probeer het later opnieuw."
+        }
+      },
+      "props": {
+        "headline": "Kop",
+        "intro": "Inleiding",
+        "signIn": "Aanmeldpagina"
+      },
+      "defaults": {
+        "headline": "Mijn afspraken",
+        "intro": ""
+      }
+    },
+    "freeTimes": {
+      "label": "Vrije tijden, live",
+      "description": "De vrije tijden van de komende dagen, bijgewerkt terwijl een bezoeker kijkt: boekt of annuleert iemand anders, dan veranderen de tijden vanzelf. Zonder scripts staat er een melding.",
+      "words": {
+        "liveOpen": "Live bijgewerkt",
+        "liveConnecting": "Verbinden…",
+        "liveFailed": "Niet live bijgewerkt: ververs de tijden zelf.",
+        "idle": "De vrije tijden verschijnen hier zodra de pagina is geladen.",
+        "loading": "Vrije tijden laden…",
+        "offline": "De vrije tijden konden niet worden geladen. Probeer het later opnieuw.",
+        "none": "Er zijn in deze dagen geen vrije tijden.",
+        "refresh": "Verversen"
+      },
+      "props": {
+        "headline": "Kop",
+        "intro": "Inleiding",
+        "days": "Aantal dagen"
+      },
+      "defaults": {
+        "headline": "Vrije tijden",
+        "intro": ""
+      }
+    }
+  },
+  "notify": {
+    "pendingSubject": "Bevestig je afspraak bij {site}",
+    "pending": "Bevestig je afspraak bij {site}:\n\n{when}\n\nBevestig hier:\n{confirmUrl}\n\nDe tijd is pas voor je vastgelegd als je bevestigt. De link werkt een uur.\n\nHeb je geen afspraak gemaakt? Dan kun je deze e-mail negeren.",
+    "canceledByVisitor": "{name} heeft de afspraak van {when} geannuleerd. De tijd is weer vrij.",
+    "cancelSubject": "Je afspraak bij {site} is geannuleerd",
+    "eventSummary": "Afspraak bij {site}",
+    "calendarFile": "afspraak.ics",
+    "reminderSubject": "Herinnering: je afspraak bij {site}",
+    "reminder": "Beste {name},\n\nEen herinnering aan je afspraak bij {site}:",
+    "reminderLocation": "Locatie: {location}",
+    "moved": "{name} heeft de afspraak van {from} verzet naar {to}.",
+    "cancel": "Beste {name},\n\nJe afspraak bij {site} op {when} is geannuleerd.\n\nAntwoord op deze e-mail als je een nieuwe afspraak wilt maken.",
+    "change": {
+      "reschedule": "Kun je niet? Verzet je afspraak hier:",
+      "cancelAfterReschedule": "Of annuleer hem hier:",
+      "cancel": "Kun je niet? Annuleer je afspraak hier:",
+      "replyAfterLinks": "Of antwoord op deze e-mail, dan maken we een nieuwe afspraak.",
+      "reply": "Kun je niet? Antwoord op deze e-mail, dan maken we een nieuwe afspraak."
+    },
+    "business": {
+      "subject": "Nieuwe afspraak: {name}, {when}",
+      "booked": "{name} <{email}> heeft een afspraak gemaakt:",
+      "phone": "Telefoon: {phone}",
+      "footer": "De afspraak staat op de pagina Afspraken in je SHADE-beheer. Beantwoord deze e-mail om te reageren."
+    }
+  },
+  "links": {
+    "invalidTitle": "Deze link werkt niet",
+    "invalid": "Deze link werkt niet. Gebruik de link uit je laatste e-mail over de afspraak, of antwoord op die e-mail.",
+    "confirm": {
+      "title": "Afspraak bevestigen",
+      "ask": "Wil je je afspraak van {when} bevestigen?",
+      "button": "Afspraak bevestigen",
+      "done": "Je afspraak van {when} staat vast. Je krijgt een bevestiging per e-mail, met een link om te verzetten of te annuleren.",
+      "confirmed": "Deze afspraak is al bevestigd.",
+      "canceled": "Deze afspraak is geannuleerd.",
+      "gone": "Deze tijd is niet meer vrij. Maak een nieuwe afspraak.",
+      "expired": "Deze link is verlopen: een afspraak moet binnen een uur worden bevestigd. Maak een nieuwe afspraak.",
+      "invalid": "Deze link werkt niet. Gebruik de link uit de e-mail die je kreeg, of maak een nieuwe afspraak."
+    },
+    "cancel": {
+      "title": "Afspraak annuleren",
+      "ask": "Wil je je afspraak van {when} annuleren?",
+      "button": "Afspraak annuleren",
+      "done": "Je afspraak van {when} is geannuleerd. Je krijgt een bevestiging per e-mail.",
+      "canceled": "Deze afspraak is al geannuleerd.",
+      "past": "Deze afspraak is al begonnen of voorbij, en kan niet meer worden geannuleerd."
+    },
+    "reschedule": {
+      "title": "Afspraak verzetten",
+      "ask": "Je afspraak staat nu op {when}. Kies een nieuwe tijd.",
+      "legend": "Nieuwe tijd",
+      "button": "Afspraak verzetten",
+      "done": "Je afspraak is verzet naar {when}. Je krijgt een bevestiging per e-mail.",
+      "full": "Er is de komende twee weken geen andere tijd vrij. Antwoord op je bevestigingsmail, dan zoeken we samen een tijd.",
+      "gone": "Die tijd is net bezet. Open de link opnieuw en kies een andere tijd.",
+      "used": "Deze link is al gebruikt. Gebruik de link uit je laatste e-mail over de afspraak.",
+      "canceled": "Deze afspraak is geannuleerd.",
+      "past": "Deze afspraak is al begonnen of voorbij, en kan niet meer worden verzet."
+    }
+  },
+  "emails": {
+    "booking-confirmation": {
+      "title": "Boekingsbevestiging",
+      "description": "Naar de bezoeker nadat die de afspraak bevestigde, met een agendabestand als bijlage.",
+      "subject": "Je afspraak bij {siteName}",
+      "body": "Beste {name},\n\nJe afspraak bij {siteName} staat vast:\n\n{when}\n\n{cancel}\n\nMet het bijgevoegde bestand zet je de afspraak in je eigen agenda.",
+      "samples": {
+        "name": "Ann de Vries",
+        "siteName": "Voorbeeld",
+        "when": "maandag 19 oktober 2026, 09:00–10:00",
+        "cancel": "Kun je niet? Annuleer je afspraak hier:\nhttps://www.example.org/afspraken/annuleren#voorbeeld\n\nOf antwoord op deze e-mail, dan maken we een nieuwe afspraak."
+      }
+    }
+  },
+  "consent": {
+    "text": "Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt."
+  }
+}

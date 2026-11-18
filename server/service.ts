@@ -32,15 +32,17 @@ import {
   updateCalendar,
   userApiUrl,
   validation,
+  visitorKey,
   withDb,
   zonedInstant,
   type Calendar,
   type CalendarSettings,
   type PluginUser,
   type ServiceContext,
-  type TimeSlot
+  type TimeSlot,
+  textsIn
 } from '@shadestack/plugin-sdk/server'
-import { DEFAULT_CONSENT_TEXTS, type AppointmentSettingValues } from '../shared/settings.ts'
+import type { AppointmentSettingValues } from '../shared/settings.ts'
 import { BookInput, LocationInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type StaffLocation } from '../shared/schema.ts'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
 import { announceSlot } from './sockets.ts'
@@ -103,8 +105,11 @@ export const calendarOf = (ctx: ServiceContext): Promise<Calendar> => ensureCale
 /** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`). */
 const settingsOf = (ctx: ServiceContext) => getPluginSettings<AppointmentSettingValues>(ctx, 'appointments')
 
-/** The consent texts the business set (*Consent text*), else the defaults: the only texts a booking keeps. */
-const consentTextsOf = (settings: AppointmentSettingValues) => (settings.consentTexts.length ? settings.consentTexts : DEFAULT_CONSENT_TEXTS)
+/** The consent texts the business set (*Consent text*), else the plugin's `consent.text` in each of the site's languages: the only texts a booking keeps. */
+async function consentTextsOf(ctx: ServiceContext, settings: AppointmentSettingValues): Promise<{ language: string, text: string }[]> {
+  if (settings.consentTexts.length) return settings.consentTexts
+  return Object.entries(await textsIn(ctx, 'consent.text')).map(([language, text]) => ({ language, text }))
+}
 
 /**
  * The text for a page in `locale` (`nl`, `en-GB`…): its language's, else the site's default language's, else the
@@ -117,7 +122,7 @@ function textFor(texts: readonly { language: string, text: string }[], locale: s
 
 async function emailContext(ctx: ServiceContext, calendar: Calendar) {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), settingsOf(ctx)])
-  return { siteName: site.siteName, recipients: settings.recipients, timeZone: calendar.timeZone, defaultLocale: site.languages.default }
+  return { siteName: site.siteName, recipients: settings.recipients, timeZone: calendar.timeZone }
 }
 
 /** What each of a visitor's links is for: the purposes this plugin declares in its manifest part `links` (server/links.ts). */
@@ -186,7 +191,7 @@ const reminderAt = (row: Pick<Row, 'startsAt'>, hours: number) => new Date(row.s
  */
 async function planReminder(ctx: ServiceContext, row: Row, context: Awaited<ReturnType<typeof emailContext>>, location: string | undefined, at: Date, now: Date): Promise<void> {
   const links = await changeLinks(ctx, row, now)
-  await notify(ctx, reminderMessage({ ...toAppointment(row), locale: row.locale }, { ...context, ...links, ...(location ? { location } : {}) }), { key: reminderKey(row.id), at })
+  await notify(ctx, await reminderMessage(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, ...links, ...(location ? { location } : {}) }), { key: reminderKey(row.id), at })
 }
 
 /**
@@ -234,7 +239,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
   const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
   const slots = from <= to ? await availableSlots(ctx, calendar.id, { from, to }, now) : []
   const settings = await settingsOf(ctx)
-  const consentText = textFor(consentTextsOf(settings), parsed.locale, (await readSiteSettings(ctx.db)).languages.default)
+  const consentText = textFor(await consentTextsOf(ctx, settings), parsed.locale, (await readSiteSettings(ctx.db)).languages.default)
   const lastDate = addDays(today, calendar.settings.daysAhead)
   // Per day of the business (its time zone), for a page to show grouped.
   const days: { id: string, date: string, times: { id: string, start: string }[] }[] = []
@@ -266,7 +271,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   // which must be the business's own in one of its languages (security review S9), and that text is what is kept.
   const settings = await settingsOf(ctx)
   // One of the business's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
-  const offered = acceptedText(consentTextsOf(settings), parsed.consent)
+  const offered = acceptedText(await consentTextsOf(ctx, settings), parsed.consent)
   const consent = settings.requireConsent ? offered : parsed.consent
   if (settings.requireConsent && !consent) {
     throw validation('Invalid input', [{ path: 'consent', message: 'Agree to how your details are used to book' }])
@@ -304,7 +309,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       phone: parsed.phone,
       note: parsed.note,
       locale: parsed.locale ?? null,
-      ipHash: meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null,
+      ipHash: visitorKey(ctx, 'appointments.bookings', meta.ip),
       // What the visitor ticked, and when (known issue 2.8).
       consent: consent ? { text: consent, at: now.toISOString() } : null,
       createdAt: now

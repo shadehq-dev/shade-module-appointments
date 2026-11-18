@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import { messages } from '@shadestack/plugin-sdk/server'
+import { testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import appointments from '../../plugin.ts'
 import { appointmentCalendar, escapeText, foldLine, sequenceAt, type CalendarEvent, utcStamp } from '../../server/ics.ts'
 import { calendarAttachment } from '../../server/notify.ts'
 
@@ -109,12 +113,18 @@ describe('appointmentCalendar', () => {
 })
 
 describe('calendarAttachment', () => {
-  const appointment = { id: event.id, start: event.start, end: event.end, email: 'ann@example.org', location: { id: 'l1', name: 'Noord' }, locale: 'nl' }
-  const context = { siteName: 'Voorbeeld', recipients: ['afspraken@example.org'], defaultLocale: 'en' }
+  let test: TestInstance
+  beforeAll(async () => {
+    test = await testInstance([appointments], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)) })
+  })
+  afterAll(() => test.close())
+  const words = (language: string) => messages(test.ctx(null), language)
+  const appointment = { id: event.id, start: event.start, end: event.end, email: 'ann@example.org', location: { id: 'l1', name: 'Noord' } }
+  const context = { siteName: 'Voorbeeld', recipients: ['afspraken@example.org'] }
   const decode = (content: string) => new TextDecoder().decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
 
-  it('is a text/calendar file in the visitor\'s language, with the business and location as where', () => {
-    const file = calendarAttachment(appointment, context, 'PUBLISH', now)
+  it('is a text/calendar file in the visitor\'s language, with the business and location as where', async () => {
+    const file = calendarAttachment(await words('nl'), appointment, context, 'PUBLISH', now)
     expect(file).toMatchObject({ filename: 'afspraak.ics', contentType: 'text/calendar' })
     const lines = unfold(decode(file.content))
     expect(lines).toContain('SUMMARY:Afspraak bij Voorbeeld')
@@ -122,8 +132,8 @@ describe('calendarAttachment', () => {
     expect(lines).toContain('ORGANIZER;CN="Voorbeeld":mailto:afspraken@example.org')
   })
 
-  it('says only the business without a location, in the site\'s language when the visitor\'s is unknown, as UTF-8', () => {
-    const file = calendarAttachment({ ...appointment, location: null, locale: null }, { ...context, siteName: 'Café Zuid' }, 'CANCEL', now)
+  it('says only the business without a location, in the site\'s language when the visitor\'s is unknown, as UTF-8', async () => {
+    const file = calendarAttachment(await words('en'), { ...appointment, location: null }, { ...context, siteName: 'Café Zuid' }, 'CANCEL', now)
     expect(file.filename).toBe('appointment.ics')
     const lines = unfold(decode(file.content))
     expect(lines).toContain('SUMMARY:Appointment at Café Zuid')
@@ -131,8 +141,8 @@ describe('calendarAttachment', () => {
     expect(lines).toContain('METHOD:CANCEL')
   })
 
-  it('holds nothing the visitor typed but their address in a cancellation', () => {
-    const text = decode(calendarAttachment({ ...appointment, name: 'Ann Secret', note: 'my knee' } as typeof appointment, context, 'PUBLISH', now).content)
+  it('holds nothing the visitor typed but their address in a cancellation', async () => {
+    const text = decode(calendarAttachment(await words('nl'), { ...appointment, name: 'Ann Secret', note: 'my knee' } as typeof appointment, context, 'PUBLISH', now).content)
     expect(text).not.toContain('Ann')
     expect(text).not.toContain('knee')
     expect(text).not.toContain('ann@example.org')

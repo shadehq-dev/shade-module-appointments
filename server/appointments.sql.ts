@@ -39,7 +39,7 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
    * `confirmed` or `canceled`.
    */
   status: text('status').notNull().default('confirmed'),
-  /** Keyed hash of the visitor's IP (never the IP itself). */
+  /** The visitor's IP address as a key for bookings alone (SHADE's `visitorKey`, purpose `appointments.bookings`), never the address. */
   ipHash: text('ip_hash'),
   /** Consent the visitor gave (the checkbox's text and when), if asked (known issue 2.8). */
   consent: jsonb('consent').$type<GivenConsent>(),

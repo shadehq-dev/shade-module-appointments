@@ -48,6 +48,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 ### Code
 
 - Paths are from this repository's root.
+  - `locales/<language>.json`: everything a visitor reads, in the files the server code (`messages`: `notify.…`, `links.…`) and the starters (`starters.…`) take their texts from; a new language is one more file here, no code.
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
   - `plugin.ts`: manifest (`capabilities: { http, email, notify, calendars, users, personalData, adminPlaces, subscribe }`, with `users`
@@ -73,7 +74,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     Tests: `test/server/sockets.test.ts`, `test/server/service.test.ts`.
   - `server/starters.ts`: the Booking, Staff, My appointments and Free times, live starter components as data (`STARTERS`,
     `appointments-booking`, `appointments-staff`, `appointments-my-appointments`, for the account page, and `appointments-free-times`, which listens to the socket), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
-    0009): client islands that call the routes below and keep what they answer, their texts in English and Dutch, their
+    0009): client islands that call the routes below and keep what they answer, their texts keys in `locales/` (`t('starters.…')`), their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
     written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional
     peer it bundles: without the website plugin installed the starters are simply not registered, and bookings still
@@ -110,7 +111,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
     `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`); a visitor's own on the site:
     `myAppointments` and `myCancel`, the appointments booked with the account's verified address, as a guest too.
-  - `server/notify.ts`: `notifyPending`, `notifyBooked`, `notifyCanceled`, `reminderMessage`, `whenText`, `logEmailFailure` (a failed
+  - `server/notify.ts`: `notifyPending`, `notifyBooked`, `notifyCanceled`, `reminderMessage`, `logEmailFailure` (a failed
     email logged with the appointment's id and the kind of error, never the error's text, which names the recipient).
   - `server/ics.ts` (BK5): the appointment as an iCalendar file (RFC 5545), written by hand: `PUBLISH` with the
     visitor's confirmation, `CANCEL` (same UID, `SEQUENCE:1`, the visitor as attendee) with their cancellation. The UID
@@ -253,8 +254,8 @@ Facts the guide used to give, kept here for developers.
 - `cancelAppointment` and `staffCancel` refuse (CONFLICT) an appointment that has started, like the visitor's own cancel (`past`); the admin page and the staff route's `cancel` flag leave the button out for it.
 - `cancelAppointment` sets `status` `canceled` with `canceled_at`, audits `appointments.manage` and frees the calendar
   slot in one transaction, then emails; an already canceled one is returned unchanged without email; an unknown id is
-  NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is HMAC-SHA256 via the vault of
-  the visitor's IP, empty without a vault. Locations are audited as `appointments.manage` on target
+  NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is the visitor's IP as a key for
+  bookings alone (SHADE's `visitorKey`, purpose `appointments.bookings`), empty without a vault. Locations are audited as `appointments.manage` on target
   `appointment-location`. The sidebar count comes from `GET /api/plugins/appointments/appointments/soon-count`.
   Editors' grants are `permissions.grants.editor` in `plugin.ts`; the plugin registers no MCP tools.
 

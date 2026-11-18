@@ -22,7 +22,7 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, visitorKey, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   followLink,
   openLink,
@@ -33,7 +33,7 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { SlotsAnswer } from '../../shared/schema.ts'
 import { ANNOUNCE_SCOPE } from '../../server/sockets.ts'
-import { whenText } from '../../server/notify.ts'
+import { formatDateRange } from '@shadestack/plugin-sdk/shared'
 import {
   book,
   cancelAppointment,
@@ -167,6 +167,9 @@ describe('appointments', () => {
 
     const [stored] = await test.db.select().from(appointmentsBookings)
     expect(stored).toMatchObject({ name: 'Ann de Vries', status: 'confirmed', locale: 'nl', consent: { text: 'Ik ga akkoord.' } })
+    // The address as a key for bookings alone (SHADE's visitor keys), never the address or a key another purpose shares.
+    expect(stored!.ipHash).toBe(visitorKey(context(), 'appointments.bookings', '203.0.113.9'))
+    expect(stored!.ipHash).not.toBe(context().vault!.hash('203.0.113.9'))
     expect(stored!.ipHash).not.toContain('203.0.113.9')
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
     expect(sent[0]).toMatchObject({ subject: 'Je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
@@ -305,10 +308,10 @@ describe('appointments', () => {
     await open()
     const consent = (consentTexts?: { language: string, text: string }[]) => updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true, ...(consentTexts ? { consentTexts } : {}) } })
     try {
-      // The defaults, in Dutch and English.
+      // The plugin's own text in the site's languages (this site has Dutch only: any page gets it).
       await consent()
       expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'nl' })).consentText).toBe('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.')
-      expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'en' })).consentText).toBe('I agree that my details are used for this appointment.')
+      expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'en' })).consentText).toBe('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.')
       // The business's own, in each language; a page in another language gets the site's default language's.
       await consent([{ language: 'nl', text: 'Kapsalon Zuid mag mijn gegevens gebruiken.' }, { language: 'en', text: 'Kapsalon Zuid may use my details.' }])
       expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'en-GB' })).consentText).toBe('Kapsalon Zuid may use my details.')
@@ -381,7 +384,7 @@ describe('appointments', () => {
     expect(view).toMatchObject({ status: 'open', title: 'Move appointment', action: { button: 'Move appointment', choose: { legend: 'New time' } } })
     const options = view.action!.choose!.options
     expect(options.some(option => option.value === first!.start)).toBe(false)
-    expect(options).toContainEqual({ value: second!.start, label: whenText(second!, 'Europe/Amsterdam', 'en') })
+    expect(options).toContainEqual({ value: second!.start, label: formatDateRange(second!.start, second!.end, 'en', { timeZone: 'Europe/Amsterdam' }) })
     // A time that is not free is refused, and the link still works.
     expect(await followLink(visitor, move, '2000-01-01T09:00:00.000Z')).toMatchObject({ status: 'closed', text: [expect.stringContaining('just taken')] })
 
@@ -396,7 +399,7 @@ describe('appointments', () => {
     expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${moved!.id}`)))[0]!.sendAt.getTime()).toBe(new Date(second!.start).getTime() - 24 * 60 * 60_000)
     // The visitor gets the new time with new links and the calendar file; the business hears what moved where.
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
-    expect(sent[0]!.text).toContain(whenText(second!, 'Europe/Amsterdam', 'en'))
+    expect(sent[0]!.text).toContain(formatDateRange(second!.start, second!.end, 'en', { timeZone: 'Europe/Amsterdam' }))
     expect(icsOf(sent[0]!)).toContain('METHOD:PUBLISH\r\n')
     expect(sent[1]!.text).toContain('Ann de Vries heeft de afspraak van')
     expect(await openLink(visitor, linkIn(sent[0]!.text, 'reschedule'))).toMatchObject({ status: 'open' })
@@ -448,7 +451,7 @@ describe('appointments', () => {
     expect(reminder).toMatchObject({ key: `reminder:${stored!.id}`, status: 'scheduled', recipient: 'ann@example.org', subject: 'Herinnering: je afspraak bij Kapsalon Zuid', replyTo: 'kapper@voorbeeld.test' })
     expect(reminder!.sendAt.getTime()).toBe(new Date(slot.start).getTime() - 24 * 60 * 60_000)
     // When, and links of its own to move or cancel it.
-    expect(reminder!.body).toContain(whenText({ start: slot.start, end: stored!.endsAt.toISOString() }, 'Europe/Amsterdam', 'nl'))
+    expect(reminder!.body).toContain(formatDateRange(slot.start, stored!.endsAt, 'nl', { timeZone: 'Europe/Amsterdam' }))
     expect(await openLink(visitor, linkIn(reminder!.body, 'cancel'))).toMatchObject({ status: 'open' })
     expect(await openLink(visitor, linkIn(reminder!.body, 'reschedule'))).toMatchObject({ status: 'open' })
     // SHADE sends it when it is due.
