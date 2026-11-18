@@ -28,6 +28,7 @@ import {
   toIso,
   unauthorized,
   updateCalendar,
+  userApiUrl,
   validation,
   withDb,
   zonedInstant,
@@ -132,8 +133,7 @@ export function confirmToken(ctx: ServiceContext, id: string): string | null {
 
 /** A link on the user API with an appointment's id and token (`cancel` or `confirm`); null when unavailable. */
 function ownLink(ctx: ServiceContext, path: 'cancel' | 'confirm', id: string, token: string | null): string | null {
-  const base = ctx.userUrl ?? ctx.apiUrl
-  return token && base ? `${base.replace(/\/+$/, '')}/api/v1/user/appointments/${path}?${new URLSearchParams({ id, token })}` : null
+  return token ? userApiUrl(ctx, 'appointments', path, { id, token }) : null
 }
 
 /** The link in the confirmation email that lets the visitor cancel, on the user API; null when unavailable. */
@@ -291,7 +291,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   try {
     await notifyPending(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, confirmUrl: link })
   } catch (error) {
-    logEmailFailure('confirm request', row.id, error)
+    logEmailFailure(ctx, 'confirm request', row.id, error)
   }
   return { ok: true }
 }
@@ -353,7 +353,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, input: { id: st
   try {
     await notifyBooked(ctx, { ...appointment, locale: confirmed.locale }, { ...context, ...(link ? { cancelUrl: link } : {}) })
   } catch (error) {
-    logEmailFailure('confirmation', confirmed.id, error)
+    logEmailFailure(ctx, 'confirmation', confirmed.id, error)
   }
   return { outcome: 'done', ...shown, appointment }
 }
@@ -398,7 +398,7 @@ export async function cancelOwnAppointment(ctx: ServiceContext, input: { id: str
     await notifyCanceled(ctx, { ...toAppointment(updated), locale: updated.locale }, context)
     await notifyCanceledByVisitor(ctx, toAppointment(updated), context)
   } catch (error) {
-    logEmailFailure('cancellation', updated.id, error)
+    logEmailFailure(ctx, 'cancellation', updated.id, error)
   }
   return { outcome: 'done', ...shown, appointment: toAppointment(updated) }
 }
@@ -482,7 +482,7 @@ async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: str
     // The visitor canceled it themselves: the business hears, as from the email's cancel link.
     if (byVisitor) await notifyCanceledByVisitor(ctx, toAppointment(row, names), context)
   } catch (error) {
-    logEmailFailure('cancellation', row.id, error)
+    logEmailFailure(ctx, 'cancellation', row.id, error)
   }
   return toAppointment(row, names)
 }

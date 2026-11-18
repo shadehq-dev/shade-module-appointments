@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { addDays, ensureCalendar, findOrAddContact, localParts, reserveSlot, updateCalendar, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { pluginContext, tables } from '@shadestack/plugin-sdk/testing'
+import { pluginContext, tables, setPluginSettings, grantCapability } from '@shadestack/plugin-sdk/testing'
 import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql.ts'
 
 /** The people of the staff tests (site/staff.spec.ts). Ann is SHADE's site visitor, with the password it made. */
@@ -21,10 +21,9 @@ export const STAFF = {
  * and their roles are given here as an admin gives them on the user's screen.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
-  await ctx.db.update(tables.plugins).set({ settings: { recipients: ['kapper@voorbeeld.test'], requireConsent: true } }).where(eq(tables.plugins.name, 'appointments'))
+  await setPluginSettings(ctx.db, 'appointments', { recipients: ['kapper@voorbeeld.test'], requireConsent: true })
   // Its staff routes need the optional users capability on, as an admin switches it on the Plugins page.
-  await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'appointments', capability: 'users', state: 'active', params: {} })
-    .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
+  await grantCapability(ctx.db, 'appointments', 'users')
   // The calendar is the plugin's own: its calls run with the context SHADE gives the plugin's code.
   const plugin = pluginContext(ctx, 'appointments')
   const calendar = await ensureCalendar(plugin, 'default', 'Appointments')

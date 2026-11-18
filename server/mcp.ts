@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
-import { addDays, assertCan, localParts, notFound, zonedInstant, type PluginMcpTool, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { addDays, assertCan, localParts, notFound, zonedInstant, defineMcpTool, type PluginMcpTool, type PluginMcpToolSpec, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import * as z from 'zod'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
 import { calendarOf, listSlots } from './service.ts'
@@ -12,10 +12,8 @@ import { calendarOf, listSlots } from './service.ts'
  */
 
 /** A tool, safe for the AI and read-only (core checks its action at load and before each call). */
-function tool<I extends z.ZodObject>(spec: { name: string, description: string, input: I, handler: (ctx: ServiceContext, input: z.output<I>) => Promise<unknown> }): PluginMcpTool {
-  // Kept: core parses the input with `spec.input` before it calls the handler, which TypeScript can't relate to the
-  // SDK's one handler type for every tool.
-  return { spec: { ...spec, action: 'appointments.ai.read', readOnly: true } as unknown as PluginMcpTool['spec'], exposure: 'safe-for-ai' }
+function tool<I extends z.ZodObject>(spec: Omit<PluginMcpToolSpec<I>, 'action' | 'readOnly'>): PluginMcpTool {
+  return defineMcpTool({ ...spec, action: 'appointments.ai.read', readOnly: true })
 }
 
 const Day = z.iso.date().optional().describe('A date, such as 2026-11-18, in the business\'s time zone; today when left out')
