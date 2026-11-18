@@ -2,7 +2,8 @@ import { and, asc, eq, gte, lt } from 'drizzle-orm'
 import { addDays, assertCan, localParts, notFound, zonedInstant, defineMcpTool, type PluginMcpTool, type PluginMcpToolSpec, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import * as z from 'zod'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
-import { calendarOf, listSlots } from './service.ts'
+import { calendarOf } from './calendar.ts'
+import { listSlots } from './service.ts'
 
 /*
  * The AI's read-only tools for the appointments (BK6): an assistant can answer "what does Noord look like tomorrow?"

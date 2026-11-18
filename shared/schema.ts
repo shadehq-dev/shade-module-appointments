@@ -1,5 +1,57 @@
 import * as z from 'zod'
-import { ConsentText, GivenConsent, Id, SpamCheckFields, Timestamp } from '@shadestack/plugin-sdk/shared'
+import { ConsentText, GivenConsent, Id, SpamCheckFields, TimeRules, Timestamp } from '@shadestack/plugin-sdk/shared'
+
+/**
+ * How appointments are booked within the opening hours (moved from SHADE's calendars, decision 0055 point 8): how long
+ * one is, how many fit at once, the time kept free around each, how soon and how far ahead.
+ */
+export const BookingRules = z.object({
+  /** Length of one appointment, in minutes: the opening hours are cut into slots of it. */
+  slotMinutes: z.number().int().min(5).max(480).default(30),
+  /** Appointments that fit at once. */
+  capacity: z.number().int().min(1).max(100).default(1),
+  /** Minutes kept free before and after every appointment (cleaning up, travel). */
+  bufferMinutes: z.number().int().min(0).max(240).default(0),
+  /** How long ahead a time must be booked, in minutes. */
+  noticeMinutes: z.number().int().min(0).max(60 * 24 * 30).default(120),
+  /** How many days ahead times can be booked. */
+  daysAhead: z.number().int().min(1).max(365).default(60)
+})
+export type BookingRules = z.infer<typeof BookingRules>
+
+/** A free (or partly free) time. */
+export interface TimeSlot {
+  start: string
+  end: string
+  /** Appointments that still fit. */
+  left: number
+}
+
+/**
+ * The Opening hours screen: the opening hours of one location (or the business's) as SHADE's time rules, and its
+ * booking rules, each with when it was last saved (null: never), and the site's time zone. A location without hours of
+ * its own (`own` false) shows the business's hours and rules, which it follows until it is given its own.
+ */
+export interface OpeningHours {
+  rules: TimeRules
+  rulesUpdatedAt: string | null
+  own: boolean
+  booking: BookingRules
+  bookingUpdatedAt: string | null
+  timeZone: string
+}
+
+/** When the screen loaded what it saves (`updatedAt`), so a save over a newer one is refused. */
+const BaseUpdatedAt = Timestamp.nullable().optional()
+
+/** Which opening hours: a location's, or the business's without locations. */
+export const OpeningHoursQuery = z.object({ locationId: Id.optional() })
+
+/** Saving the Opening hours screen: both halves, each with when the screen loaded it, so nothing saved since is overwritten. */
+export const SaveOpeningHoursInput = z.object({
+  rules: TimeRules.extend({ baseUpdatedAt: BaseUpdatedAt }),
+  booking: BookingRules.extend({ baseUpdatedAt: BaseUpdatedAt })
+})
 
 /** A location of the business: the scope of the staff and manager roles (SHADE decision 0011). */
 export const Location = z.object({
@@ -59,7 +111,9 @@ export const SlotsQuery = z.object({
   offset: z.coerce.number().int().min(0).max(366).optional(),
   days: z.coerce.number().int().min(1).max(62).optional(),
   /** The page's language, for the consent text. */
-  locale: z.string().max(10).optional()
+  locale: z.string().max(10).optional(),
+  /** The location whose opening hours count, when the business has locations; empty: the business's. */
+  locationId: z.preprocess(value => (value === '' ? undefined : value), Id.optional())
 })
 
 export const ListAppointmentsQuery = z.object({

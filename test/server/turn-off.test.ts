@@ -52,7 +52,7 @@ describe('turning a plugin off: appointments', () => {
   const admin = (): ServiceContext => test.ctx('admin', { plugin: 'appointments', extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' } } })
 
   // A past appointment: data the plugin keeps, but nothing a guard worries about.
-  const submission = async () => test.db.insert(appointmentsBookings).values({ bookingId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }), note: 'Hallo' })
+  const submission = async () => test.db.insert(appointmentsBookings).values({ holdId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }), note: 'Hallo' })
 
   it('exports, then uninstalls with a backup', async () => {
     await submission()

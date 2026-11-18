@@ -1,7 +1,7 @@
 import { messages, type LinkChoice, type LinkView, type Messages, type PluginLinks, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { formatDateRange } from '@shadestack/plugin-sdk/shared'
 import type { Appointment } from '../shared/schema.ts'
-import { cancelOwnAppointment, confirmOwnAppointment, PURPOSES, rescheduleOwnAppointment, type CancelOutcome, type ConfirmOutcome, type OpenedLink, type RescheduleOutcome } from './service.ts'
+import { acceptOwnOffer, cancelOwnAppointment, confirmOwnAppointment, PURPOSES, rescheduleOwnAppointment, type AcceptOutcome, type CancelOutcome, type ConfirmOutcome, type OpenedLink, type RescheduleOutcome } from './service.ts'
 
 /*
  * What a visitor's links show and do (the confirm link in the email sent on booking, the cancel and reschedule links in
@@ -53,6 +53,15 @@ export async function rescheduleView(ctx: ServiceContext, result: Shown & { outc
   return closed(m, title, m.t(result.outcome === 'pending' ? 'links.reschedule.full' : `links.reschedule.${result.outcome}`, { when }))
 }
 
+/** The waitlist's accept link's view. */
+export async function acceptView(ctx: ServiceContext, result: Shown & { outcome: AcceptOutcome }): Promise<LinkView> {
+  const { m, when } = await wordsOf(ctx, result)
+  const title = m.t('links.accept.title')
+  if (result.outcome === 'pending') return { status: 'open', language: m.language, title, text: [m.t('links.accept.ask', { when })], action: { button: m.t('links.accept.button') } }
+  if (result.outcome === 'invalid') return invalid(m, m.t('links.invalid'))
+  return closed(m, title, m.t(`links.accept.${result.outcome}`, { when }))
+}
+
 /** The plugin's link purposes, for its manifest part `links`. */
 export const LINK_PURPOSES: NonNullable<PluginLinks['purposes']> = {
   [PURPOSES.confirm]: {
@@ -62,6 +71,10 @@ export const LINK_PURPOSES: NonNullable<PluginLinks['purposes']> = {
   [PURPOSES.cancel]: {
     view: async (ctx, link) => cancelView(ctx, await cancelOwnAppointment(ctx, link, { look: true })),
     redeem: async (ctx, link) => cancelView(ctx, await cancelOwnAppointment(ctx, link))
+  },
+  [PURPOSES.accept]: {
+    view: async (ctx, link) => acceptView(ctx, await acceptOwnOffer(ctx, link, { look: true })),
+    redeem: async (ctx, link) => acceptView(ctx, await acceptOwnOffer(ctx, link))
   },
   [PURPOSES.reschedule]: {
     view: async (ctx, link) => rescheduleView(ctx, await rescheduleOwnAppointment(ctx, link, { look: true })),

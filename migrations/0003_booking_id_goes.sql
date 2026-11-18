@@ -1,0 +1,1 @@
+ALTER TABLE "appointments_bookings" DROP COLUMN "booking_id";

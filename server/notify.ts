@@ -10,7 +10,7 @@ const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
  * Logs an email that could not be sent: the appointment and the kind of error only. The error's own text is left out:
  * SMTP and Brevo name the recipient there, and a log is kept where erasing a person does not reach.
  */
-export function logEmailFailure(ctx: Pick<ServiceContext, 'log'>, what: 'confirm request' | 'confirmation' | 'cancellation', appointmentId: string, error: unknown): void {
+export function logEmailFailure(ctx: Pick<ServiceContext, 'log'>, what: 'confirm request' | 'confirmation' | 'cancellation' | 'offer', appointmentId: string, error: unknown): void {
   const kind = error instanceof Error
     ? [error.name, (error as { code?: unknown }).code].filter(part => typeof part === 'string' && part).join(' ')
     : 'unknown'
@@ -106,6 +106,24 @@ export async function notifyPending(
     to: [appointment.email],
     subject: m.t('notify.pendingSubject', { site: context.siteName }),
     text: m.t('notify.pending', { site: context.siteName, when: whenOf(appointment, context.timeZone, m.language), confirmUrl: context.confirmUrl }),
+    ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
+  })
+}
+
+/**
+ * The waitlist's offer: the time the visitor waited for is free, held for them for `minutes`, with the link to accept
+ * it. Like the confirm request, it holds no text the visitor typed.
+ */
+export async function notifyOffered(
+  ctx: ServiceContext,
+  appointment: Pick<Appointment, 'start' | 'end' | 'email'> & { locale: string | null },
+  context: { siteName: string, recipients: string[], timeZone: string, acceptUrl: string, minutes: number }
+): Promise<void> {
+  const m = await messages(ctx, appointment.locale)
+  await sendEmail(ctx, {
+    to: [appointment.email],
+    subject: m.t('notify.offerSubject', { site: context.siteName }),
+    text: m.t('notify.offer', { site: context.siteName, when: whenOf(appointment, context.timeZone, m.language), acceptUrl: context.acceptUrl, minutes: context.minutes }),
     ...(context.recipients[0] ? { replyTo: context.recipients[0] } : {})
   })
 }

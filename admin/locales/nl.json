@@ -36,7 +36,9 @@
       "consentTextsHelp": "Wat het boekingsblok bij het vinkje voor toestemming toont, per taal van de site (nl, en…). De tekst waarmee de bezoeker akkoord ging, wordt bij de afspraak bewaard. Zonder: \"Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.\" en \"I agree that my details are used for this appointment.\"",
       "addConsentText": "Taal toevoegen",
       "consentLanguage": "Taal (code)",
-      "consentText": "Tekst"
+      "consentText": "Tekst",
+      "offerMinutes": "Een vrijgekomen tijd aanbieden voor (minuten)",
+      "offerMinutesHelp": "Komt een volle tijd vrij, dan krijgt de eerste bezoeker op de wachtlijst een e-mail en houden we de tijd zo lang voor hem of haar vast."
     },
     "plugin": {
       "title": "Afspraken",
@@ -110,7 +112,28 @@
       "tomorrow": "Morgen"
     },
     "errors": {
-      "timeTaken": "Deze tijd is niet meer vrij. Kies een andere."
+      "timeTaken": "Deze tijd is niet meer vrij. Kies een andere.",
+      "cannotBook": "Deze tijd kan niet worden geboekt",
+      "fullyBooked": "Deze tijd is volgeboekt",
+      "timeFree": "Deze tijd is vrij: boek hem gewoon.",
+      "changedMeanwhile": "Iemand anders heeft dit intussen gewijzigd. Laad opnieuw om de wijzigingen te zien."
+    },
+    "hoursOf": "Openingstijden van",
+    "hoursOfBusiness": "Het bedrijf (elke locatie)",
+    "hoursFollow": "Deze locatie volgt de openingstijden van het bedrijf. Sla op om haar eigen tijden te geven.",
+    "useBusinessHours": "Tijden van het bedrijf volgen",
+    "saveHours": "Openingstijden opslaan",
+    "booking": {
+      "title": "Hoe afspraken worden geboekt",
+      "slotMinutes": "Duur van een afspraak (minuten)",
+      "slotMinutesHelp": "De openingstijden worden verdeeld in tijden van deze duur.",
+      "capacity": "Afspraken tegelijk",
+      "capacityHelp": "1 voor één persoon tegelijk; meer voor groepen of meerdere medewerkers.",
+      "bufferMinutes": "Vrije tijd rond elke afspraak (minuten)",
+      "bufferMinutesHelp": "Vrij gehouden voor en na elke afspraak, om op te ruimen of te reizen. 0: direct achter elkaar.",
+      "noticeMinutes": "Minstens … minuten vooruit boeken",
+      "noticeMinutesHelp": "Tijden die eerder zijn, worden niet aangeboden.",
+      "daysAhead": "Hoogstens … dagen vooruit boeken"
     }
   }
 }

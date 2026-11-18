@@ -1,15 +1,15 @@
 import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
-import { cancelBooking, contactEmail, definePlugin } from '@shadestack/plugin-sdk/server'
+import { contactEmail, definePlugin, releaseHold } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
-import { appointmentsBookings, appointmentsLocations } from './server/appointments.sql.ts'
+import { appointmentsBookings, appointmentsCalendar, appointmentsLocations } from './server/appointments.sql.ts'
 import { appointmentsTools } from './server/mcp.ts'
 import { EMAIL_TEMPLATES } from './server/email-templates.ts'
 import { LINK_PURPOSES } from './server/links.ts'
 import { routes } from './server/routes.ts'
 import { slotsSocket } from './server/sockets.ts'
 import { STARTERS } from './server/starters.ts'
-import { CONFIRM_WITHIN_MS, replanReminders, upcomingCount } from './server/service.ts'
+import { CONFIRM_WITHIN_MS, leaveWaitlists, offerFreedTime, replanReminders, upcomingCount } from './server/service.ts'
 
 export * from './shared/schema.ts'
 
@@ -31,7 +31,7 @@ export default definePlugin({
   // appointments (`/my/*`) answer only while the users capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026); it hears
   // its own settings saved, to move them (subscribe).
-  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, calendars: {}, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
+  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
 
   // Free times that change while a visitor looks (SHADE decision 0011 point 21.6): the Free times starter listens here.
   realtime: { sockets: [slotsSocket] },
@@ -39,7 +39,7 @@ export default definePlugin({
   settings: { fields: SETTINGS_FIELDS },
 
   db: {
-    tables: { appointmentsBookings, appointmentsLocations },
+    tables: { appointmentsBookings, appointmentsCalendar, appointmentsLocations },
     migrationsFolder: 'migrations'
   },
 
@@ -55,6 +55,10 @@ export default definePlugin({
     'plugins.plugin.settings-changed': async (ctx, event) => {
       const { plugin, changed } = event.data
       if (plugin === 'appointments' && changed.includes('reminderHours')) await replanReminders(ctx)
+    },
+    // Room came free on its calendar (SHADE's holds, this plugin's own only): the waitlist of that time is offered it.
+    'holds.hold.freed': async (ctx, event) => {
+      await offerFreedTime(ctx, event.data)
     }
   },
 
@@ -121,7 +125,9 @@ export default definePlugin({
       minDays: 1,
       purge: async (db, before, now) => (await db.delete(appointmentsBookings).where(or(
         lt(appointmentsBookings.endsAt, before),
-        and(eq(appointmentsBookings.status, 'pending'), lt(appointmentsBookings.createdAt, new Date(now.getTime() - CONFIRM_WITHIN_MS)))
+        and(eq(appointmentsBookings.status, 'pending'), lt(appointmentsBookings.createdAt, new Date(now.getTime() - CONFIRM_WITHIN_MS))),
+        // A place on a waitlist whose time has started.
+        and(eq(appointmentsBookings.status, 'waiting'), lt(appointmentsBookings.startsAt, now))
       )).returning({ id: appointmentsBookings.id })).length
     }
   ],
@@ -157,8 +163,10 @@ export default definePlugin({
         : [],
       erase: async (ctx, _email, _accountIds, contactIds) => {
         if (!contactIds.length) return 0
-        const rows = await ctx.db.delete(appointmentsBookings).where(inArray(appointmentsBookings.contactId, [...contactIds])).returning({ bookingId: appointmentsBookings.bookingId, status: appointmentsBookings.status })
-        for (const row of rows) if (row.status === 'confirmed' && row.bookingId) await cancelBooking(ctx, row.bookingId)
+        const rows = await ctx.db.delete(appointmentsBookings).where(inArray(appointmentsBookings.contactId, [...contactIds])).returning({ holdId: appointmentsBookings.holdId, claimId: appointmentsBookings.claimId, status: appointmentsBookings.status })
+        for (const row of rows) if (row.status === 'confirmed' && row.holdId) await releaseHold(ctx, row.holdId)
+        // An erased person waits in no line: their claims go, with their key.
+        await leaveWaitlists(ctx, rows)
         return rows.length
       }
     }

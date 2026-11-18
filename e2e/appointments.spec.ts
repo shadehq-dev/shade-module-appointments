@@ -13,16 +13,20 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
 
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
-  const editor = page.getByTestId('calendar-editor')
+  const editor = page.getByTestId('opening-hours-field')
   // Open every day, default 09:00–17:00.
   for (let day = 0; day < 7; day++) {
-    const row = editor.getByTestId(`calendar-day-${day}`)
+    const row = editor.getByTestId(`opening-hours-day-${day}`)
     if (await row.locator('input[type="time"]').count() === 0) await row.getByRole('button', { name: /Add opening hours/ }).click()
   }
   await expect(editor.getByLabel('Monday opens')).toHaveValue('09:00')
   // In the site's time zone, set under Settings (decision 2 of section 5).
-  await expect(editor.getByTestId('calendar-time-zone')).toContainText('Europe/Amsterdam')
-  await editor.getByLabel('Book at least … minutes ahead').fill('0')
+  await expect(editor.getByTestId('opening-hours-time-zone')).toContainText('Europe/Amsterdam')
+  // Closed every first Monday of the month from 2099 on: an exception that recurs.
+  await editor.getByLabel('Date', { exact: true }).fill('2099-01-05')
+  await editor.getByRole('button', { name: 'Add a date' }).click()
+  await expect(editor.getByTestId('opening-hours-exception-0')).toContainText('2099-01-05')
+  await page.getByTestId('appointments-booking-rules').getByLabel('Book at least … minutes ahead').fill('0')
   await page.getByRole('button', { name: 'Save opening hours' }).click()
   await expect(page.getByText('Opening hours saved').first()).toBeVisible()
 
@@ -72,7 +76,7 @@ test('shows the appointments of today and tomorrow in the sidebar, and refuses o
   await expect(page.getByRole('link', { name: /^Appointments/ }).first()).toContainText('7')
 
   // Two periods on one day that overlap are refused, with the reason.
-  const refused = await page.request.put('/api/plugins/appointments/opening-hours', { data: { week: [[{ from: '09:00', to: '12:00' }, { from: '11:00', to: '13:00' }], [], [], [], [], [], []] } })
+  const refused = await page.request.put('/api/plugins/appointments/opening-hours', { data: { rules: { week: [[{ from: '09:00', to: '12:00' }, { from: '11:00', to: '13:00' }], [], [], [], [], [], []] }, booking: {} } })
   expect(refused.status()).toBe(422)
   expect(JSON.stringify(await refused.json())).toContain('Periods on one day may not overlap')
 
@@ -94,7 +98,7 @@ test('a list that could not be loaded says so, instead of "no appointments", and
   await expect(page.getByText('No appointments')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Opening hours' }).click()
   await expect(alert).toBeVisible()
-  await expect(page.getByTestId('calendar-editor')).toHaveCount(0)
+  await expect(page.getByTestId('opening-hours-field')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Locations' }).click()
   await expect(alert).toBeVisible()
   await expect(page.getByTestId('appointment-location')).toHaveCount(0)
@@ -104,7 +108,7 @@ test('a list that could not be loaded says so, instead of "no appointments", and
   await expect(alert).toHaveCount(0)
   await page.getByRole('tab', { name: 'Opening hours' }).click()
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByTestId('calendar-editor')).toBeVisible()
+  await expect(page.getByTestId('opening-hours-field')).toBeVisible()
 })
 
 test('offers no Cancel button for an appointment that has started', async ({ page }) => {
@@ -127,25 +131,27 @@ test('refuses opening hours saved on a screen loaded before someone else saved t
   expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
-  const editor = page.getByTestId('calendar-editor')
+  const editor = page.getByTestId('opening-hours-field')
   await expect(editor).toBeVisible()
 
   // Meanwhile another admin closes a day, from the hours as they are.
-  const { timeZone: _, ...hours } = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as { timeZone: string, updatedAt: string, closed: { date: string, note: string }[] }
-  const closed = [...hours.closed.filter(day => day.date !== '2099-12-24'), { date: '2099-12-24', note: 'Kerstavond' }]
-  expect((await page.request.put('/api/plugins/appointments/opening-hours', { data: { ...hours, closed, baseUpdatedAt: hours.updatedAt } })).ok()).toBe(true)
+  interface Hours { rules: { week: unknown[], exceptions: { date: string, note: string }[] }, rulesUpdatedAt: string | null, booking: Record<string, number>, bookingUpdatedAt: string }
+  const save = (hours: Hours, exceptions: unknown[]) => page.request.put('/api/plugins/appointments/opening-hours', { data: { rules: { ...hours.rules, exceptions, baseUpdatedAt: hours.rulesUpdatedAt }, booking: { ...hours.booking, baseUpdatedAt: hours.bookingUpdatedAt } } })
+  const hours = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as Hours
+  const closed = [...hours.rules.exceptions.filter(day => day.date !== '2099-12-24'), { kind: 'closed', date: '2099-12-24', note: 'Kerstavond' }]
+  expect((await save(hours, closed)).ok()).toBe(true)
 
   try {
-    await editor.getByLabel('Book at least … minutes ahead').fill('15')
+    await page.getByTestId('appointments-booking-rules').getByLabel('Book at least … minutes ahead').fill('15')
     await page.getByRole('button', { name: 'Save opening hours' }).click()
     const changed = page.getByTestId('appointments-hours-changed')
     await expect(changed).toContainText('Someone else changed the opening hours meanwhile')
     await changed.getByRole('button', { name: 'Reload the opening hours' }).click()
     await expect(changed).toHaveCount(0)
     // Their closed day is there, and nothing of this screen's was saved.
-    await expect(editor.getByLabel('Why closed on 2099-12-24')).toHaveValue('Kerstavond')
+    await expect(editor.getByLabel('Why, on 2099-12-24')).toHaveValue('Kerstavond')
   } finally {
-    const now = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as { closed: { date: string }[] }
-    await page.request.put('/api/plugins/appointments/opening-hours', { data: { ...now, closed: now.closed.filter(day => day.date !== '2099-12-24') } })
+    const now = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as Hours
+    await save(now, now.rules.exceptions.filter(day => day.date !== '2099-12-24'))
   }
 })

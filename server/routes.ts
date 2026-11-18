@@ -9,6 +9,7 @@ import {
   createLocation,
   deleteLocation,
   getOpeningHours,
+  joinWaitlist,
   listAppointments,
   listLocations,
   listSlots,
@@ -19,7 +20,8 @@ import {
   staffAppointments,
   staffCancel,
   staffLocations,
-  updateOpeningHours
+  updateOpeningHours,
+  useBusinessHours
 } from './service.ts'
 
 /**
@@ -47,6 +49,16 @@ export const routes: PluginRoute[] = [
     doc: { summary: 'Books a free time: pending until the visitor confirms it with the link emailed to them', body: BookInput },
     answer: z.object({ ok: z.literal(true) }),
     handler: (ctx, request) => book(ctx, parseInput(BookInput, request.body), { ip: request.ip })
+  },
+  // The waitlist of a full time (SHADE's holds, decision 0055 point 7.5): offered by email when it comes free.
+  {
+    method: 'POST',
+    path: '/waitlist',
+    auth: 'public',
+    rateLimit: SPAM_CHECK_RATE_LIMIT,
+    doc: { summary: 'Waits in line for a full time: the first in line is emailed a link to accept it when it comes free', body: BookInput },
+    answer: z.object({ ok: z.literal(true) }),
+    handler: (ctx, request) => joinWaitlist(ctx, parseInput(BookInput, request.body), { ip: request.ip })
   },
   // A visitor's own appointments, signed in on the site (SHADE decision 0011): those booked with their account's address.
   {
@@ -205,11 +217,17 @@ export const routes: PluginRoute[] = [
   {
     method: 'GET',
     path: '/opening-hours',
-    handler: ctx => getOpeningHours(ctx)
+    handler: (ctx, request) => getOpeningHours(ctx, request.query)
   },
   {
     method: 'PUT',
     path: '/opening-hours',
-    handler: (ctx, request) => updateOpeningHours(ctx, request.body)
+    handler: (ctx, request) => updateOpeningHours(ctx, request.query, request.body)
+  },
+  {
+    // A location follows the business's opening hours again.
+    method: 'DELETE',
+    path: '/opening-hours',
+    handler: (ctx, request) => useBusinessHours(ctx, request.query)
   }
 ]

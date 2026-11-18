@@ -169,7 +169,9 @@
       "booked": "{name} <{email}> heeft een afspraak gemaakt:",
       "phone": "Telefoon: {phone}",
       "footer": "De afspraak staat op de pagina Afspraken in je SHADE-beheer. Beantwoord deze e-mail om te reageren."
-    }
+    },
+    "offerSubject": "Een tijd waarop je wachtte bij {site} is vrij",
+    "offer": "Goed nieuws: de tijd waarop je wachtte bij {site} is vrij:\n\n{when}\n\nWe houden hem {minutes} minuten voor je vast. Boek hem hier:\n{acceptUrl}\n\nDaarna bieden we hem de volgende wachtende aan.\n\nHeb je niet gevraagd op deze tijd te wachten? Dan kun je deze e-mail negeren."
   },
   "links": {
     "invalidTitle": "Deze link werkt niet",
@@ -204,6 +206,14 @@
       "used": "Deze link is al gebruikt. Gebruik de link uit je laatste e-mail over de afspraak.",
       "canceled": "Deze afspraak is geannuleerd.",
       "past": "Deze afspraak is al begonnen of voorbij, en kan niet meer worden verzet."
+    },
+    "accept": {
+      "title": "Aangeboden tijd boeken",
+      "ask": "De tijd waarop je wachtte is vrij: {when}. Wil je hem boeken?",
+      "button": "Deze tijd boeken",
+      "done": "Je afspraak van {when} staat vast. Je krijgt een bevestiging per e-mail, met een link om hem te verzetten of te annuleren.",
+      "confirmed": "Deze afspraak staat al vast.",
+      "gone": "Dit aanbod is verlopen, of de tijd is aan iemand anders gegeven."
     }
   },
   "emails": {

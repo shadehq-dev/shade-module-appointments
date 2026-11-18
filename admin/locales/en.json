@@ -36,7 +36,9 @@
       "consentTextsHelp": "What the Booking block shows by the consent box, per language of the site (nl, en…). The text the visitor agreed to is kept with the appointment. Without any: \"Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.\" and \"I agree that my details are used for this appointment.\"",
       "addConsentText": "Add a language",
       "consentLanguage": "Language (code)",
-      "consentText": "Text"
+      "consentText": "Text",
+      "offerMinutes": "Offer a freed time for (minutes)",
+      "offerMinutesHelp": "When a full time comes free, the first visitor on its waitlist is emailed and the time is held for them this long."
     },
     "plugin": {
       "title": "Appointments",
@@ -110,7 +112,28 @@
       "tomorrow": "Tomorrow"
     },
     "errors": {
-      "timeTaken": "This time is no longer free. Choose another."
+      "timeTaken": "This time is no longer free. Choose another.",
+      "cannotBook": "This time cannot be booked",
+      "fullyBooked": "This time is fully booked",
+      "timeFree": "This time is free: book it instead.",
+      "changedMeanwhile": "Someone else changed this meanwhile. Reload to see their changes."
+    },
+    "hoursOf": "Opening hours of",
+    "hoursOfBusiness": "The business (every location)",
+    "hoursFollow": "This location follows the business's opening hours. Save to give it its own.",
+    "useBusinessHours": "Follow the business's hours",
+    "saveHours": "Save opening hours",
+    "booking": {
+      "title": "How appointments are booked",
+      "slotMinutes": "Length of an appointment (minutes)",
+      "slotMinutesHelp": "The opening hours are divided into times of this length.",
+      "capacity": "Appointments at once",
+      "capacityHelp": "1 for one person at a time; more for groups or several staff.",
+      "bufferMinutes": "Free time around each appointment (minutes)",
+      "bufferMinutesHelp": "Kept free before and after every appointment, to clean up or travel. 0: back to back.",
+      "noticeMinutes": "Book at least … minutes ahead",
+      "noticeMinutesHelp": "Times sooner than this are not offered.",
+      "daysAhead": "Book at most … days ahead"
     }
   }
 }

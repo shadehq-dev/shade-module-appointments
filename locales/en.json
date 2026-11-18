@@ -169,7 +169,9 @@
       "booked": "{name} <{email}> booked an appointment:",
       "phone": "Phone: {phone}",
       "footer": "It is in the Appointments page of your SHADE admin. Reply to this email to answer them."
-    }
+    },
+    "offerSubject": "A time you waited for at {site} is free",
+    "offer": "Good news: the time you waited for at {site} is free:\n\n{when}\n\nIt is held for you for {minutes} minutes. Book it here:\n{acceptUrl}\n\nAfter that, the next person waiting is offered it.\n\nDid you not ask to wait for this time? Then you can ignore this email."
   },
   "links": {
     "invalidTitle": "This link does not work",
@@ -204,6 +206,14 @@
       "used": "This link has been used already. Use the link in your latest email about the appointment.",
       "canceled": "This appointment is cancelled.",
       "past": "This appointment has started or is over, and can no longer be moved."
+    },
+    "accept": {
+      "title": "Book the time offered",
+      "ask": "The time you waited for is free: {when}. Do you want to book it?",
+      "button": "Book this time",
+      "done": "Your appointment of {when} is booked. You will get a confirmation by email, with a link to move or cancel it.",
+      "confirmed": "This appointment is booked already.",
+      "gone": "This offer has run out, or the time was given to someone else."
     }
   },
   "emails": {

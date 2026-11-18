@@ -41,8 +41,11 @@ const cardClass = (id: string) => ({
 
 // ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Loads the free times for the days from `state.offset` on, `props.days` at a time, with the consent text in the page's language. */
-const loadSlots = route('GET', '/slots', { query: { offset: path('state', 'offset'), days: path('props', 'days'), locale: path('page', 'language') }, result: 'slots', status: 'loading' })
+/**
+ * Loads the free times for the days from `state.offset` on, `props.days` at a time, at the location chosen (its own
+ * opening hours, or the business's), with the consent text in the page's language.
+ */
+const loadSlots = route('GET', '/slots', { query: { offset: path('state', 'offset'), days: path('props', 'days'), locale: path('page', 'language'), locationId: path('state', 'locationId') }, result: 'slots', status: 'loading' })
 
 const booking = {
   name: 'appointments-booking',
@@ -58,6 +61,7 @@ const booking = {
         state: {
           slots: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/slots' }, initial: literal(null) },
           offset: { type: 'number', initial: literal(0) },
+          locationId: { type: 'text', initial: literal('') },
           loading: { type: 'text', initial: literal('') },
           sent: { type: 'text', initial: literal('') }
         },
@@ -70,7 +74,10 @@ const booking = {
                 each('booking-locations', path('state', 'slots', 'locations'), 'location', path('location', 'id'), [
                   el('booking-location-option', 'option', [show('booking-location-option-text', path('location', 'name'))], { value: bound(path('location', 'id')) })
                 ])
-              ], { name: literal('locationId'), required: literal(true) }))
+              ], { name: literal('locationId'), required: literal(true) }, [
+                // A location's own opening hours: its times are loaded again.
+                on('change', { action: 'setState', state: 'locationId', value: path('event', 'value') }, loadSlots)
+              ]))
             ]),
             el('booking-times', 'fieldset', [
               el('booking-times-legend', 'legend', [words('booking-times-text', t('starters.booking.words.times'))]),

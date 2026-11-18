@@ -37,6 +37,7 @@ import { formatDateRange } from '@shadestack/plugin-sdk/shared'
 import {
   book,
   cancelAppointment,
+  joinWaitlist,
   cancelOwnAppointment,
   changeStaff,
   confirmOwnAppointment,
@@ -54,7 +55,8 @@ import {
   staffAppointments,
   staffCancel,
   staffLocations,
-  updateOpeningHours
+  updateOpeningHours,
+  useBusinessHours
 } from '../../server/service.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
@@ -84,7 +86,7 @@ describe('appointments', () => {
     await test.db.delete(tables.contacts)
     await test.db.delete(tables.users)
     await test.db.delete(tables.notifyChannelChoices)
-    await test.db.delete(tables.calendarBookings)
+    await test.db.delete(tables.holds)
     await test.db.delete(tables.plugins)
     await refreshPluginSwitch(test.db)
   })
@@ -98,7 +100,7 @@ describe('appointments', () => {
     await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
     await setPluginEnabled(context(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
-    await updateOpeningHours(context(), { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, day, day], noticeMinutes: 0, daysAhead: 30 })
+    await updateOpeningHours(context(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   }
 
   // A booking's address is its contact's (SHADE decision 0053 point 6).
@@ -123,7 +125,7 @@ describe('appointments', () => {
    * A visitor's link in a message (SHADE's signed link, decision 0055 point 7.8): on SHADE's link page, as the test
    * instance has no frontend with a links page.
    */
-  function linkIn(text: string, kind: 'confirm' | 'cancel' | 'reschedule'): string {
+  function linkIn(text: string, kind: 'confirm' | 'cancel' | 'reschedule' | 'accept'): string {
     const found = new RegExp(`https?://\\S+/api/v1/user/links\\?owner=appointments&purpose=appointment-${kind}&token=[\\w-]+`).exec(text)?.[0]
     if (!found) throw new Error(`No ${kind} link in: ${text}`)
     return found
@@ -197,7 +199,7 @@ describe('appointments', () => {
 
     // Pending: no time held, nothing for the business, no reminder, not listed.
     const [stored] = await test.db.select().from(appointmentsBookings)
-    expect(stored).toMatchObject({ status: 'pending', bookingId: null })
+    expect(stored).toMatchObject({ status: 'pending', holdId: null })
     expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!.start).toBe(slot.start)
     expect(await listAppointments(context('editor'), { all: true })).toEqual([])
     expect(await test.db.select().from(tables.notifications)).toEqual([])
@@ -219,7 +221,7 @@ describe('appointments', () => {
     sent = []
     expect(await followLink(visitor, confirm)).toMatchObject({ status: 'closed', text: [expect.stringContaining('staat vast')] })
     const [confirmed] = await test.db.select().from(appointmentsBookings)
-    expect(confirmed).toMatchObject({ status: 'confirmed', bookingId: expect.any(String) })
+    expect(confirmed).toMatchObject({ status: 'confirmed', holdId: expect.any(String) })
     expect(await contactOf()).toMatchObject({ email: 'ann@example.org', confirmedAt: expect.any(Date), accountId: null })
     expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!.start).not.toBe(slot.start)
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['kapper@voorbeeld.test']])
@@ -235,6 +237,63 @@ describe('appointments', () => {
     expect(sent).toEqual([])
   })
 
+  it('puts a visitor in line for a full time, offers it by email when it comes free, and books it when they accept (SHADE\'s holds, decision 0055 point 7.5)', async () => {
+    await open()
+    const slot = await firstSlot()
+    await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    // A free time has no line: it is booked.
+    const free = await firstSlot()
+    await expect(joinWaitlist(context(null), { start: free.start, fullName: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'CONFLICT', key: 'appointments.errors.timeFree' })
+    sent = []
+    const wait = () => joinWaitlist(context(null), { start: slot.start, fullName: 'Bob', email: 'bob@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
+    expect(await wait()).toEqual({ ok: true })
+    expect(await wait()).toEqual({ ok: true })
+    // One place in line, nothing emailed yet, and no appointment for the business.
+    expect((await bookingRows()).filter(row => row.status === 'waiting')).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(await listAppointments(context('editor'), { all: true })).toHaveLength(1)
+
+    // Ann's appointment is cancelled: the time comes free, and Bob is offered it, held for him.
+    const ann = (await bookingRows()).find(row => row.email === 'ann@example.org')!
+    await cancelAppointment(context(), ann.id)
+    sent = []
+    await runQueuedJobs(context())
+    const offer = sent.find(message => message.to.includes('bob@example.org'))!
+    expect(offer.subject).toBe('Een tijd waarop je wachtte bij Kapsalon Zuid is vrij')
+    expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots.map(entry => entry.start)).not.toContain(slot.start)
+    const accept = linkIn(offer.text, 'accept')
+    expect(await openLink(context(null), accept)).toMatchObject({ status: 'open', title: 'Aangeboden tijd boeken' })
+    sent = []
+    expect(await followLink(context(null), accept)).toMatchObject({ status: 'closed', text: [expect.stringContaining('staat vast')] })
+    expect((await bookingRows()).find(row => row.email === 'bob@example.org')).toMatchObject({ status: 'confirmed', holdId: expect.any(String) })
+    expect(sent.map(message => message.to)).toEqual([['bob@example.org'], ['kapper@voorbeeld.test']])
+    // Used: a second click books nothing again.
+    expect(await followLink(context(null), accept)).toMatchObject({ status: 'closed', text: ['Deze afspraak staat al vast.'] })
+  })
+
+  it('gives a location its own opening hours, booking rules and places, and lets it follow the business\'s again (Dimitri, 18 November 2026)', async () => {
+    await open()
+    const noord = await createLocation(context(), { name: 'Noord' })
+    const zuid = await createLocation(context(), { name: 'Zuid' })
+    // Noord follows the business's hours and rules until it is given its own.
+    expect(await getOpeningHours(context(), { locationId: noord.id })).toMatchObject({ own: false, rulesUpdatedAt: null, bookingUpdatedAt: null, booking: { slotMinutes: 30 } })
+    const afternoon = [{ from: '13:00', to: '15:00' }]
+    await updateOpeningHours(context(), { locationId: noord.id }, { rules: { week: Array.from({ length: 7 }, () => afternoon), baseUpdatedAt: null }, booking: { slotMinutes: 60, capacity: 1, noticeMinutes: 0, daysAhead: 30, baseUpdatedAt: null } })
+    expect(await getOpeningHours(context(), { locationId: noord.id })).toMatchObject({ own: true, booking: { slotMinutes: 60 } })
+    const slotsAt = async (locationId: string) => (await listSlots(context(null), { from: dateAfter(2), to: dateAfter(2), locationId })).slots
+    const noordSlots = await slotsAt(noord.id)
+    expect(noordSlots.map(slot => (Date.parse(slot.end) - Date.parse(slot.start)) / 60_000)).toEqual([60, 60])
+    expect(await slotsAt(zuid.id)).toHaveLength(16)
+    // A booking at Noord takes Noord's place, not Zuid's at the same time.
+    await booked(context(null), { start: noordSlots[0]!.start, fullName: 'Ann', email: 'ann@example.org', locationId: noord.id, elapsedMs: 9000 }, { ip: null })
+    expect(await slotsAt(noord.id)).toHaveLength(1)
+    expect((await slotsAt(zuid.id)).map(slot => slot.start)).toContain(noordSlots[0]!.start)
+    // It follows the business's again: its own go.
+    await useBusinessHours(context(), { locationId: noord.id })
+    expect(await getOpeningHours(context(), { locationId: noord.id })).toMatchObject({ own: false, booking: { slotMinutes: 30 } })
+    await expect(useBusinessHours(context(), {})).rejects.toMatchObject({ code: 'VALIDATION' })
+  })
+
   it('tells a visitor whose time was taken meanwhile to book again, and lets a link run out after an hour (security review S5)', async () => {
     await open()
     const slot = await firstSlot()
@@ -248,7 +307,7 @@ describe('appointments', () => {
     sent = []
     expect(await followLink(context(null), annLink!)).toMatchObject({ status: 'closed', text: [expect.stringContaining('niet meer vrij')] })
     expect(sent).toEqual([])
-    expect((await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, ann.id)))[0]).toMatchObject({ status: 'pending', bookingId: null })
+    expect((await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, ann.id)))[0]).toMatchObject({ status: 'pending', holdId: null })
 
     // A booking older than an hour can no longer be confirmed (its link says so for a day); the retention job removes it.
     const next = await firstSlot()
@@ -419,20 +478,20 @@ describe('appointments', () => {
     expect(sent).toHaveLength(0)
   })
 
-  it('uninstalls with its calendar, so a reinstall starts with every time free', async () => {
+  it('uninstalls with its holds and opening hours, so a reinstall starts with every time free', async () => {
     await open()
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!
     await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
     await turnOffPlugin(context(), 'appointments', {})
     await uninstallPlugin(context(), 'appointments', { confirm: 'appointments' })
 
-    expect(await test.db.select().from(tables.calendars)).toEqual([])
-    expect(await test.db.select().from(tables.calendarBookings)).toEqual([])
-    // The backup holds the calendar and its booking, like the plugin's own tables.
+    expect(await test.db.select().from(tables.timeRules)).toEqual([])
+    expect(await test.db.select().from(tables.holds)).toEqual([])
+    // The backup holds its opening hours and the appointment's hold, like the plugin's own tables.
     const [backup] = await listPluginBackups(context())
     const data = await getPluginBackup(context(), backup!.id) as { tables: Record<string, unknown[]> }
-    expect(data.tables.calendars).toHaveLength(1)
-    expect(data.tables.calendar_bookings).toHaveLength(1)
+    expect(data.tables.time_rules).toHaveLength(1)
+    expect(data.tables.holds).toHaveLength(1)
 
     await open()
     expect((await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!.start).toBe(slot.start)
@@ -577,7 +636,7 @@ describe('appointments', () => {
     // Monday 12 October 2026, 23:30 in Amsterdam (21:30 UTC).
     const now = new Date('2026-10-12T21:30:00Z')
     const ann = await findOrAddContact(context(), { email: 'ann@example.org' })
-    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), bookingId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', contactId: ann, status, canceledAt: status === 'canceled' ? new Date(iso) : null })
+    const at = (iso: string, status: 'confirmed' | 'canceled' = 'confirmed') => ({ id: crypto.randomUUID(), holdId: crypto.randomUUID(), startsAt: new Date(iso), endsAt: new Date(new Date(iso).getTime() + 1_800_000), name: 'Ann', contactId: ann, status, canceledAt: status === 'canceled' ? new Date(iso) : null })
     await test.db.insert(appointmentsBookings).values([
       at('2026-10-11T21:00:00Z'), // Sunday 23:00: before today
       at('2026-10-12T07:00:00Z'), // Monday 09:00: today, already over
@@ -605,8 +664,8 @@ describe('appointments', () => {
 
   it('keeps opening hours for the business only, and blocks switching off with appointments the next day', async () => {
     await open()
-    expect((await getOpeningHours(context('editor'))).slotMinutes).toBe(30)
-    await expect(updateOpeningHours(context('ai'), {})).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect((await getOpeningHours(context('editor'))).booking.slotMinutes).toBe(30)
+    await expect(updateOpeningHours(context('ai'), {}, {})).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
     const soon = (await listSlots(context(null), { from: dateAfter(0), to: dateAfter(1) })).slots.find(slot => new Date(slot.start).getTime() < Date.now() + 24 * 3600_000)
     if (soon) {
@@ -620,14 +679,17 @@ describe('appointments', () => {
   it('refuses opening hours saved on a screen loaded before someone else saved them (the concurrency pass)', async () => {
     await open()
     // Two admins open the Opening hours; one closes Christmas.
-    const { timeZone: _, ...opened } = await getOpeningHours(context())
-    const christmas = await updateOpeningHours(context(), { ...opened, closed: [{ date: '2099-12-25', note: 'Kerst' }], baseUpdatedAt: opened.updatedAt })
+    const opened = await getOpeningHours(context())
+    const save = (shown: typeof opened, rules: typeof opened.rules, booking: typeof opened.booking) =>
+      updateOpeningHours(context(), {}, { rules: { ...rules, baseUpdatedAt: shown.rulesUpdatedAt }, booking: { ...booking, baseUpdatedAt: shown.bookingUpdatedAt } })
+    const closed = [{ kind: 'closed' as const, date: '2099-12-25', every: 'once' as const, periods: [], note: 'Kerst' }]
+    const christmas = await save(opened, { ...opened.rules, exceptions: closed }, opened.booking)
     // The other, from the screen loaded before, changes the slot length: refused, and Christmas stays closed.
-    await expect(updateOpeningHours(context(), { ...opened, slotMinutes: 60, baseUpdatedAt: opened.updatedAt }))
+    await expect(save(opened, opened.rules, { ...opened.booking, slotMinutes: 60 }))
       .rejects.toMatchObject({ code: 'CONFLICT', key: 'common.errors.changedMeanwhile' })
-    expect((await getOpeningHours(context())).closed).toEqual([{ date: '2099-12-25', note: 'Kerst' }])
-    await updateOpeningHours(context(), { ...christmas, slotMinutes: 60, baseUpdatedAt: christmas.updatedAt })
-    expect(await getOpeningHours(context())).toMatchObject({ slotMinutes: 60, closed: [{ date: '2099-12-25' }] })
+    expect((await getOpeningHours(context())).rules.exceptions).toEqual(closed)
+    await save(christmas, christmas.rules, { ...christmas.booking, slotMinutes: 60 })
+    expect(await getOpeningHours(context())).toMatchObject({ booking: { slotMinutes: 60 }, rules: { exceptions: [{ date: '2099-12-25' }] } })
   })
 
   it('deletes appointments a year after they took place, never before', async () => {
@@ -636,7 +698,7 @@ describe('appointments', () => {
     const now = new Date()
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
     const contactId = await findOrAddContact(context(), { email: 'x@example.org' })
-    const booking = (name: string, endsAt: Date) => ({ bookingId: crypto.randomUUID(), startsAt: new Date(endsAt.getTime() - 30 * 60 * 1000), endsAt, name, contactId, createdAt: at(800) })
+    const booking = (name: string, endsAt: Date) => ({ holdId: crypto.randomUUID(), startsAt: new Date(endsAt.getTime() - 30 * 60 * 1000), endsAt, name, contactId, createdAt: at(800) })
     await test.db.delete(appointmentsBookings)
     // Booked long ago for each; only the one that ended over a year ago goes.
     await test.db.insert(appointmentsBookings).values([booking('Lang geleden', at(366)), booking('Vorige maand', at(30)), booking('Straks', at(-7))])
@@ -671,7 +733,7 @@ describe('appointments', () => {
     expect((await erasePersonalData(context(), { email: 'ann@example.org' })).deleted).toMatchObject({ 'appointments.appointments': 1 })
     expect(await test.db.$count(appointmentsBookings)).toBe(0)
     // The time is free again.
-    expect((await test.db.select().from(tables.calendarBookings)).map(row => row.status)).toEqual(['canceled'])
+    expect((await test.db.select().from(tables.holds)).map(row => row.status)).toEqual(['released'])
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 

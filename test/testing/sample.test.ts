@@ -20,7 +20,7 @@ describe('sample bookings', () => {
     await createLocation(ctx, { name: 'Noord' })
     await createLocation(ctx, { name: 'Zuid' })
     const day = [{ from: '09:00', to: '17:00' }]
-    await updateOpeningHours(ctx, { slotMinutes: 30, capacity: 1, week: [day, day, day, day, day, [], []], noticeMinutes: 0, daysAhead: 30 })
+    await updateOpeningHours(ctx, {}, { rules: { week: [day, day, day, day, day, [], []] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   }, 60_000)
   afterAll(() => test.close())
 
@@ -52,8 +52,8 @@ describe('sample bookings', () => {
 
   it('refuses when nothing is open', async () => {
     const ctx = test.ctx()
-    const closed = await getOpeningHours(ctx)
-    await updateOpeningHours(ctx, { ...closed, week: [[], [], [], [], [], [], []], baseUpdatedAt: closed.updatedAt })
+    const shown = await getOpeningHours(ctx)
+    await updateOpeningHours(ctx, {}, { rules: { week: [[], [], [], [], [], [], []], baseUpdatedAt: shown.rulesUpdatedAt }, booking: { ...shown.booking, baseUpdatedAt: shown.bookingUpdatedAt } })
     await test.db.delete(appointmentsBookings)
     await expect(seedSampleBookings(ctx)).rejects.toThrow('No free times')
   })
