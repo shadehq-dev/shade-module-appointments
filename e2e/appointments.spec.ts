@@ -34,9 +34,9 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   // confirm it with the link in their email (security review S5), and the business sees nothing of it until then.
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   const later = new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10)
-  const { slots } = await (await page.request.get(`/api/v1/user/appointments/slots?from=${tomorrow}&to=${later}`)).json() as { slots: { start: string }[] }
+  const { slots } = await (await page.request.get(`/api/v1/account/appointments/slots?from=${tomorrow}&to=${later}`)).json() as { slots: { start: string }[] }
   const pending = `Ann ${Date.now()}`
-  const booked = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, fullName: pending, email: 'ann@example.test', elapsedMs: 9000 } })
+  const booked = await page.request.post('/api/v1/account/appointments/book', { data: { start: slots[0]!.start, fullName: pending, email: 'ann@example.test', elapsedMs: 9000 } })
   expect(booked.ok()).toBe(true)
   const listed = await (await page.request.get('/api/plugins/appointments/appointments?all=true')).json() as { name: string }[]
   expect(listed.filter(appointment => appointment.name === pending)).toEqual([])

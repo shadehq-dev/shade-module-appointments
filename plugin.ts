@@ -16,8 +16,8 @@ export * from './shared/schema.ts'
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
  * bookings in the admin. The first plugin on core's calendars (decision 0010); confirmations by email. A
- * business with locations has staff and managers on the site (SHADE decision 0011): staff see and cancel the
- * appointments of their location, managers also give and take the staff role there.
+ * business with locations has hosts and booking managers on the site (SHADE decision 0011): host see and cancel the
+ * appointments of their location, booking managers also give and take the host role there.
  */
 export default definePlugin({
   name: 'appointments',
@@ -25,13 +25,13 @@ export default definePlugin({
   shade: '^0.1.0',
   description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
 
-  // What it may do (SHADE decision 0008): its public and user routes, booking confirmations by email, the bookings'
-  // personal data, and, optional, its user roles and routes (staff and managers per location, signed in on the site).
-  // Guests book without an account, so it works with users' accounts off; its staff routes and a visitor's own
-  // appointments (`/my/*`) answer only while the users capability is on. Email is set up before it can be switched on.
+  // What it may do (SHADE decision 0008): its public and account routes, booking confirmations by email, the bookings'
+  // personal data, and, optional, its account roles and routes (hosts and booking managers per location, signed in on the site).
+  // Guests book without an account, so it works with accounts' accounts off; its host routes and a visitor's own
+  // appointments (`/my/*`) answer only while the accounts capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026); it hears
   // its own settings saved, to move them (subscribe).
-  capabilities: { http: {}, email: {}, notify: { methods: ['email'] }, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
+  capabilities: { http: {}, email: {}, notify: { methods: ['email'] }, accounts: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
 
   // Free times that change while a visitor looks (SHADE decision 0011 point 21.6): the Free times starter listens here.
   realtime: { sockets: [slotsSocket] },
@@ -62,18 +62,18 @@ export default definePlugin({
     }
   },
 
-  // The Booking and Staff starters it gives the website editor (SHADE decision 0009): only while the website plugin is
+  // The Booking and Host starters it gives the website editor (SHADE decision 0009): only while the website plugin is
   // installed and on, and never a requirement; a site on another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
 
-  // User roles (SHADE decision 0011): every signed-in customer is one by default, and sees and cancels their own
-  // appointments; staff and managers are given per location by an admin on the user's screen, and a manager gives
-  // and takes staff in their own location (`users.roles.give`, SHADE decision 0050).
-  users: {
+  // Account roles (SHADE decision 0011): every signed-in customer is one by default, and sees and cancels their own
+  // appointments; hosts and booking managers are given per location by an admin on the account's screen, and a manager gives
+  // and takes host in their own location (`accounts.roles.give`, SHADE decision 0050).
+  accounts: {
     roles: {
       customer: { default: true, can: ['bookings.own'] },
-      staff: { scope: 'locations', can: ['bookings.read', 'bookings.manage'] },
-      manager: { scope: 'locations', includes: ['staff'], can: ['staff.assign', { ability: 'users.roles.give', roles: ['staff'] }] }
+      host: { scope: 'locations', can: ['bookings.read', 'bookings.manage'] },
+      'booking-manager': { scope: 'locations', includes: ['host'], can: ['host.assign', { ability: 'accounts.roles.give', roles: ['host'] }] }
     }
   },
 

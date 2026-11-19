@@ -8,15 +8,15 @@ describe('appointments manifest', () => {
     expect(() => validatePlugin(appointments)).not.toThrow()
   })
 
-  it('makes every signed-in user a customer, who sees and cancels only their own appointments (SHADE decision 0011)', () => {
-    expect(appointments.users?.roles?.customer).toEqual({ default: true, can: ['bookings.own'] })
+  it('makes every signed-in account a customer, who sees and cancels only their own appointments (SHADE decision 0011)', () => {
+    expect(appointments.accounts?.roles?.customer).toEqual({ default: true, can: ['bookings.own'] })
     const own = (appointments.server?.routes ?? []).filter(route => route.path.startsWith('/my/'))
     expect(own.map(route => [route.method, route.path, route.auth])).toEqual([
-      ['GET', '/my/appointments', { user: 'bookings.own' }],
-      ['POST', '/my/cancel', { user: 'bookings.own' }],
-      // The reminders' notification methods are the account's notify choice, not its appointments: any signed-in user (SHADE C3).
-      ['GET', '/my/reminders', 'user'],
-      ['PUT', '/my/reminders', 'user']
+      ['GET', '/my/appointments', { account: 'bookings.own' }],
+      ['POST', '/my/cancel', { account: 'bookings.own' }],
+      // The reminders' notification methods are the account's notify choice, not its appointments: any signed-in account (SHADE C3).
+      ['GET', '/my/reminders', 'account'],
+      ['PUT', '/my/reminders', 'account']
     ])
   })
 

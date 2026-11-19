@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /*
- * The business's locations (SHADE decision 0011's scope for the staff and manager roles): an admin adds one, a
+ * The business's locations (SHADE decision 0011's scope for the host and booking-manager roles): an admin adds one, a
  * visitor must then choose it when booking, and it can be removed again. (A booking waits for its visitor's confirmation
  * by email, which can't be followed here; that removing a location leaves its appointments without one is in
  * test/server/service.test.ts.) Leaves no location behind, so the other tests book as before.
@@ -18,12 +18,12 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   await expect(location).toBeVisible()
 
   // Booking now needs one of the locations, which the booking form gets with the free times.
-  const { slots, locations } = await (await page.request.get('/api/v1/user/appointments/slots?offset=1&days=7')).json() as { slots: { start: string }[], locations: { id: string, name: string }[] }
+  const { slots, locations } = await (await page.request.get('/api/v1/account/appointments/slots?offset=1&days=7')).json() as { slots: { start: string }[], locations: { id: string, name: string }[] }
   expect(locations.map(item => item.name)).toEqual(['Voorbeeld'])
   const name = `Lotte ${Date.now()}`
-  const without = await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })
+  const without = await page.request.post('/api/v1/account/appointments/book', { data: { start: slots[0]!.start, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })
   expect(without.status()).toBe(422)
-  expect((await page.request.post('/api/v1/user/appointments/book', { data: { start: slots[0]!.start, locationId: locations[0]!.id, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
+  expect((await page.request.post('/api/v1/account/appointments/book', { data: { start: slots[0]!.start, locationId: locations[0]!.id, fullName: name, email: 'lotte@example.test', elapsedMs: 9000 } })).ok()).toBe(true)
 
   await page.getByRole('tab', { name: 'Locations' }).click()
   await page.getByRole('button', { name: 'Remove the location Voorbeeld' }).click()

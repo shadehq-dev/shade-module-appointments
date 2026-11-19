@@ -71,7 +71,7 @@
       "source": "Appointments"
     },
     "locations": {
-      "intro": "With locations, visitors choose one when they book. Staff and managers of a location see its appointments on your site, on a page with the staff block: give them the role Appointments: Staff or Appointments: Manager, for the location, under Users. Managers can then make others staff there themselves.",
+      "intro": "With locations, visitors choose one when they book. Hosts and booking managers of a location see its appointments on your site, on a page with the host block: give them the role Appointments: Host or Appointments: Booking manager, for the location, under Accounts. Booking managers can then make others hosts there themselves.",
       "empty": "No locations: appointments are the business's as a whole.",
       "name": "Name of the location",
       "add": "Add location",
@@ -79,7 +79,7 @@
       "remove": "Remove",
       "removeLabel": "Remove the location {name}",
       "removeTitle": "Remove the location {name}?",
-      "removeDescription": "Its appointments stay, without a location. Staff and managers given their group for it no longer see them.",
+      "removeDescription": "Its appointments stay, without a location. Hosts and booking managers given their group for it no longer see them.",
       "removed": "Location removed",
       "failed": "Could not change the locations"
     },
@@ -91,19 +91,19 @@
       },
       "book": "Booking",
       "cancel-own": "Cancelled by the visitor",
-      "staff-cancel": "Cancelled by staff"
+      "host-cancel": "Cancelled by host"
     },
-    "userRoles": {
-      "staff": "Staff",
-      "manager": "Manager"
+    "accountRoles": {
+      "host": "Host",
+      "booking-manager": "Booking manager"
     },
     "abilities": {
       "bookings": {
         "read": "View the location's bookings",
         "manage": "Manage the location's bookings"
       },
-      "staff": {
-        "assign": "Make others staff"
+      "host": {
+        "assign": "Make others host"
       }
     },
     "contactPanel": {
@@ -141,7 +141,7 @@
       "slotMinutes": "Length of an appointment (minutes)",
       "slotMinutesHelp": "The opening hours are divided into times of this length.",
       "capacity": "Appointments at once",
-      "capacityHelp": "1 for one person at a time; more for groups or several staff.",
+      "capacityHelp": "1 for one person at a time; more for groups or several host.",
       "bufferMinutes": "Free time around each appointment (minutes)",
       "bufferMinutesHelp": "Kept free before and after every appointment, to clean up or travel. 0: back to back.",
       "noticeMinutes": "Book at least … minutes ahead",

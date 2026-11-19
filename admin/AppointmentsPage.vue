@@ -3,7 +3,7 @@
  * Admin page of the appointments plugin, at /plugins/appointments/appointments: the appointments from today on (cancel
  * one: the visitor gets an email; *Show canceled* lists those too), the opening hours visitors can book in (SHADE's
  * opening-hours field: the business's, or a location's own) with how they are booked (length, places, buffer, notice,
- * how far ahead), and the business's locations: visitors choose one when booking, and staff and managers
+ * how far ahead), and the business's locations: visitors choose one when booking, and host and managers
  * of a location see its appointments on the site (SHADE decision 0011; give them their group on the visitor's screen).
  * Times are in the site's time zone. Opening an appointment shows it beside the list (a sheet on a phone). Built from
  * the admin patterns (decision 0009 point 16): `PageHeader`, `ListDetail`, `StatusBadge` and `KeyValue`.

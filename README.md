@@ -51,15 +51,15 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `locales/<language>.json`: everything a visitor reads, in the files the server code (`messages`: `notify.…`, `links.…`) and the starters (`starters.…`) take their texts from; a new language is one more file here, no code.
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
-  - `plugin.ts`: manifest (`capabilities: { http, email, notify, users, personalData, adminPlaces, subscribe }`, with `users`
+  - `plugin.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, adminPlaces, subscribe }`, with `accounts`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
     and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0053
     point 6, `contactReference`, migration `0001_contacts.sql`), found or added on booking; the confirm link confirms
-    the contact (`confirmContact`); a signed-in user's own are `ownedByContact`. The People screen's panel
+    the contact (`confirmContact`); a signed-in account's own are `ownedByContact`. The People screen's panel
     `appointments` (`admin/ContactAppointments.vue`, `GET /api/plugins/appointments/contacts/:id/appointments`,
-    `appointments.read`) lists a contact's latest 20. Guests book with user
-    accounts off; the staff routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `users` is on, which SHADE's route
+    `appointments.read`) lists a contact's latest 20. Guests book with account
+    accounts off; the host routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `accounts` is on, which SHADE's route
     controller checks before the handler runs. SHADE's time rules and holds are business parts: no capability.
   - `server/calendar.ts` (batch E1, decision 0055 point 8: what SHADE's calendars did): the opening hours are SHADE's
     time rules, the business's (`default`) and a location's own (`location:<id>`), which falls back to the business's
@@ -74,23 +74,23 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `shared/actions.ts`: `APPOINTMENTS_ACTIONS`, the permission names.
   - `shared/schema.ts`: `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
     `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery`, `ListAppointmentsQuery`,
-    `StaffMemberInput` (`locationId`), `StaffCancelInput`, `MyCancelInput`, `StaffLocation`, and what the routes the
-    starters call say they answer (SHADE decision 0014): `SlotsAnswer`, `StaffLocationsAnswer`, `StaffAppointmentsAnswer`,
+    `HostMemberInput` (`locationId`), `HostCancelInput`, `MyCancelInput`, `HostLocation`, and what the routes the
+    starters call say they answer (SHADE decision 0014): `SlotsAnswer`, `HostLocationsAnswer`, `HostAppointmentsAnswer`,
     `MyAppointmentsAnswer`.
   - `server/sockets.ts`: the public socket `/slots/live` (`slotsSocket`, topic `slots`, one message type `refresh`, answered `refreshed`) and
     `announceSlot`, which tells its listeners a time was taken or freed (from confirming and both ways of cancelling, within their
     transaction; a courtesy that never stops a booking, a failure recorded in SHADE's error log as a warning, scope `live free times`).
     Tests: `test/server/sockets.test.ts`, `test/server/service.test.ts`.
-  - `server/starters.ts`: the Booking, Staff, My appointments and Free times, live starter components as data (`STARTERS`,
-    `appointments-booking`, `appointments-staff`, `appointments-my-appointments`, for the account page, and `appointments-free-times`, which listens to the socket), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
+  - `server/starters.ts`: the Booking, Host, My appointments and Free times, live starter components as data (`STARTERS`,
+    `appointments-booking`, `appointments-host`, `appointments-my-appointments`, for the account page, and `appointments-free-times`, which listens to the socket), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
     0009): client islands that call the routes below and keep what they answer, their texts keys in `locales/` (`t('starters.…')`), their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
     written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional
     peer it bundles: without the website plugin installed the starters are simply not registered, and bookings still
     work; SHADE decision 0013 point 13) and checked in `test/server/starters.test.ts` with its `checkComponent`
     (`@shadestack/plugin-website/sdk/testing`).
-  - `plugin.ts` also declares user roles in `users.roles` (SHADE decision 0011): `staff` per `locations` (can
-    `bookings.read`, `bookings.manage`) and `manager` (includes `staff`, can `staff.assign`, can give `staff`).
+  - `plugin.ts` also declares account roles in `accounts.roles` (SHADE decision 0011): `host` per `locations` (can
+    `bookings.read`, `bookings.manage`) and `manager` (includes `host`, can `host.assign`, can give `host`).
   - Confirm by email (security review S5): `book` stores a booking from the site as `pending` (no hold,
     `hold_id` empty; refused with CONFLICT `appointments.errors.timeTaken` when the time is not free now) and
     emails the visitor a confirm link (`notifyPending`: when, the site's name and the link, nothing the visitor typed).
@@ -107,14 +107,14 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - The visitor's links (`server/links.ts`, the manifest part `links`): the purposes `appointment-confirm`,
     `appointment-cancel` and `appointment-reschedule`, each a `view` (looking, `{ look: true }`) and a `redeem` (the
     button), answering SHADE's `LinkView` with this plugin's words in the language booked in, never HTML. SHADE serves
-    them on its own link page (`/api/v1/user/links`) or the frontend's links page (Settings, Other frontends).
+    them on its own link page (`/api/v1/account/links`) or the frontend's links page (Settings, Other frontends).
   - Reschedule (moved here from BK3): `rescheduleOwnAppointment` offers the free times of the next 14 days (60 at most,
     the current one left out, at its own location's hours) as the link's one choice; pressing the button takes the new
     time under the holds' lock (`takeSlot`, CONFLICT → `gone`, the link still works), frees the old one, uses the link (one move per link)
     and plans the reminder again in one transaction, audited `appointments.reschedule-own`; then the visitor gets the
     confirmation of the new time with new links and the `.ics` (the same UID, a higher SEQUENCE: seconds since 2026),
     and the business hears what moved where (`notifyRescheduled`).
-  - The waitlist (batch E1, SHADE's holds, decision 0055 point 7.5): `POST /api/v1/user/appointments/waitlist`
+  - The waitlist (batch E1, SHADE's holds, decision 0055 point 7.5): `POST /api/v1/account/appointments/waitlist`
     (`joinWaitlist`, the booking form's fields, protected as booking is) puts a visitor in line for a time of the
     location that is full (CONFLICT `appointments.errors.timeFree` when it is free): a `waiting` row with its claim
     (`claim_id`, holder `contact:<id>`), nothing emailed. When room comes free, SHADE's `holds.hold.freed` reaches the
@@ -127,8 +127,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     waitlist screens and a site starter button are BK3's.
   - `server/service.ts`: `listSlots` (with `locationId`: that location's hours), `book`, `joinWaitlist`, `offerFreedTime`, `acceptOwnOffer`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
     `updateOpeningHours`, `useBusinessHours`, `upcomingCount`, `recipientsOf`; locations: `listLocations`,
-    `createLocation`, `deleteLocation`; staff on the site: `staffLocations` (from `request.user.roles`),
-    `staffAppointments` and `staffCancel` (`inScope`), `changeStaff` (`assignUserRole`); a visitor's own on the site:
+    `createLocation`, `deleteLocation`; host on the site: `hostLocations` (from `request.account.roles`),
+    `hostAppointments` and `hostCancel` (`inScope`), `changeHost` (`assignAccountRole`); a visitor's own on the site:
     `myAppointments` and `myCancel`, the appointments booked with the account's verified address, as a guest too.
   - `server/notify.ts`: `notifyPending`, `notifyBooked`, `notifyCanceled`, `reminderMessage`, `logEmailFailure` (a failed
     email logged with the appointment's id and the kind of error, never the error's text, which names the recipient).
@@ -155,16 +155,16 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 
 | Method and path | Auth | Service |
 |---|---|---|
-| `GET /api/v1/user/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent, consentText }` |
-| `POST /api/v1/user/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }`: a pending booking and an email with its confirm link |
-| `GET /api/v1/user/appointments/staff/locations` | visitor | `staffLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
-| `GET /api/v1/user/appointments/staff/appointments` | visitor, `bookings.read` | `staffAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
-| `POST /api/v1/user/appointments/staff/cancel` (`{ id }`, was `/staff/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `staffCancel` → `{ ok: true }` |
-| `POST /api/v1/user/appointments/staff/members` | visitor, `staff.assign`, 20 / min | `changeStaff` → `{ ok: true }` |
-| `GET /api/v1/user/appointments/my/reminders` | visitor | `notifyChoices` → `{ methods }`: each notification method the reminders can take (`name`, `chosen`, `ready`) |
-| `PUT /api/v1/user/appointments/my/reminders` | visitor | `chooseNotificationMethods` with `{ methods }`, the visitor's own choice (rate limited 10 per 10 minutes) → `{ methods }` |
-| `GET /api/v1/user/appointments/my/appointments` | visitor | `myAppointments` → `{ appointments }`, those booked with the account's address from today, each with its location's name, `canceled` and whether they may `cancel` it |
-| `POST /api/v1/user/appointments/my/cancel` (`{ id }`) | visitor, 10 / 10 min | `myCancel` → `{ ok: true }`; the visitor and the business are emailed, as with the cancel link |
+| `GET /api/v1/account/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent, consentText }` |
+| `POST /api/v1/account/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }`: a pending booking and an email with its confirm link |
+| `GET /api/v1/account/appointments/host/locations` | visitor | `hostLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
+| `GET /api/v1/account/appointments/host/appointments` | visitor, `bookings.read` | `hostAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
+| `POST /api/v1/account/appointments/host/cancel` (`{ id }`, was `/host/appointments/:id/cancel`) | visitor, `bookings.manage`, 30 / min | `hostCancel` → `{ ok: true }` |
+| `POST /api/v1/account/appointments/host/members` | visitor, `host.assign`, 20 / min | `changeHost` → `{ ok: true }` |
+| `GET /api/v1/account/appointments/my/reminders` | visitor | `notifyChoices` → `{ methods }`: each notification method the reminders can take (`name`, `chosen`, `ready`) |
+| `PUT /api/v1/account/appointments/my/reminders` | visitor | `chooseNotificationMethods` with `{ methods }`, the visitor's own choice (rate limited 10 per 10 minutes) → `{ methods }` |
+| `GET /api/v1/account/appointments/my/appointments` | visitor | `myAppointments` → `{ appointments }`, those booked with the account's address from today, each with its location's name, `canceled` and whether they may `cancel` it |
+| `POST /api/v1/account/appointments/my/cancel` (`{ id }`) | visitor, 10 / 10 min | `myCancel` → `{ ok: true }`; the visitor and the business are emailed, as with the cancel link |
 | `GET /api/plugins/appointments/locations` | `appointments.read` | `listLocations` |
 | `POST /api/plugins/appointments/locations` | `appointments.manage` | `createLocation` |
 | `DELETE /api/plugins/appointments/locations/:id` | `appointments.manage` | `deleteLocation` |
@@ -175,7 +175,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 | `PUT /api/plugins/appointments/opening-hours?locationId` | `appointments.manage` | `updateOpeningHours`: `{ rules, booking }` in one transaction (SHADE's `saveTimeRules` and `saveBookingRules`; each with `baseUpdatedAt`, a half saved since is not overwritten: CONFLICT, which the Opening hours tab shows with a reload) |
 | `DELETE /api/plugins/appointments/opening-hours?locationId` | `appointments.manage` | `useBusinessHours`: the location follows the business's hours again |
 
-- Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the staff and manager groups.
+- Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the host and manager groups.
 - Table `appointments_calendar` (migration `0002_calendar_holds_waitlist.sql`): `key` (`default`), `slot_minutes`,
   `capacity`, `buffer_minutes`, `notice_minutes`, `days_ahead` (checked in their ranges), `updated_at`.
 - Table `appointments_bookings`: `id`, `hold_id` (SHADE's hold on the time; empty only while `pending` or `waiting`,
@@ -184,10 +184,10 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   `ends_at`, `name`, `email`, `phone`, `note`, `locale`, `status` (`pending`/`waiting`/`confirmed`/`canceled`), `ip_hash`,
   `created_at`, `canceled_at`; index on `starts_at`. The time itself is SHADE's hold, the opening hours SHADE's
   time rules (`time_rules`).
-- Audit actions: `appointments.book`, `appointments.confirm`, `appointments.manage`, `appointments.staff-cancel`, `appointments.cancel-own` (the cancel link, and a visitor on the
-  site, with their account's id in `meta.user`) (SHADE audits the groups as
-  `users.roles`); saving the Opening hours tab is audited `appointments.manage` (target `appointment-hours`), with
-  SHADE's `time-rules.update` for the hours; `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/users-and-security/audit).
+- Audit actions: `appointments.book`, `appointments.confirm`, `appointments.manage`, `appointments.host-cancel`, `appointments.cancel-own` (the cancel link, and a visitor on the
+  site, with their account's id in `meta.account`) (SHADE audits the groups as
+  `accounts.roles`); saving the Opening hours tab is audited `appointments.manage` (target `appointment-hours`), with
+  SHADE's `time-rules.update` for the hours; `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/accounts-and-security/audit).
 - No events are emitted.
 
 ### Tests
@@ -220,9 +220,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   and tomorrow, the list starts at the start of today in the site's time zone, and paging counts from the
   business's today; with *Require consent* on, a booking without consent is refused; the consent text per language
   from the setting, a text of the visitor's own refused and the business's kept (S9); with locations a booking needs
-  one, and removing one leaves its appointments without; staff see and cancel only their own location's
-  appointments (another's is NOT_FOUND); a manager gives and takes `staff` only in their own location, never
-  themselves, and staff give nothing; a signed-in visitor sees and cancels only the appointments booked with their
+  one, and removing one leaves its appointments without; host see and cancel only their own location's
+  appointments (another's is NOT_FOUND); a manager gives and takes `host` only in their own location, never
+  themselves, and host give nothing; a signed-in visitor sees and cancels only the appointments booked with their
   account's address (in any letters; someone else's is NOT_FOUND), and the business hears.
 - `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the plugin on, opens every day in **Opening hours**
   and saves (with the site's time zone shown), books through the public route and does not see the pending booking;
@@ -240,10 +240,10 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   location, fills in name and email, ticks the consent box (the seed asks for consent; its text is the setting's, in
   the page's language), books, is told to confirm it by email, the time stays free and the admin API
   doesn't have it yet; a confirm link that does not work answers 404 with a page saying so.
-- `plugins/appointments/e2e/site/staff.spec.ts`, on `/appointments-staff`, with `e2e/site-seed.ts`'s people (Ann
-  manages Zuid, Sam is staff of Noord, Max has no role), signed in on the site's account page: signed out they are asked
+- `plugins/appointments/e2e/site/host.spec.ts`, on `/appointments-host`, with `e2e/site-seed.ts`'s people (Ann
+  manages Zuid, Sam is host of Noord, Max has no role), signed in on the site's account page: signed out they are asked
   to sign in, without a role told so; Sam sees and cancels Noord's appointment and never Zuid's; Ann sees Zuid's, is
-  refused an unknown address, makes Max staff (who then sees Zuid's appointments in his own browser) and takes it back
+  refused an unknown address, makes Max host (who then sees Zuid's appointments in his own browser) and takes it back
   (Max's next load shows nothing).
 - `plugins/appointments/e2e/site/mine.spec.ts`, on `/account` (the website plugin's site seed puts My appointments
   there): signed out it asks to sign in; Max, signed in, sees his own appointment at Noord (booked as a guest) and
@@ -271,8 +271,8 @@ Facts the guide used to give, kept here for developers.
 - Visitor cancel (`cancelOwnAppointment`): SHADE's signed link (`appointment-cancel`, working until the appointment
   starts); a wrong link answers SHADE's page for links that do not work (404); posting cancels, uses the link and frees
   the time in one transaction, audited `appointments.cancel-own`; SHADE's rate limits, 30 views and 10 uses per 10
-  minutes per IP. Staff routes: 60 requests a minute per visitor.
-- `cancelAppointment` and `staffCancel` refuse (CONFLICT) an appointment that has started, like the visitor's own cancel (`past`); the admin page and the staff route's `cancel` flag leave the button out for it.
+  minutes per IP. Host routes: 60 requests a minute per visitor.
+- `cancelAppointment` and `hostCancel` refuse (CONFLICT) an appointment that has started, like the visitor's own cancel (`past`); the admin page and the host route's `cancel` flag leave the button out for it.
 - `cancelAppointment` sets `status` `canceled` with `canceled_at`, audits `appointments.manage` and releases its
   hold in one transaction, then emails; an already canceled one is returned unchanged without email; an unknown id is
   NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is the visitor's IP as a key for

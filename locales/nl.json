@@ -46,7 +46,7 @@
         "successMessage": "Kijk in je e-mail: bevestig je afspraak met de link die we je stuurden. Pas dan staat de tijd voor je vast."
       }
     },
-    "staff": {
+    "host": {
       "label": "Afspraken voor medewerkers",
       "description": "Aangemelde medewerkers zien de afspraken van hun vestigingen en annuleren ze; beheerders geven en nemen ook de rol van medewerker. Anderen wordt gevraagd zich aan te melden.",
       "words": {

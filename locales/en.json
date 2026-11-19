@@ -46,20 +46,20 @@
         "successMessage": "Check your email: confirm your appointment with the link we sent you. Only then is the time yours."
       }
     },
-    "staff": {
-      "label": "Appointments for staff",
-      "description": "Signed-in staff see their locations' appointments and cancel them; managers also give and take the staff role. Others are asked to sign in.",
+    "host": {
+      "label": "Appointments for host",
+      "description": "Signed-in hosts see their locations' appointments and cancel them; booking managers also give and take the host role. Others are asked to sign in.",
       "words": {
         "loading": "Loading…",
-        "signin": "Sign in with your staff account to see the appointments of your location. ",
+        "signin": "Sign in with your host account to see the appointments of your location. ",
         "signinLink": "Sign in",
         "offline": "The appointments could not be loaded. Please try again later.",
-        "none": "Your account is not staff of a location.",
+        "none": "Your account is not host of a location.",
         "itemCanceled": "Canceled",
         "itemCancel": "Cancel",
         "empty": "No appointments from today.",
-        "teamTitle": "Staff",
-        "teamGive": "Make staff",
+        "teamTitle": "Host",
+        "teamGive": "Make host",
         "teamTake": "Take the role away"
       },
       "outcomes": {

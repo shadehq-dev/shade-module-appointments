@@ -53,7 +53,7 @@ export const SaveOpeningHoursInput = z.object({
   booking: BookingRules.extend({ baseUpdatedAt: BaseUpdatedAt })
 })
 
-/** A location of the business: the scope of the staff and manager roles (SHADE decision 0011). */
+/** A location of the business: the scope of the host and manager roles (SHADE decision 0011). */
 export const Location = z.object({
   id: Id,
   name: z.string()
@@ -122,15 +122,15 @@ export const ListAppointmentsQuery = z.object({
 })
 
 /**
- * What a manager on the site sends to give or take the staff role of one of their locations (SHADE decision 0011): the
+ * What a manager on the site sends to give or take the host role of one of their locations (SHADE decision 0011): the
  * person's account by email address. Core checks that they may.
  */
-export const StaffMemberInput = z.object({
+export const HostMemberInput = z.object({
   email: z.email().max(254),
   locationId: Id,
   take: z.boolean().optional()
 })
-export type StaffMemberInput = z.infer<typeof StaffMemberInput>
+export type HostMemberInput = z.infer<typeof HostMemberInput>
 
 /**
  * What `GET /slots` answers (SHADE decision 0014): the free times grouped per day (the business's days), each day and
@@ -154,14 +154,14 @@ export const SlotsAnswer = z.object({
   consentText: z.string()
 })
 
-/** What a signed-in visitor's `GET /staff/locations` answers a page: their locations, and those where they give the staff role. */
-export const StaffLocationsAnswer = z.object({
+/** What a signed-in visitor's `GET /host/locations` answers a page: their locations, and those where they give the host role. */
+export const HostLocationsAnswer = z.object({
   locations: z.array(z.object({ id: z.string(), name: z.string(), manage: z.boolean(), assign: z.boolean() })),
   assignable: z.array(z.object({ id: z.string(), name: z.string() }))
 })
 
-/** What `GET /staff/appointments` answers a page: the appointments from today, each with whether the visitor may cancel it. */
-export const StaffAppointmentsAnswer = z.object({
+/** What `GET /host/appointments` answers a page: the appointments from today, each with whether the visitor may cancel it. */
+export const HostAppointmentsAnswer = z.object({
   appointments: z.array(z.object({
     id: z.string(),
     start: z.iso.datetime({ offset: true }),
@@ -175,8 +175,8 @@ export const StaffAppointmentsAnswer = z.object({
   }))
 })
 
-/** What a staff member sends to cancel an appointment of one of their locations. */
-export const StaffCancelInput = z.object({ id: Id })
+/** What a host member sends to cancel an appointment of one of their locations. */
+export const HostCancelInput = z.object({ id: Id })
 
 /**
  * What `GET /my/appointments` answers a page: the signed-in visitor's own appointments from today, each with whether
@@ -207,10 +207,10 @@ export const MyRemindersAnswer = z.object({
 /** What a signed-in visitor sends to choose their reminders' notification methods: their opt-in, kept with their account. */
 export const MyRemindersInput = z.object({ methods: z.array(z.string().max(40)).max(5) })
 
-/** A location as a signed-in staff member or manager sees it on the site: what they may do there. */
-export interface StaffLocation extends Location {
+/** A location as a signed-in host member or manager sees it on the site: what they may do there. */
+export interface HostLocation extends Location {
   /** Cancel appointments here (`bookings.manage`). */
   manage: boolean
-  /** Give and take the staff role here (`staff.assign`). */
+  /** Give and take the host role here (`host.assign`). */
   assign: boolean
 }

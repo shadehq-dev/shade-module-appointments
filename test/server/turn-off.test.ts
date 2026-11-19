@@ -80,20 +80,20 @@ describe('turning a plugin off: appointments', () => {
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
   })
 
-  it('takes its user roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
-    const [mia] = await test.db.insert(tables.users).values({ email: 'mia@example.org', name: 'Mia' }).returning()
-    await test.db.insert(tables.userLogins).values({ id: mia!.id, email: mia!.email, name: mia!.name, emailVerified: true })
+  it('takes its account roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
+    const [mia] = await test.db.insert(tables.accounts).values({ email: 'mia@example.org', name: 'Mia' }).returning()
+    await test.db.insert(tables.accountLogins).values({ id: mia!.id, email: mia!.email, name: mia!.name, emailVerified: true })
     const [voorbeeld] = await test.db.insert(appointmentsLocations).values({ name: 'Voorbeeld' }).returning()
-    await test.db.insert(tables.userMemberships).values([
-      { userId: mia!.id, role: 'appointments:manager', scope: voorbeeld!.id, scopeTable: 'locations' },
-      { userId: mia!.id, role: 'other:fan', scope: null }
+    await test.db.insert(tables.accountRoles).values([
+      { accountId: mia!.id, role: 'appointments:booking-manager', scope: voorbeeld!.id, scopeTable: 'locations' },
+      { accountId: mia!.id, role: 'other:fan', scope: null }
     ])
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
-    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { user_memberships: [{ role: 'appointments:manager', scope: voorbeeld!.id }] } })
+    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { account_roles: [{ role: 'appointments:booking-manager', scope: voorbeeld!.id }] } })
     // Installed again, nobody has its roles until they are given again.
-    expect((await test.db.select().from(tables.userMemberships)).map(row => row.role)).toEqual(['other:fan'])
+    expect((await test.db.select().from(tables.accountRoles)).map(row => row.role)).toEqual(['other:fan'])
     await deletePluginBackup(admin(), backup.id)
-    await test.db.delete(tables.users)
+    await test.db.delete(tables.accounts)
   })
 
   it('stops at a guard that blocks', async () => {

@@ -3,8 +3,8 @@ import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, li
 import type { StarterExpression, StarterValue, StyleDeclarations } from '@shadestack/plugin-website/sdk'
 
 /*
- * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Staff, the
- * old booking and staff blocks rebuilt from elements (Dimitri, 28 and 29 October 2026), and My appointments for the
+ * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Host, the
+ * old booking and host blocks rebuilt from elements (Dimitri, 28 and 29 October 2026), and My appointments for the
  * account page (14 November 2026), and Free times, live, which listens to the plugin's socket (decision 0011 point 21.6). The website plugin lists them
  * on its Components screen; an admin adds one to the library, where it is an ordinary component. They are data: the
  * website plugin checks them as any component when added. Their texts are keys in the plugin's locale files (`t('starters.…')`), and
@@ -13,9 +13,9 @@ import type { StarterExpression, StarterValue, StyleDeclarations } from '@shades
  * - Booking: an interactive part that loads the free times (`GET /slots`, grouped per day, written in the page's
  *   language), offers a location first when the business has locations, and sends its form to `POST /book` with the
  *   honeypot, how long it was open and the consent text the visitor saw; Earlier and Later page through the days.
- * - Staff: for a signed-in visitor with a staff role, their locations' appointments from today (`GET
- *   /staff/appointments`), each one they may cancel with a button (`POST /staff/cancel`); a manager also gives and
- *   takes the staff role by email address (`POST /staff/members`). Anyone else is asked to sign in.
+ * - Host: for a signed-in visitor with a host role, their locations' appointments from today (`GET
+ *   /host/appointments`), each one they may cancel with a button (`POST /host/cancel`); a manager also gives and
+ *   takes the host role by email address (`POST /host/members`). Anyone else is asked to sign in.
  * - Free times, live: the free times of the next days (`GET /slots`), read again whenever the socket `/slots/live` says a time
  *   was taken or freed, or the visitor presses Refresh (`sendSocket`); it says whether it is live, and without scripts it says
  *   the times appear once the page has loaded.
@@ -192,122 +192,122 @@ const booking = {
   classes: [cardClass('appointments-booking-card')]
 }
 
-// ─── Staff ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ─── Host ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const loadAppointments = route('GET', '/staff/appointments', { result: 'list' })
+const loadAppointments = route('GET', '/host/appointments', { result: 'list' })
 
-const staff = {
-  name: 'appointments-staff',
-  label: t('starters.staff.label'),
-  description: t('starters.staff.description'),
+const host = {
+  name: 'appointments-host',
+  label: t('starters.host.label'),
+  description: t('starters.host.description'),
   component: {
     tree: {
       version: 2,
       nodes: [{
-        id: 'staff-island',
+        id: 'host-island',
         type: 'island',
         render: 'client',
         state: {
-          places: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/staff/locations' }, initial: literal(null) },
-          list: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/staff/appointments' }, initial: literal(null) },
+          places: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/host/locations' }, initial: literal(null) },
+          list: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/host/appointments' }, initial: literal(null) },
           how: { type: 'text', initial: literal('') },
           cancelling: { type: 'text', initial: literal('') },
-          staffing: { type: 'text', initial: literal('') }
+          hosting: { type: 'text', initial: literal('') }
         },
-        children: [el('staff-root', 'div', [
-          introHead('staff'),
-          when('staff-loading', stateIs('how', 'sending'), [el('staff-loading-text', 'p', [words('staff-loading-words', t('starters.staff.words.loading'))])]),
-          when('staff-signin', stateIs('how', 'refused'), [
-            el('staff-signin-text', 'p', [
-              words('staff-signin-words', t('starters.staff.words.signin')),
-              el('staff-signin-link', 'a', [words('staff-signin-link-text', t('starters.staff.words.signinLink'))], { href: bound(path('props', 'signIn')) })
+        children: [el('host-root', 'div', [
+          introHead('host'),
+          when('host-loading', stateIs('how', 'sending'), [el('host-loading-text', 'p', [words('host-loading-words', t('starters.host.words.loading'))])]),
+          when('host-signin', stateIs('how', 'refused'), [
+            el('host-signin-text', 'p', [
+              words('host-signin-words', t('starters.host.words.signin')),
+              el('host-signin-link', 'a', [words('host-signin-link-text', t('starters.host.words.signinLink'))], { href: bound(path('props', 'signIn')) })
             ])
           ]),
-          when('staff-offline', binary('||', stateIs('how', 'failed'), stateIs('how', 'busy')), [el('staff-offline-text', 'p', [words('staff-offline-words', t('starters.staff.words.offline'))])]),
-          when('staff-none', binary('&&', stateIs('how', 'done'), call('isEmpty', path('state', 'places', 'locations'))), [
-            el('staff-none-text', 'p', [words('staff-none-words', t('starters.staff.words.none'))])
+          when('host-offline', binary('||', stateIs('how', 'failed'), stateIs('how', 'busy')), [el('host-offline-text', 'p', [words('host-offline-words', t('starters.host.words.offline'))])]),
+          when('host-none', binary('&&', stateIs('how', 'done'), call('isEmpty', path('state', 'places', 'locations'))), [
+            el('host-none-text', 'p', [words('host-none-words', t('starters.host.words.none'))])
           ]),
-          when('staff-own', binary('&&', stateIs('how', 'done'), not(call('isEmpty', path('state', 'places', 'locations')))), [
-            el('staff-appointments', 'ul', [
-              each('staff-appointment', path('state', 'list', 'appointments'), 'appointment', path('appointment', 'id'), [
-                el('staff-item', 'li', [
-                  el('staff-item-when', 'p', [
-                    el('staff-item-time', 'strong', [show('staff-item-time-text', call('formatDate', path('appointment', 'start'), lit('datetime')))]),
-                    when('staff-item-where-if', not(call('isEmpty', path('appointment', 'location'))), [show('staff-item-where', binary('+', lit(' · '), binary('??', path('appointment', 'location'), lit(''))))])
+          when('host-own', binary('&&', stateIs('how', 'done'), not(call('isEmpty', path('state', 'places', 'locations')))), [
+            el('host-appointments', 'ul', [
+              each('host-appointment', path('state', 'list', 'appointments'), 'appointment', path('appointment', 'id'), [
+                el('host-item', 'li', [
+                  el('host-item-when', 'p', [
+                    el('host-item-time', 'strong', [show('host-item-time-text', call('formatDate', path('appointment', 'start'), lit('datetime')))]),
+                    when('host-item-where-if', not(call('isEmpty', path('appointment', 'location'))), [show('host-item-where', binary('+', lit(' · '), binary('??', path('appointment', 'location'), lit(''))))])
                   ]),
-                  el('staff-item-who', 'p', [show('staff-item-who-text', binary('+', binary('+', path('appointment', 'name'), lit(' · ')), path('appointment', 'email')))]),
-                  when('staff-item-phone-if', not(call('isEmpty', path('appointment', 'phone'))), [el('staff-item-phone', 'p', [show('staff-item-phone-text', path('appointment', 'phone'))])]),
-                  when('staff-item-note-if', not(call('isEmpty', path('appointment', 'note'))), [el('staff-item-note', 'p', [show('staff-item-note-text', path('appointment', 'note'))])]),
-                  when('staff-item-canceled', path('appointment', 'canceled'), [el('staff-item-canceled-text', 'p', [words('staff-item-canceled-words', t('starters.staff.words.itemCanceled'))])]),
-                  when('staff-item-cancel-if', path('appointment', 'cancel'), [
-                    el('staff-item-cancel', 'button', [words('staff-item-cancel-text', t('starters.staff.words.itemCancel'))], { type: literal('button') }, [
-                      on('click', route('POST', '/staff/cancel', { body: { id: path('appointment', 'id') }, status: 'cancelling' }), loadAppointments)
+                  el('host-item-who', 'p', [show('host-item-who-text', binary('+', binary('+', path('appointment', 'name'), lit(' · ')), path('appointment', 'email')))]),
+                  when('host-item-phone-if', not(call('isEmpty', path('appointment', 'phone'))), [el('host-item-phone', 'p', [show('host-item-phone-text', path('appointment', 'phone'))])]),
+                  when('host-item-note-if', not(call('isEmpty', path('appointment', 'note'))), [el('host-item-note', 'p', [show('host-item-note-text', path('appointment', 'note'))])]),
+                  when('host-item-canceled', path('appointment', 'canceled'), [el('host-item-canceled-text', 'p', [words('host-item-canceled-words', t('starters.host.words.itemCanceled'))])]),
+                  when('host-item-cancel-if', path('appointment', 'cancel'), [
+                    el('host-item-cancel', 'button', [words('host-item-cancel-text', t('starters.host.words.itemCancel'))], { type: literal('button') }, [
+                      on('click', route('POST', '/host/cancel', { body: { id: path('appointment', 'id') }, status: 'cancelling' }), loadAppointments)
                     ])
                   ])
                 ])
-              ], [el('staff-empty', 'li', [words('staff-empty-text', t('starters.staff.words.empty'))])])
+              ], [el('host-empty', 'li', [words('host-empty-text', t('starters.host.words.empty'))])])
             ]),
-            outcomes('staff-cancel-status', 'cancelling', {
-              done: t('starters.staff.outcomes.cancelStatus.done'),
-              refused: t('starters.staff.outcomes.cancelStatus.refused'),
-              busy: t('starters.staff.outcomes.cancelStatus.busy'),
-              failed: t('starters.staff.outcomes.cancelStatus.failed')
+            outcomes('host-cancel-status', 'cancelling', {
+              done: t('starters.host.outcomes.cancelStatus.done'),
+              refused: t('starters.host.outcomes.cancelStatus.refused'),
+              busy: t('starters.host.outcomes.cancelStatus.busy'),
+              failed: t('starters.host.outcomes.cancelStatus.failed')
             }),
-            when('staff-team-if', not(call('isEmpty', path('state', 'places', 'assignable'))), [
-              el('staff-team', 'form', [
-                el('staff-team-title', 'h3', [words('staff-team-title-text', t('starters.staff.words.teamTitle'))]),
-                labelledField('staff-team-location', t('starters.staff.fields.teamLocation'), el('staff-team-location-control', 'select', [
-                  each('staff-team-locations', path('state', 'places', 'assignable'), 'place', path('place', 'id'), [
-                    el('staff-team-location-option', 'option', [show('staff-team-location-option-text', path('place', 'name'))], { value: bound(path('place', 'id')) })
+            when('host-team-if', not(call('isEmpty', path('state', 'places', 'assignable'))), [
+              el('host-team', 'form', [
+                el('host-team-title', 'h3', [words('host-team-title-text', t('starters.host.words.teamTitle'))]),
+                labelledField('host-team-location', t('starters.host.fields.teamLocation'), el('host-team-location-control', 'select', [
+                  each('host-team-locations', path('state', 'places', 'assignable'), 'place', path('place', 'id'), [
+                    el('host-team-location-option', 'option', [show('host-team-location-option-text', path('place', 'name'))], { value: bound(path('place', 'id')) })
                   ])
                 ], { name: literal('locationId'), required: literal(true) })),
-                labelledField('staff-team-email', t('starters.staff.fields.teamEmail'), el('staff-team-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254) })),
-                el('staff-team-actions', 'div', [
-                  el('staff-team-give', 'button', [words('staff-team-give-text', t('starters.staff.words.teamGive'))], { type: literal('submit') }),
-                  el('staff-team-take', 'button', [words('staff-team-take-text', t('starters.staff.words.teamTake'))], { type: literal('button') }, [
-                    on('click', route('POST', '/staff/members', { form: 'staff-team', body: { take: lit(true) }, status: 'staffing' }))
+                labelledField('host-team-email', t('starters.host.fields.teamEmail'), el('host-team-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254) })),
+                el('host-team-actions', 'div', [
+                  el('host-team-give', 'button', [words('host-team-give-text', t('starters.host.words.teamGive'))], { type: literal('submit') }),
+                  el('host-team-take', 'button', [words('host-team-take-text', t('starters.host.words.teamTake'))], { type: literal('button') }, [
+                    on('click', route('POST', '/host/members', { form: 'host-team', body: { take: lit(true) }, status: 'hosting' }))
                   ])
                 ]),
-                outcomes('staff-team-status', 'staffing', {
-                  sending: t('starters.staff.outcomes.teamStatus.sending'),
-                  done: t('starters.staff.outcomes.teamStatus.done'),
-                  refused: t('starters.staff.outcomes.teamStatus.refused'),
-                  busy: t('starters.staff.outcomes.teamStatus.busy'),
-                  failed: t('starters.staff.outcomes.teamStatus.failed')
+                outcomes('host-team-status', 'hosting', {
+                  sending: t('starters.host.outcomes.teamStatus.sending'),
+                  done: t('starters.host.outcomes.teamStatus.done'),
+                  refused: t('starters.host.outcomes.teamStatus.refused'),
+                  busy: t('starters.host.outcomes.teamStatus.busy'),
+                  failed: t('starters.host.outcomes.teamStatus.failed')
                 })
-              ], { id: literal('staff-team') }, [on('submit', route('POST', '/staff/members', { form: true, status: 'staffing' }))])
+              ], { id: literal('host-team') }, [on('submit', route('POST', '/host/members', { form: true, status: 'hosting' }))])
             ])
           ])
-        ], undefined, [on('load', route('GET', '/staff/locations', { result: 'places', status: 'how' }), loadAppointments)])]
+        ], undefined, [on('load', route('GET', '/host/locations', { result: 'places', status: 'how' }), loadAppointments)])]
       }]
     },
     props: {
-      headline: { type: 'text', label: t('starters.staff.props.headline') },
-      intro: { type: 'text', label: t('starters.staff.props.intro') },
-      signIn: { type: 'link', label: t('starters.staff.props.signIn') }
+      headline: { type: 'text', label: t('starters.host.props.headline') },
+      intro: { type: 'text', label: t('starters.host.props.intro') },
+      signIn: { type: 'link', label: t('starters.host.props.signIn') }
     },
     defaults: {
-      headline: t('starters.staff.defaults.headline'),
-      intro: t('starters.staff.defaults.intro'),
+      headline: t('starters.host.defaults.headline'),
+      intro: t('starters.host.defaults.intro'),
       signIn: { kind: 'url', url: '/account' }
     }
   },
   local: {
-    ...themeIntroStyles('staff'),
-    'staff-root': style({ ...stack('space-6'), 'max-width': rem(48) }),
-    'staff-appointments': style({ ...stack('space-3'), ...sides('padding', px(0)), 'list-style-type': kw('none') }),
-    'staff-item': style({ ...stack('space-1'), ...sides('padding', v('space-3')), ...themeBorder(), ...radius(v('radius')) }),
-    'staff-item-canceled-text': style({ 'color': v('color-muted') }),
-    'staff-item-cancel': style({ ...themeButton(false), 'justify-self': kw('start') }),
-    'staff-team': style(stack('space-3')),
-    'staff-team-location': style(stack('space-1')),
-    'staff-team-location-control': style(themeControl()),
-    'staff-team-email': style(stack('space-1')),
-    'staff-team-email-control': style(themeControl()),
-    'staff-team-actions': style(row('space-2')),
-    'staff-team-give': style(themeButton(true)),
-    'staff-team-take': style(themeButton(false)),
-    'staff-signin-link': style({ 'color': v('color-primary'), 'font-weight': num(600) })
+    ...themeIntroStyles('host'),
+    'host-root': style({ ...stack('space-6'), 'max-width': rem(48) }),
+    'host-appointments': style({ ...stack('space-3'), ...sides('padding', px(0)), 'list-style-type': kw('none') }),
+    'host-item': style({ ...stack('space-1'), ...sides('padding', v('space-3')), ...themeBorder(), ...radius(v('radius')) }),
+    'host-item-canceled-text': style({ 'color': v('color-muted') }),
+    'host-item-cancel': style({ ...themeButton(false), 'justify-self': kw('start') }),
+    'host-team': style(stack('space-3')),
+    'host-team-location': style(stack('space-1')),
+    'host-team-location-control': style(themeControl()),
+    'host-team-email': style(stack('space-1')),
+    'host-team-email-control': style(themeControl()),
+    'host-team-actions': style(row('space-2')),
+    'host-team-give': style(themeButton(true)),
+    'host-team-take': style(themeButton(false)),
+    'host-signin-link': style({ 'color': v('color-primary'), 'font-weight': num(600) })
   },
   classes: []
 }
@@ -476,4 +476,4 @@ const freeTimes = {
 }
 
 /** What this plugin gives the website editor (`contributes.website.starters`). */
-export const STARTERS = [booking, staff, mine, freeTimes]
+export const STARTERS = [booking, host, mine, freeTimes]

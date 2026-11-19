@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /**
- * The business's locations (decision 0011's scope): staff and managers on the site are given their groups for one of
+ * The business's locations (decision 0011's scope): hosts and booking managers on the site are given their groups for one of
  * them, and see and manage that location's appointments. Without locations every appointment is the business's.
  */
 export const appointmentsLocations = pgTable('appointments_locations', {

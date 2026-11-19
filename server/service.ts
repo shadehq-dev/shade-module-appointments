@@ -6,7 +6,7 @@ import {
   acceptTerms,
   addDays,
   assertCan,
-  assignUserRole,
+  assignAccountRole,
   cancelNotification,
   claim,
   conflict,
@@ -33,18 +33,18 @@ import {
   saveTimeRules,
   toIso,
   unauthorized,
-  userApiUrl,
+  accountApiUrl,
   validation,
   visitorKey,
   withdrawClaim,
   withDb,
   zonedInstant,
-  type PluginUser,
+  type PluginAccount,
   type ServiceContext,
   textsIn
 } from '@shadestack/plugin-sdk/server'
 import type { AppointmentSettingValues } from '../shared/settings.ts'
-import { BookInput, LocationInput, OpeningHoursQuery, SaveOpeningHoursInput, SlotsQuery, StaffMemberInput, type Appointment, type Location, type OpeningHours, type StaffLocation, type TimeSlot } from '../shared/schema.ts'
+import { BookInput, LocationInput, OpeningHoursQuery, SaveOpeningHoursInput, SlotsQuery, HostMemberInput, type Appointment, type Location, type OpeningHours, type HostLocation, type TimeSlot } from '../shared/schema.ts'
 import { calendarOf, deleteBookingRules, freeSlot, freeSlots, hoursKey, locationOfResource, resourceOf, saveBookingRules, slotAt, takeSlot, type Calendar } from './calendar.ts'
 import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
 import { announceSlot } from './sockets.ts'
@@ -757,7 +757,7 @@ export async function createLocation(ctx: ServiceContext, input: unknown): Promi
 
 /**
  * Removes a location. Permission `appointments.manage`. NOT_FOUND. Its appointments stay, without a location, and
- * their reminders still waiting are written again without it; the staff and managers given their role for it see
+ * their reminders still waiting are written again without it; the hosts and booking managers given their role for it see
  * nothing of it any more.
  */
 export async function deleteLocation(ctx: ServiceContext, id: string): Promise<void> {
@@ -781,29 +781,29 @@ export async function deleteLocation(ctx: ServiceContext, id: string): Promise<v
   if (affected.length) await replanReminders(ctx, affected)
 }
 
-// ─── staff and managers on the site (SHADE decision 0011) ────────────────────────────────────────
+// ─── hosts and booking managers on the site (SHADE decision 0011) ────────────────────────────────────────
 
 /**
- * The locations where the user is staff or a manager, with what they may do there: from their roles, which SHADE
- * read for this request. Nothing for a user without one.
+ * The locations where the account is host or a manager, with what they may do there: from their roles, which SHADE
+ * read for this request. Nothing for an account without one.
  */
-export async function staffLocations(ctx: ServiceContext, user: PluginUser | undefined): Promise<StaffLocation[]> {
+export async function hostLocations(ctx: ServiceContext, account: PluginAccount | undefined): Promise<HostLocation[]> {
   const scopes = new Map<string, Set<string>>()
-  for (const role of user?.roles ?? []) {
+  for (const role of account?.roles ?? []) {
     if (role.scope) scopes.set(role.scope, new Set([...scopes.get(role.scope) ?? [], ...role.abilities]))
   }
   if (!scopes.size) return []
   const rows = await ctx.db.select().from(appointmentsLocations).where(inArray(appointmentsLocations.id, [...scopes.keys()])).orderBy(asc(appointmentsLocations.name))
-  return rows.map(row => ({ id: row.id, name: row.name, manage: scopes.get(row.id)!.has('bookings.manage'), assign: scopes.get(row.id)!.has('staff.assign') }))
+  return rows.map(row => ({ id: row.id, name: row.name, manage: scopes.get(row.id)!.has('bookings.manage'), assign: scopes.get(row.id)!.has('host.assign') }))
 }
 
 /**
- * The appointments from the start of today on at the locations where the user may read them (`bookings.read`), with
+ * The appointments from the start of today on at the locations where the account may read them (`bookings.read`), with
  * the time zone they are shown in, never the pending ones:
- * `inScope` keeps a staff member of one location from reading another's. Canceled ones too, marked.
+ * `inScope` keeps a host member of one location from reading another's. Canceled ones too, marked.
  */
-export async function staffAppointments(ctx: ServiceContext, user: PluginUser | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
-  const where = inScope(appointmentsBookings.locationId, user, 'bookings.read')
+export async function hostAppointments(ctx: ServiceContext, account: PluginAccount | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
+  const where = inScope(appointmentsBookings.locationId, account, 'bookings.read')
   const calendar = await calendarOf(ctx)
   const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
     .where(and(where, notInArray(appointmentsBookings.status, UNBOOKED), gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
@@ -812,44 +812,44 @@ export async function staffAppointments(ctx: ServiceContext, user: PluginUser | 
 }
 
 /**
- * A staff member cancels an appointment at a location where they may (`bookings.manage`); another location's is not
- * found, as an unknown one. CONFLICT once it has started. The visitor who booked is emailed. Audited, naming the staff member's account.
+ * A host member cancels an appointment at a location where they may (`bookings.manage`); another location's is not
+ * found, as an unknown one. CONFLICT once it has started. The visitor who booked is emailed. Audited, naming the host member's account.
  */
-export async function staffCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string, now = new Date()): Promise<Appointment> {
-  const where = inScope(appointmentsBookings.locationId, user, 'bookings.manage')
+export async function hostCancel(ctx: ServiceContext, account: PluginAccount | undefined, id: string, now = new Date()): Promise<Appointment> {
+  const where = inScope(appointmentsBookings.locationId, account, 'bookings.manage')
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), notInArray(appointmentsBookings.status, UNBOOKED))) : []
   if (!current) throw notFound('Appointment not found')
-  return cancelRow(ctx, current, { action: 'appointments.staff-cancel', summary: 'A staff member canceled an appointment', meta: { user: user?.id } }, now)
+  return cancelRow(ctx, current, { action: 'appointments.host-cancel', summary: 'A host member canceled an appointment', meta: { account: account?.id } }, now)
 }
 
 /**
- * A manager gives or takes the staff role of one of their locations (`staff.assign`), by the person's account address.
- * SHADE checks that they may: only staff, only in a location where they are a manager, never themselves.
+ * A manager gives or takes the host role of one of their locations (`host.assign`), by the person's account address.
+ * SHADE checks that they may: only host, only in a location where they are a manager, never themselves.
  */
-export async function changeStaff(ctx: ServiceContext, user: PluginUser | undefined, input: unknown): Promise<{ changed: boolean }> {
-  const change = parseInput(StaffMemberInput, input)
-  return assignUserRole(ctx, user, { user: { email: change.email }, role: 'staff', scope: change.locationId, ...(change.take ? { take: true } : {}) })
+export async function changeHost(ctx: ServiceContext, account: PluginAccount | undefined, input: unknown): Promise<{ changed: boolean }> {
+  const change = parseInput(HostMemberInput, input)
+  return assignAccountRole(ctx, account, { account: { email: change.email }, role: 'host', scope: change.locationId, ...(change.take ? { take: true } : {}) })
 }
 
 // ─── a visitor's own appointments, signed in on the site (SHADE decision 0011) ────────────────────────────────────
 
 /**
- * The appointments booked with the user's address or by a contact linked to their account (SHADE decision 0053 point 6):
- * an account's address is verified, as a booking's is by its confirm link, so they are the user's whether booked signed
- * in or as a guest. Without a user it throws UNAUTHORIZED instead of matching every row.
+ * The appointments booked with the account's address or by a contact linked to their account (SHADE decision 0053 point 6):
+ * an account's address is verified, as a booking's is by its confirm link, so they are the account's whether booked signed
+ * in or as a guest. Without an account it throws UNAUTHORIZED instead of matching every row.
  */
-function bookedBy(user: PluginUser | undefined) {
-  if (!user?.email) throw unauthorized('Sign in first')
-  return ownedByContact(appointmentsBookings.contactId, user)
+function bookedBy(account: PluginAccount | undefined) {
+  if (!account?.email) throw unauthorized('Sign in first')
+  return ownedByContact(appointmentsBookings.contactId, account)
 }
 
 /**
- * The user's own appointments from the start of today on, earliest first, never the pending ones (their time is not
+ * The account's own appointments from the start of today on, earliest first, never the pending ones (their time is not
  * held until the email's link confirms them). Canceled ones too, marked.
  */
-export async function myAppointments(ctx: ServiceContext, user: PluginUser | undefined, now = new Date()): Promise<Appointment[]> {
-  const where = bookedBy(user)
+export async function myAppointments(ctx: ServiceContext, account: PluginAccount | undefined, now = new Date()): Promise<Appointment[]> {
+  const where = bookedBy(account)
   const calendar = await calendarOf(ctx)
   const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
     .where(and(where, notInArray(appointmentsBookings.status, UNBOOKED), gte(appointmentsBookings.startsAt, startOfToday(calendar, now))))
@@ -858,15 +858,15 @@ export async function myAppointments(ctx: ServiceContext, user: PluginUser | und
 }
 
 /**
- * The user cancels one of their own appointments, as with the email's cancel link: someone else's is not found, as an
- * unknown one; CONFLICT once it has started. The user and the business are emailed. Audited, naming the user's account.
+ * The account cancels one of their own appointments, as with the email's cancel link: someone else's is not found, as an
+ * unknown one; CONFLICT once it has started. The account and the business are emailed. Audited, naming the account's account.
  */
-export async function myCancel(ctx: ServiceContext, user: PluginUser | undefined, id: string, now = new Date()): Promise<Appointment> {
-  const where = bookedBy(user)
+export async function myCancel(ctx: ServiceContext, account: PluginAccount | undefined, id: string, now = new Date()): Promise<Appointment> {
+  const where = bookedBy(account)
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), notInArray(appointmentsBookings.status, UNBOOKED))) : []
   if (!current) throw notFound('Appointment not found')
-  return cancelRow(ctx, current, { action: 'appointments.cancel-own', summary: 'A visitor canceled their appointment', meta: { user: user?.id } }, now, true)
+  return cancelRow(ctx, current, { action: 'appointments.cancel-own', summary: 'A visitor canceled their appointment', meta: { account: account?.id } }, now, true)
 }
 
 /** A location's own, or the business's opening hours without locations: NOT_FOUND for a location that is not one. */

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
-import { STAFF } from '../site-seed.ts'
+import { HOST } from '../site-seed.ts'
 
 /*
  * A visitor's own appointments on SHADE's built site (the Features page's "bookings of their own"), with
@@ -32,7 +32,7 @@ test('signed out, the account page asks to sign in; signed in, it lists the visi
   await page.goto('/account')
   await expect(page.getByText('Meld je aan om je afspraken te zien.')).toBeVisible()
 
-  await signIn(page, STAFF.newcomer)
+  await signIn(page, HOST.newcomer)
   const item = page.getByRole('listitem').filter({ hasText: 'Noord' })
   await expect(item).toHaveCount(1)
   // Nobody else's.

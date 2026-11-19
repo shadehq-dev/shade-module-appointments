@@ -71,7 +71,7 @@
       "source": "Afspraken"
     },
     "locations": {
-      "intro": "Met vestigingen kiezen bezoekers er een bij het boeken. Medewerkers en managers van een vestiging zien de afspraken daarvan op je site, op een pagina met het medewerkersblok: geef hun de rol Afspraken: Medewerker of Afspraken: Manager, voor de vestiging, onder Gebruikers. Managers kunnen daarna zelf anderen daar medewerker maken.",
+      "intro": "Met vestigingen kiezen bezoekers er een bij het boeken. Hosts en boekingsbeheerders van een vestiging zien de afspraken daarvan op je site, op een pagina met het medewerkersblok: geef hun de rol Afspraken: Medewerker of Afspraken: Manager, voor de vestiging, onder Gebruikers. Managers kunnen daarna zelf anderen daar medewerker maken.",
       "empty": "Geen vestigingen: afspraken horen bij het bedrijf als geheel.",
       "name": "Naam van de vestiging",
       "add": "Vestiging toevoegen",
@@ -79,7 +79,7 @@
       "remove": "Verwijderen",
       "removeLabel": "Verwijderen: de vestiging {name}",
       "removeTitle": "De vestiging {name} verwijderen?",
-      "removeDescription": "De afspraken blijven, zonder vestiging. Medewerkers en managers met een groep voor deze vestiging zien ze niet meer.",
+      "removeDescription": "De afspraken blijven, zonder vestiging. Hosts en boekingsbeheerders met een groep voor deze vestiging zien ze niet meer.",
       "removed": "Vestiging verwijderd",
       "failed": "De vestigingen konden niet worden gewijzigd"
     },
@@ -91,18 +91,18 @@
       },
       "book": "Boeking",
       "cancel-own": "Geannuleerd door de bezoeker",
-      "staff-cancel": "Geannuleerd door een medewerker"
+      "host-cancel": "Geannuleerd door een medewerker"
     },
-    "userRoles": {
-      "staff": "Medewerker",
-      "manager": "Manager"
+    "accountRoles": {
+      "host": "Host",
+      "booking-manager": "Booking manager"
     },
     "abilities": {
       "bookings": {
         "read": "Boekingen van de vestiging bekijken",
         "manage": "Boekingen van de vestiging beheren"
       },
-      "staff": {
+      "host": {
         "assign": "Anderen medewerker maken"
       }
     },

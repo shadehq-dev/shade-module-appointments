@@ -7,7 +7,7 @@ import { signIn } from '@shadestack/e2e/helpers'
 /*
  * The Booking starter on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content
  * (SHADE's e2e/plugin-config.ts): the website plugin's site seed adds it to the library and puts it on its own page,
- * /appointments-booking, with its defaults. An interactive part that loads the free times from the user API and sends
+ * /appointments-booking, with its defaults. An interactive part that loads the free times from the account API and sends
  * its form there. Run with `pnpm test:site` after building SHADE.
  */
 
@@ -78,7 +78,7 @@ test('a visitor books a free time, and is asked to confirm it by email (security
 test('a confirm link that does not work says so, without confirming anything', async ({ page }) => {
   const { api } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string }
   // SHADE's page for signed links (decision 0055 point 7.8), in the site's language: nothing tells what the link was for.
-  const answer = await page.goto(`${api}/api/v1/user/links?owner=appointments&purpose=appointment-confirm&token=not-the-token`)
+  const answer = await page.goto(`${api}/api/v1/account/links?owner=appointments&purpose=appointment-confirm&token=not-the-token`)
   expect(answer!.status()).toBe(404)
   await expect(page.getByRole('heading', { name: 'Deze link werkt niet' })).toBeVisible()
   await expect(page.getByRole('button')).toHaveCount(0)

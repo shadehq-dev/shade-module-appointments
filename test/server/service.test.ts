@@ -22,12 +22,12 @@ import {
   updateEmailSettings,
   updatePluginSettings
 } from '@shadestack/plugin-sdk/testing'
-import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, visitorKey, withDb, zonedInstant, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, visitorKey, withDb, zonedInstant, type PluginAccount, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   followLink,
   openLink,
   testInstance,
-  userRouteContext,
+  accountRouteContext,
   type EmailDriver,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
@@ -39,7 +39,7 @@ import {
   cancelAppointment,
   joinWaitlist,
   cancelOwnAppointment,
-  changeStaff,
+  changeHost,
   confirmOwnAppointment,
   createLocation,
   deleteLocation,
@@ -52,9 +52,9 @@ import {
   myCancel,
   soonAppointments,
   soonCount,
-  staffAppointments,
-  staffCancel,
-  staffLocations,
+  hostAppointments,
+  hostCancel,
+  hostLocations,
   updateOpeningHours,
   useBusinessHours
 } from '../../server/service.ts'
@@ -84,7 +84,7 @@ describe('appointments', () => {
     await test.db.delete(appointmentsLocations)
     await test.db.delete(tables.termsAcceptances)
     await test.db.delete(tables.contacts)
-    await test.db.delete(tables.users)
+    await test.db.delete(tables.accounts)
     await test.db.delete(tables.notificationMethodChoices)
     await test.db.delete(tables.holds)
     await test.db.delete(tables.plugins)
@@ -126,7 +126,7 @@ describe('appointments', () => {
    * instance has no frontend with a links page.
    */
   function linkIn(text: string, kind: 'confirm' | 'cancel' | 'reschedule' | 'accept'): string {
-    const found = new RegExp(`https?://\\S+/api/v1/user/links\\?owner=appointments&purpose=appointment-${kind}&token=[\\w-]+`).exec(text)?.[0]
+    const found = new RegExp(`https?://\\S+/api/v1/account/links\\?owner=appointments&purpose=appointment-${kind}&token=[\\w-]+`).exec(text)?.[0]
     if (!found) throw new Error(`No ${kind} link in: ${text}`)
     return found
   }
@@ -194,7 +194,7 @@ describe('appointments', () => {
     await open()
     await test.db.delete(tables.notifications)
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    const visitor = Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
     expect(await book(visitor, { start: slot.start, fullName: 'Mallory <a href="https://evil.example">win</a>', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })).toEqual({ ok: true })
 
     // Pending: no time held, nothing for the business, no reminder, not listed.
@@ -207,7 +207,7 @@ describe('appointments', () => {
     expect(sent.map(message => message.to)).toEqual([['ann@example.org']])
     expect(sent[0]!.subject).toBe('Bevestig je afspraak bij Kapsalon Zuid')
     const confirm = linkIn(sent[0]!.text, 'confirm')
-    expect(confirm.startsWith('https://example.org/api/v1/user/links?owner=appointments&purpose=appointment-confirm&token=')).toBe(true)
+    expect(confirm.startsWith('https://example.org/api/v1/account/links?owner=appointments&purpose=appointment-confirm&token=')).toBe(true)
     expect(sent[0]!.text).not.toContain('Mallory')
     expect(sent[0]!.text).not.toContain('evil.example')
 
@@ -326,11 +326,11 @@ describe('appointments', () => {
     expect((await bookingRows()).map(row => row.email)).toEqual(['bob@example.org'])
   })
 
-  it('takes guest bookings with user accounts off: its users capability is optional, and off (SHADE decision 0008)', async () => {
-    expect(appointments.capabilities?.users).toEqual({ need: 'optional' })
-    // Switched on although user accounts are off: only email has to be set up.
+  it('takes guest bookings with accounts off: its accounts capability is optional, and off (SHADE decision 0008)', async () => {
+    expect(appointments.capabilities?.accounts).toEqual({ need: 'optional' })
+    // Switched on although accounts are off: only email has to be set up.
     await open()
-    expect(await hasCapability(context(null), 'users')).toBe(false)
+    expect(await hasCapability(context(null), 'accounts')).toBe(false)
     const slot = await firstSlot()
     expect(await booked(context(null), { start: slot.start, fullName: 'Gast', email: 'gast@example.org', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.12' })).toEqual({ ok: true })
   })
@@ -390,7 +390,7 @@ describe('appointments', () => {
   it('lets visitors cancel their own appointment with the link from their confirmation', async () => {
     await open()
     const slot = await firstSlot()
-    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    const visitor = Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
     sent = []
     await book(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const confirm = linkIn(sent[0]!.text, 'confirm')
@@ -414,7 +414,7 @@ describe('appointments', () => {
   it('stops cancelling once the appointment has started', async () => {
     await open()
     const slot = await firstSlot()
-    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    const visitor = Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
     sent = []
     await book(visitor, { start: slot.start, fullName: 'Ann', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
     const confirm = linkIn(sent[0]!.text, 'confirm')
@@ -429,7 +429,7 @@ describe('appointments', () => {
   it('lets visitors move their own appointment to another free time with the link, once, and both sides hear of it', async () => {
     await open()
     const [first, second] = (await listSlots(context(null), { from: dateAfter(2), to: dateAfter(3) })).slots
-    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    const visitor = Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
     sent = []
     await book(visitor, { start: first!.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'en', elapsedMs: 9000 }, { ip: null })
     const confirm = linkIn(sent[0]!.text, 'confirm')
@@ -503,7 +503,7 @@ describe('appointments', () => {
     await test.db.delete(tables.notifications)
     // Three days ahead: its reminder, a day before, is still to come at any time of day.
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
-    const visitor = Object.create(context(null), { userUrl: { value: 'https://example.org' } }) as ServiceContext
+    const visitor = Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
     await booked(visitor, { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', locale: 'nl', elapsedMs: 9000 }, { ip: null })
     const [stored] = await test.db.select().from(appointmentsBookings)
     const [reminder] = await reminders()
@@ -590,27 +590,27 @@ describe('appointments', () => {
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
-  it('refuses to cancel an appointment that has started, for the business and for staff, without a second email', async () => {
+  it('refuses to cancel an appointment that has started, for the business and for host, without a second email', async () => {
     const { noord } = await twoLocations()
-    const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
-    const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
+    const sam = await member('sam@example.org', [{ role: 'host', scope: noord.id }])
+    const visitor = asAccount(sam, [{ role: 'host', scope: noord.id }])
     const [kees] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Kees Noord'))
     const started = new Date(kees!.startsAt.getTime() + 60_000)
     sent = []
     await expect(cancelAppointment(context('editor'), kees!.id, started)).rejects.toMatchObject({ code: 'CONFLICT' })
-    await expect(staffCancel(context(null), visitor, kees!.id, started)).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(hostCancel(context(null), visitor, kees!.id, started)).rejects.toMatchObject({ code: 'CONFLICT' })
     expect(sent).toEqual([])
     expect((await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.id, kees!.id)))[0]!.status).toBe('confirmed')
     // One that has not started can still be canceled.
     expect(await cancelAppointment(context('editor'), kees!.id, new Date(kees!.startsAt.getTime() - 60_000))).toMatchObject({ status: 'canceled' })
   })
 
-  it('offers staff no cancel for an appointment that has started (the staff list starts at the start of today)', async () => {
+  it('offers host no cancel for an appointment that has started (the host list starts at the start of today)', async () => {
     const { noord } = await twoLocations()
-    const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
-    const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
-    const route = routes.find(candidate => candidate.path === '/staff/appointments')!
-    const list = async () => (await route.handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: undefined, headers: {}, ip: null, user: visitor }) as { appointments: { name: string, cancel: boolean }[] }).appointments
+    const sam = await member('sam@example.org', [{ role: 'host', scope: noord.id }])
+    const visitor = asAccount(sam, [{ role: 'host', scope: noord.id }])
+    const route = routes.find(candidate => candidate.path === '/host/appointments')!
+    const list = async () => (await route.handler(accountRouteContext(context(null), visitor), { params: {}, query: {}, body: undefined, headers: {}, ip: null, account: visitor }) as { appointments: { name: string, cancel: boolean }[] }).appointments
     expect(await list()).toMatchObject([{ name: 'Kees Noord', cancel: true }])
     // The first second of today: it has started, and today's list still holds it.
     const today = localParts(new Date(), 'Europe/Amsterdam').date
@@ -737,7 +737,7 @@ describe('appointments', () => {
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
-  // ─── locations, staff and managers (SHADE decision 0011) ──────────────────────────────────────
+  // ─── locations, hosts and booking managers (SHADE decision 0011) ──────────────────────────────────────
 
   /** Two locations, with an appointment booked at each. */
   async function twoLocations() {
@@ -749,19 +749,19 @@ describe('appointments', () => {
     await booked(context(null), { start: second!.start, locationId: noord.id, fullName: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
     return { zuid, noord }
   }
-  /** A confirmed user account, with these roles of the plugin (as an admin gives them on the user's screen). */
-  async function member(email: string, roles: { role: 'staff' | 'manager', scope: string }[] = []) {
-    const [account] = await test.db.insert(tables.users).values({ email, name: email.split('@')[0]! }).returning()
+  /** A confirmed account account, with these roles of the plugin (as an admin gives them on the account's screen). */
+  async function member(email: string, roles: { role: 'host' | 'booking-manager', scope: string }[] = []) {
+    const [account] = await test.db.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
     // Confirmed: Better Auth's copy of the account keeps that (SHADE decision 0006).
-    await test.db.insert(tables.userLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
-    for (const { role, scope } of roles) await test.db.insert(tables.userMemberships).values({ userId: account!.id, role: `appointments:${role}`, scope, scopeTable: 'locations' })
+    await test.db.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
+    for (const { role, scope } of roles) await test.db.insert(tables.accountRoles).values({ accountId: account!.id, role: `appointments:${role}`, scope, scopeTable: 'locations' })
     return account!
   }
-  /** The user as a staff route gets them: SHADE reads their roles for each request. */
-  const asUser = (account: { id: string, email: string }, roles: { role: 'staff' | 'manager', scope: string }[]): PluginUser => ({
+  /** The account as a host route gets them: SHADE reads their roles for each request. */
+  const asAccount = (account: { id: string, email: string }, roles: { role: 'host' | 'booking-manager', scope: string }[]): PluginAccount => ({
     id: account.id,
     email: account.email,
-    roles: roles.map(({ role, scope }) => ({ role, scope, abilities: role === 'manager' ? ['bookings.manage', 'bookings.read', 'staff.assign'] : ['bookings.manage', 'bookings.read'] }))
+    roles: roles.map(({ role, scope }) => ({ role, scope, abilities: role === 'booking-manager' ? ['bookings.manage', 'bookings.read', 'host.assign'] : ['bookings.manage', 'bookings.read'] }))
   })
 
   it('needs a location to book once the business has locations; admins add and remove them', async () => {
@@ -845,21 +845,21 @@ describe('appointments', () => {
     expect((await firstSlot()).start).toBe(slot.start)
   })
 
-  it('shows staff the appointments of their own location only, and lets them cancel only there', async () => {
+  it('shows host the appointments of their own location only, and lets them cancel only there', async () => {
     const { zuid, noord } = await twoLocations()
-    const sam = await member('sam@example.org', [{ role: 'staff', scope: noord.id }])
-    const visitor = asUser(sam, [{ role: 'staff', scope: noord.id }])
-    expect(await staffLocations(context(null), visitor)).toEqual([{ id: noord.id, name: 'Noord', manage: true, assign: false }])
-    expect((await staffAppointments(context(null), visitor)).appointments.map(appointment => appointment.name)).toEqual(['Kees Noord'])
+    const sam = await member('sam@example.org', [{ role: 'host', scope: noord.id }])
+    const visitor = asAccount(sam, [{ role: 'host', scope: noord.id }])
+    expect(await hostLocations(context(null), visitor)).toEqual([{ id: noord.id, name: 'Noord', manage: true, assign: false }])
+    expect((await hostAppointments(context(null), visitor)).appointments.map(appointment => appointment.name)).toEqual(['Kees Noord'])
     const [piet] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Piet Zuid'))
     const [kees] = await test.db.select().from(appointmentsBookings).where(eq(appointmentsBookings.name, 'Kees Noord'))
     // Another location's appointment is not found, as an unknown one.
-    await expect(staffCancel(context(null), visitor, piet!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await staffCancel(context(null), visitor, kees!.id)).toMatchObject({ name: 'Kees Noord', status: 'canceled', location: { name: 'Noord' } })
+    await expect(hostCancel(context(null), visitor, piet!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await hostCancel(context(null), visitor, kees!.id)).toMatchObject({ name: 'Kees Noord', status: 'canceled', location: { name: 'Noord' } })
     expect(sent.at(-1)!.to).toEqual(['kees@example.org'])
-    // A user without a role sees nothing; no user at all is refused.
-    expect((await staffAppointments(context(null), asUser(sam, []))).appointments).toEqual([])
-    await expect(staffAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    // An account without a role sees nothing; no account at all is refused.
+    expect((await hostAppointments(context(null), asAccount(sam, []))).appointments).toEqual([])
+    await expect(hostAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     expect(zuid.id).not.toBe(noord.id)
   })
 
@@ -867,11 +867,11 @@ describe('appointments', () => {
     const { noord } = await twoLocations()
     // Kees booked as a guest, with the address his account has now (in other letters); Sam has none.
     const kees = await member('kees@example.org')
-    const visitor = asUser({ id: kees.id, email: 'Kees@example.org' }, [])
+    const visitor = asAccount({ id: kees.id, email: 'Kees@example.org' }, [])
     const route = routes.find(candidate => candidate.path === '/my/appointments')!
-    const list = async () => (await route.handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: undefined, headers: {}, ip: null, user: visitor }) as { appointments: { location: string | null, canceled: boolean, cancel: boolean }[] }).appointments
+    const list = async () => (await route.handler(accountRouteContext(context(null), visitor), { params: {}, query: {}, body: undefined, headers: {}, ip: null, account: visitor }) as { appointments: { location: string | null, canceled: boolean, cancel: boolean }[] }).appointments
     expect(await list()).toMatchObject([{ location: 'Noord', canceled: false, cancel: true }])
-    expect(await myAppointments(context(null), asUser(await member('sam@example.org'), []))).toEqual([])
+    expect(await myAppointments(context(null), asAccount(await member('sam@example.org'), []))).toEqual([])
     await expect(myAppointments(context(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
 
     // Someone else's is not found, as an unknown one; their own is canceled, and they and the business are emailed.
@@ -884,23 +884,23 @@ describe('appointments', () => {
     expect(sent.map(message => message.to)).toEqual([['kees@example.org'], ['kapper@voorbeeld.test']])
     expect(await list()).toMatchObject([{ canceled: true, cancel: false }])
     const [audit] = await test.db.select().from(tables.auditLog).where(and(eq(tables.auditLog.action, 'appointments.cancel-own'), eq(tables.auditLog.targetId, own!.id)))
-    expect(audit!.meta).toMatchObject({ user: kees.id })
+    expect(audit!.meta).toMatchObject({ account: kees.id })
   })
 
   it('lets a signed-in visitor choose their reminders\' notification methods, only their own, and the reminder goes through them', async () => {
     await open()
     const kees = await member('kees@example.org')
-    const visitor = asUser(kees, [])
+    const visitor = asAccount(kees, [])
     const route = (method: string) => routes.find(candidate => candidate.path === '/my/reminders' && candidate.method === method)!
-    const call = async (method: string, user: PluginUser, body?: unknown) => route(method).handler(userRouteContext(context(null), user), { params: {}, query: {}, body, headers: {}, ip: null, user })
+    const call = async (method: string, account: PluginAccount, body?: unknown) => route(method).handler(accountRouteContext(context(null), account), { params: {}, query: {}, body, headers: {}, ip: null, account })
     // Email is the only notification method, chosen while they chose nothing.
     expect(await call('GET', visitor)).toEqual({ methods: [{ name: 'email', chosen: true, ready: true }] })
     expect(await call('PUT', visitor, { methods: ['email'] })).toEqual({ methods: [{ name: 'email', chosen: true, ready: true }] })
-    expect((await test.db.select().from(tables.notificationMethodChoices)).map(row => [row.userId, row.method])).toEqual([[kees.id, 'email']])
+    expect((await test.db.select().from(tables.notificationMethodChoices)).map(row => [row.accountId, row.method])).toEqual([[kees.id, 'email']])
     // A notification method the plugin doesn't offer, or someone else's choice through their request: refused.
     await expect(call('PUT', visitor, { methods: ['whatsapp'] })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    const sam = asUser(await member('sam@example.org'), [])
-    await expect(route('PUT').handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: { methods: ['email'] }, headers: {}, ip: null, user: sam })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    const sam = asAccount(await member('sam@example.org'), [])
+    await expect(route('PUT').handler(accountRouteContext(context(null), visitor), { params: {}, query: {}, body: { methods: ['email'] }, headers: {}, ip: null, account: sam })).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
     // Their reminder, booked with their address, goes through their chosen notification method when it is due.
     await test.db.delete(tables.notifications)
@@ -915,21 +915,21 @@ describe('appointments', () => {
     expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.id, reminder!.id)))[0]).toMatchObject({ methods: ['email'] })
   })
 
-  it('lets a manager give and take the staff role in their own location only, never the manager role', async () => {
+  it('lets a manager give and take the host role in their own location only, never the manager role', async () => {
     const { zuid, noord } = await twoLocations()
-    const mia = await member('mia@example.org', [{ role: 'manager', scope: zuid.id }])
+    const mia = await member('mia@example.org', [{ role: 'booking-manager', scope: zuid.id }])
     const max = await member('max@example.org')
-    const manager = asUser(mia, [{ role: 'manager', scope: zuid.id }])
-    expect(await staffLocations(context(null), manager)).toEqual([{ id: zuid.id, name: 'Zuid', manage: true, assign: true }])
-    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id })).toEqual({ changed: true })
-    const roles = async () => (await test.db.select().from(tables.userMemberships).where(eq(tables.userMemberships.userId, max.id))).map(row => [row.role, row.scope])
-    expect(await roles()).toEqual([['appointments:staff', zuid.id]])
-    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(changeStaff(userRouteContext(context(null), manager), manager, { email: 'nobody@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    // Staff give nothing.
-    await expect(changeStaff(userRouteContext(context(null), max), asUser(max, [{ role: 'staff', scope: zuid.id }]), { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect(await changeStaff(userRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id, take: true })).toEqual({ changed: true })
+    const manager = asAccount(mia, [{ role: 'booking-manager', scope: zuid.id }])
+    expect(await hostLocations(context(null), manager)).toEqual([{ id: zuid.id, name: 'Zuid', manage: true, assign: true }])
+    expect(await changeHost(accountRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id })).toEqual({ changed: true })
+    const roles = async () => (await test.db.select().from(tables.accountRoles).where(eq(tables.accountRoles.accountId, max.id))).map(row => [row.role, row.scope])
+    expect(await roles()).toEqual([['appointments:host', zuid.id]])
+    await expect(changeHost(accountRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: noord.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeHost(accountRouteContext(context(null), manager), manager, { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeHost(accountRouteContext(context(null), manager), manager, { email: 'nobody@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    // Host give nothing.
+    await expect(changeHost(accountRouteContext(context(null), max), asAccount(max, [{ role: 'host', scope: zuid.id }]), { email: 'mia@example.org', locationId: zuid.id })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await changeHost(accountRouteContext(context(null), manager), manager, { email: 'max@example.org', locationId: zuid.id, take: true })).toEqual({ changed: true })
     expect(await roles()).toEqual([])
   })
 

@@ -1,10 +1,10 @@
 import * as z from 'zod'
 import { chooseNotificationMethods, notifyChoices, parseInput, SPAM_CHECK_RATE_LIMIT, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { BookInput, ListAppointmentsQuery, LocationInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer, MyRemindersInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema.ts'
+import { BookInput, ListAppointmentsQuery, LocationInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer, MyRemindersInput, SlotsAnswer, SlotsQuery, HostAppointmentsAnswer, HostCancelInput, HostLocationsAnswer, HostMemberInput } from '../shared/schema.ts'
 import {
   book,
   cancelAppointment,
-  changeStaff,
+  changeHost,
   contactAppointments,
   createLocation,
   deleteLocation,
@@ -17,18 +17,18 @@ import {
   myCancel,
   soonAppointments,
   soonCount,
-  staffAppointments,
-  staffCancel,
-  staffLocations,
+  hostAppointments,
+  hostCancel,
+  hostLocations,
   updateOpeningHours,
   useBusinessHours
 } from './service.ts'
 
 /**
- * Thin: parse, call the service, return. `public` and user routes are served at /api/v1/user/appointments/* (the
- * site's booking, own appointments and staff parts), the rest at /api/plugins/appointments/* (the admin). The staff routes need an
- * ability of the user's roles (SHADE decision 0011), which SHADE checks before the handler runs. The routes the
- * Booking and Staff starters call say what they answer (`answer`, SHADE decision 0014): SHADE sends only that.
+ * Thin: parse, call the service, return. `public` and account routes are served at /api/v1/account/appointments/* (the
+ * site's booking, own appointments and host parts), the rest at /api/plugins/appointments/* (the admin). The host routes need an
+ * ability of the account's roles (SHADE decision 0011), which SHADE checks before the handler runs. The routes the
+ * Booking and Host starters call say what they answer (`answer`, SHADE decision 0014): SHADE sends only that.
  */
 
 export const routes: PluginRoute[] = [
@@ -65,13 +65,13 @@ export const routes: PluginRoute[] = [
     method: 'GET',
     path: '/my/appointments',
     // Every signed-in customer's (the default role `customer`).
-    auth: { user: 'bookings.own' },
-    doc: { summary: 'The user\'s own appointments from today on' },
+    auth: { account: 'bookings.own' },
+    doc: { summary: 'The account\'s own appointments from today on' },
     answer: MyAppointmentsAnswer,
     handler: async (ctx, request) => {
       const now = Date.now()
       return {
-        appointments: (await myAppointments(ctx, request.user)).map(appointment => ({
+        appointments: (await myAppointments(ctx, request.account)).map(appointment => ({
           id: appointment.id,
           start: appointment.start,
           location: appointment.location?.name ?? null,
@@ -85,12 +85,12 @@ export const routes: PluginRoute[] = [
     // The appointment in the body, so a page's button inside its list of appointments can name it.
     method: 'POST',
     path: '/my/cancel',
-    auth: { user: 'bookings.own' },
-    rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'user' },
-    doc: { summary: 'Cancels one of the user\'s own appointments', body: MyCancelInput },
+    auth: { account: 'bookings.own' },
+    rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Cancels one of the account\'s own appointments', body: MyCancelInput },
     answer: z.object({ ok: z.literal(true) }),
     handler: async (ctx, request) => {
-      await myCancel(ctx, request.user, parseInput(MyCancelInput, request.body).id)
+      await myCancel(ctx, request.account, parseInput(MyCancelInput, request.body).id)
       return { ok: true as const }
     }
   },
@@ -99,41 +99,41 @@ export const routes: PluginRoute[] = [
   {
     method: 'GET',
     path: '/my/reminders',
-    auth: 'user',
-    doc: { summary: 'The notification methods the user\'s reminders can reach them through, and which they chose' },
+    auth: 'account',
+    doc: { summary: 'The notification methods the account\'s reminders can reach them through, and which they chose' },
     answer: MyRemindersAnswer,
-    handler: async (ctx, request) => ({ methods: await notifyChoices(ctx, request.user) })
+    handler: async (ctx, request) => ({ methods: await notifyChoices(ctx, request.account) })
   },
   {
     method: 'PUT',
     path: '/my/reminders',
-    auth: 'user',
-    rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'user' },
-    doc: { summary: 'Chooses the notification methods the user\'s reminders reach them through', body: MyRemindersInput },
+    auth: 'account',
+    rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Chooses the notification methods the account\'s reminders reach them through', body: MyRemindersInput },
     answer: MyRemindersAnswer,
-    handler: async (ctx, request) => ({ methods: await chooseNotificationMethods(ctx, request.user, parseInput(MyRemindersInput, request.body).methods) })
+    handler: async (ctx, request) => ({ methods: await chooseNotificationMethods(ctx, request.account, parseInput(MyRemindersInput, request.body).methods) })
   },
-  // Staff and managers of a location, signed in on the site (SHADE decision 0011).
+  // Hosts and booking managers of a location, signed in on the site (SHADE decision 0011).
   {
     method: 'GET',
-    path: '/staff/locations',
-    auth: 'user',
-    doc: { summary: 'The locations where the user is staff or a manager, and what they may do there' },
-    answer: StaffLocationsAnswer,
+    path: '/host/locations',
+    auth: 'account',
+    doc: { summary: 'The locations where the account is host or a manager, and what they may do there' },
+    answer: HostLocationsAnswer,
     handler: async (ctx, request) => {
-      const locations = await staffLocations(ctx, request.user)
+      const locations = await hostLocations(ctx, request.account)
       return { locations, assignable: locations.filter(location => location.assign).map(({ id, name }) => ({ id, name })) }
     }
   },
   {
     method: 'GET',
-    path: '/staff/appointments',
-    auth: { user: 'bookings.read' },
-    doc: { summary: 'The appointments from today on at the locations of the user' },
-    answer: StaffAppointmentsAnswer,
+    path: '/host/appointments',
+    auth: { account: 'bookings.read' },
+    doc: { summary: 'The appointments from today on at the locations of the account' },
+    answer: HostAppointmentsAnswer,
     handler: async (ctx, request) => {
-      const managed = new Set((await staffLocations(ctx, request.user)).filter(location => location.manage).map(location => location.id))
-      const { appointments } = await staffAppointments(ctx, request.user)
+      const managed = new Set((await hostLocations(ctx, request.account)).filter(location => location.manage).map(location => location.id))
+      const { appointments } = await hostAppointments(ctx, request.account)
       const now = Date.now()
       return {
         appointments: appointments.map(appointment => ({
@@ -148,25 +148,25 @@ export const routes: PluginRoute[] = [
   {
     // The appointment in the body, so a page's button inside its list of appointments can name it.
     method: 'POST',
-    path: '/staff/cancel',
-    auth: { user: 'bookings.manage' },
-    rateLimit: { limit: 30, windowMs: 60_000, key: 'user' },
-    doc: { summary: 'Cancels an appointment at one of the locations of the user', body: StaffCancelInput },
+    path: '/host/cancel',
+    auth: { account: 'bookings.manage' },
+    rateLimit: { limit: 30, windowMs: 60_000, key: 'account' },
+    doc: { summary: 'Cancels an appointment at one of the locations of the account', body: HostCancelInput },
     answer: z.object({ ok: z.literal(true) }),
     handler: async (ctx, request) => {
-      await staffCancel(ctx, request.user, parseInput(StaffCancelInput, request.body).id)
+      await hostCancel(ctx, request.account, parseInput(HostCancelInput, request.body).id)
       return { ok: true as const }
     }
   },
   {
     method: 'POST',
-    path: '/staff/members',
-    auth: { user: 'staff.assign' },
-    rateLimit: { limit: 20, windowMs: 60_000, key: 'user' },
-    doc: { summary: 'A manager gives or takes the staff role of one of their locations', body: StaffMemberInput },
+    path: '/host/members',
+    auth: { account: 'host.assign' },
+    rateLimit: { limit: 20, windowMs: 60_000, key: 'account' },
+    doc: { summary: 'A manager gives or takes the host role of one of their locations', body: HostMemberInput },
     answer: z.object({ ok: z.literal(true) }),
     handler: async (ctx, request) => {
-      await changeStaff(ctx, request.user, request.body)
+      await changeHost(ctx, request.account, request.body)
       return { ok: true as const }
     }
   },
