@@ -85,7 +85,7 @@ describe('appointments', () => {
     await test.db.delete(tables.termsAcceptances)
     await test.db.delete(tables.contacts)
     await test.db.delete(tables.users)
-    await test.db.delete(tables.notifyChannelChoices)
+    await test.db.delete(tables.notificationMethodChoices)
     await test.db.delete(tables.holds)
     await test.db.delete(tables.plugins)
     await refreshPluginSwitch(test.db)
@@ -518,8 +518,8 @@ describe('appointments', () => {
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
     expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: 'Herinnering: je afspraak bij Kapsalon Zuid' }])
-    // Through the visitor's channel, decided when it went: email, as they chose nothing (SHADE decision 0049 point 9.6).
-    expect((await reminders())[0]).toMatchObject({ status: 'sent', sentVia: ['email'], error: null })
+    // Through the visitor's notification method, decided when it went: email, as they chose nothing (SHADE decision 0049 point 9.6).
+    expect((await reminders())[0]).toMatchObject({ status: 'sent', methods: ['email'], error: null })
 
     // A second booking, cancelled by the business: its reminder is called off with it.
     const next = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
@@ -887,22 +887,22 @@ describe('appointments', () => {
     expect(audit!.meta).toMatchObject({ user: kees.id })
   })
 
-  it('lets a signed-in visitor choose their reminders\' channels, only their own, and the reminder goes through them', async () => {
+  it('lets a signed-in visitor choose their reminders\' notification methods, only their own, and the reminder goes through them', async () => {
     await open()
     const kees = await member('kees@example.org')
     const visitor = asUser(kees, [])
     const route = (method: string) => routes.find(candidate => candidate.path === '/my/reminders' && candidate.method === method)!
     const call = async (method: string, user: PluginUser, body?: unknown) => route(method).handler(userRouteContext(context(null), user), { params: {}, query: {}, body, headers: {}, ip: null, user })
-    // Email is the only channel, chosen while they chose nothing.
-    expect(await call('GET', visitor)).toEqual({ channels: [{ name: 'email', chosen: true, ready: true }] })
-    expect(await call('PUT', visitor, { channels: ['email'] })).toEqual({ channels: [{ name: 'email', chosen: true, ready: true }] })
-    expect((await test.db.select().from(tables.notifyChannelChoices)).map(row => [row.userId, row.channel])).toEqual([[kees.id, 'email']])
-    // A channel the plugin doesn't offer, or someone else's choice through their request: refused.
-    await expect(call('PUT', visitor, { channels: ['whatsapp'] })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    // Email is the only notification method, chosen while they chose nothing.
+    expect(await call('GET', visitor)).toEqual({ methods: [{ name: 'email', chosen: true, ready: true }] })
+    expect(await call('PUT', visitor, { methods: ['email'] })).toEqual({ methods: [{ name: 'email', chosen: true, ready: true }] })
+    expect((await test.db.select().from(tables.notificationMethodChoices)).map(row => [row.userId, row.method])).toEqual([[kees.id, 'email']])
+    // A notification method the plugin doesn't offer, or someone else's choice through their request: refused.
+    await expect(call('PUT', visitor, { methods: ['whatsapp'] })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     const sam = asUser(await member('sam@example.org'), [])
-    await expect(route('PUT').handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: { channels: ['email'] }, headers: {}, ip: null, user: sam })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(route('PUT').handler(userRouteContext(context(null), visitor), { params: {}, query: {}, body: { methods: ['email'] }, headers: {}, ip: null, user: sam })).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
-    // Their reminder, booked with their address, goes through their chosen channel when it is due.
+    // Their reminder, booked with their address, goes through their chosen notification method when it is due.
     await test.db.delete(tables.notifications)
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await booked(context(null), { start: slot.start, fullName: 'Kees', email: 'Kees@example.org', elapsedMs: 9000 }, { ip: null })
@@ -912,7 +912,7 @@ describe('appointments', () => {
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
     // The booking's contact keeps the address normalised (SHADE decision 0053 point 6, C12b), so the reminder goes there.
     expect(sent.map(message => message.to)).toEqual([['kees@example.org']])
-    expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.id, reminder!.id)))[0]).toMatchObject({ sentVia: ['email'] })
+    expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.id, reminder!.id)))[0]).toMatchObject({ methods: ['email'] })
   })
 
   it('lets a manager give and take the staff role in their own location only, never the manager role', async () => {

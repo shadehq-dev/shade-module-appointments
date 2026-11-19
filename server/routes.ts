@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { chooseNotifyChannels, notifyChoices, parseInput, SPAM_CHECK_RATE_LIMIT, type PluginRoute } from '@shadestack/plugin-sdk/server'
+import { chooseNotificationMethods, notifyChoices, parseInput, SPAM_CHECK_RATE_LIMIT, type PluginRoute } from '@shadestack/plugin-sdk/server'
 import { BookInput, ListAppointmentsQuery, LocationInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer, MyRemindersInput, SlotsAnswer, SlotsQuery, StaffAppointmentsAnswer, StaffCancelInput, StaffLocationsAnswer, StaffMemberInput } from '../shared/schema.ts'
 import {
   book,
@@ -94,24 +94,24 @@ export const routes: PluginRoute[] = [
       return { ok: true as const }
     }
   },
-  // The channels the visitor's reminders reach them through (SHADE decision 0049 point 9.6): their own choice, kept
-  // with their account by SHADE, for the signed-in visitor only. Email is the only channel so far.
+  // The notification methods the visitor's reminders reach them through (SHADE decision 0049 point 9.6): their own choice, kept
+  // with their account by SHADE, for the signed-in visitor only. Email is the only notification method so far.
   {
     method: 'GET',
     path: '/my/reminders',
     auth: 'user',
-    doc: { summary: 'The channels the user\'s reminders can reach them through, and which they chose' },
+    doc: { summary: 'The notification methods the user\'s reminders can reach them through, and which they chose' },
     answer: MyRemindersAnswer,
-    handler: async (ctx, request) => ({ channels: await notifyChoices(ctx, request.user) })
+    handler: async (ctx, request) => ({ methods: await notifyChoices(ctx, request.user) })
   },
   {
     method: 'PUT',
     path: '/my/reminders',
     auth: 'user',
     rateLimit: { limit: 10, windowMs: 10 * 60_000, key: 'user' },
-    doc: { summary: 'Chooses the channels the user\'s reminders reach them through', body: MyRemindersInput },
+    doc: { summary: 'Chooses the notification methods the user\'s reminders reach them through', body: MyRemindersInput },
     answer: MyRemindersAnswer,
-    handler: async (ctx, request) => ({ channels: await chooseNotifyChannels(ctx, request.user, parseInput(MyRemindersInput, request.body).channels) })
+    handler: async (ctx, request) => ({ methods: await chooseNotificationMethods(ctx, request.user, parseInput(MyRemindersInput, request.body).methods) })
   },
   // Staff and managers of a location, signed in on the site (SHADE decision 0011).
   {

@@ -31,7 +31,7 @@ export default definePlugin({
   // appointments (`/my/*`) answer only while the users capability is on. Email is set up before it can be switched on.
   // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026); it hears
   // its own settings saved, to move them (subscribe).
-  capabilities: { http: {}, email: {}, notify: { channels: ['email'] }, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
+  capabilities: { http: {}, email: {}, notify: { methods: ['email'] }, users: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
 
   // Free times that change while a visitor looks (SHADE decision 0011 point 21.6): the Free times starter listens here.
   realtime: { sockets: [slotsSocket] },

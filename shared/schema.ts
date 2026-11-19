@@ -196,16 +196,16 @@ export const MyAppointmentsAnswer = z.object({
 export const MyCancelInput = z.object({ id: Id })
 
 /**
- * What `GET /my/reminders` answers a page (SHADE decision 0049 point 9.6): the channels this plugin's reminders can
+ * What `GET /my/reminders` answers a page (SHADE decision 0049 point 9.6): the notification methods this plugin's reminders can
  * reach the signed-in visitor through, whether they chose each, and whether it works now (one that doesn't falls back
  * to email). Email is the only one so far.
  */
 export const MyRemindersAnswer = z.object({
-  channels: z.array(z.object({ name: z.string(), chosen: z.boolean(), ready: z.boolean() }))
+  methods: z.array(z.object({ name: z.string(), chosen: z.boolean(), ready: z.boolean() }))
 })
 
-/** What a signed-in visitor sends to choose their reminders' channels: their opt-in, kept with their account. */
-export const MyRemindersInput = z.object({ channels: z.array(z.string().max(40)).max(5) })
+/** What a signed-in visitor sends to choose their reminders' notification methods: their opt-in, kept with their account. */
+export const MyRemindersInput = z.object({ methods: z.array(z.string().max(40)).max(5) })
 
 /** A location as a signed-in staff member or manager sees it on the site: what they may do there. */
 export interface StaffLocation extends Location {

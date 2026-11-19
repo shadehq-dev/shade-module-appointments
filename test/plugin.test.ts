@@ -14,7 +14,7 @@ describe('appointments manifest', () => {
     expect(own.map(route => [route.method, route.path, route.auth])).toEqual([
       ['GET', '/my/appointments', { user: 'bookings.own' }],
       ['POST', '/my/cancel', { user: 'bookings.own' }],
-      // The reminders' channels are the account's notify choice, not its appointments: any signed-in user (SHADE C3).
+      // The reminders' notification methods are the account's notify choice, not its appointments: any signed-in user (SHADE C3).
       ['GET', '/my/reminders', 'user'],
       ['PUT', '/my/reminders', 'user']
     ])
