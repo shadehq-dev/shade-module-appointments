@@ -35,6 +35,7 @@ pnpm exec shade-plugin sign dist/appointments-<version>.shade-plugin.json --name
 ```
 
 An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
+Anyone can build this plugin from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
 The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release.
 
 See *Writing a plugin* in the SHADE docs, and *Appointments* for what it does.
@@ -284,4 +285,4 @@ Facts the guide used to give, kept here for developers.
 
 Apache-2.0, like SHADE: see `LICENSE` and `NOTICE`.
 
-The name SHADE and its logo belong to RG Digital and are not covered by the licence: see [TRADEMARKS.md](https://github.com/shadehq-dev/shade/blob/main/TRADEMARKS.md).
+RG Digital made the name SHADE and its logo. See [TRADEMARKS.md](https://github.com/shadehq-dev/shade/blob/main/TRADEMARKS.md).
