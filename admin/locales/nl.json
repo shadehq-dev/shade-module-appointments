@@ -8,6 +8,20 @@
       "locations": "Vestigingen"
     },
     "empty": "Geen afspraken vanaf vandaag.",
+    "leads": {
+      "upcoming": "Vanaf vandaag, in de tijdzone van de site ({timeZone}). Open er een om alles te zien wat de bezoeker opgaf."
+    },
+    "detail": {
+      "open": "Open de afspraak van {name}, {when}",
+      "status": "Status",
+      "when": "Wanneer",
+      "location": "Locatie",
+      "email": "E-mail",
+      "phone": "Telefoon",
+      "note": "Opmerking",
+      "consent": "Toestemming",
+      "booked": "Geboekt op"
+    },
     "hoursIntro": "Bezoekers kunnen tijden binnen deze openingstijden boeken. Wijzigen laat bestaande afspraken zoals ze zijn.",
     "hoursSaved": "Openingstijden opgeslagen",
     "hoursFailed": "De openingstijden konden niet worden opgeslagen",
@@ -53,7 +67,6 @@
       "appointments": "Afspraken"
     },
     "showCanceled": "Geannuleerde afspraken tonen",
-    "canceled": "Geannuleerd",
     "email": {
       "source": "Afspraken"
     },

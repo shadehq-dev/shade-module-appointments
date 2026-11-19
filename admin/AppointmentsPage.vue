@@ -5,10 +5,12 @@
  * opening-hours field: the business's, or a location's own) with how they are booked (length, places, buffer, notice,
  * how far ahead), and the business's locations: visitors choose one when booking, and staff and managers
  * of a location see its appointments on the site (SHADE decision 0011; give them their group on the visitor's screen).
- * Times are in the site's time zone.
+ * Times are in the site's time zone. Opening an appointment shows it beside the list (a sheet on a phone). Built from
+ * the admin patterns (decision 0009 point 16): `PageHeader`, `ListDetail`, `StatusBadge` and `KeyValue`.
  */
 import '../shared/actions'
 import type { Appointment, BookingRules, Location, OpeningHours } from '../shared/schema'
+import { APPOINTMENT_STATUS_TONES } from './appointment-status'
 
 const { t, locale } = useI18n()
 const can = useCan()
@@ -86,6 +88,35 @@ const days = computed(() => {
 
 // One that has started can't be canceled (the server refuses): today's list still shows this morning's.
 const started = (appointment: Appointment) => Date.parse(appointment.start) <= Date.now()
+
+const selectedId = ref<string | null>(null)
+const selected = computed(() => appointments.value.find(appointment => appointment.id === selectedId.value) ?? null)
+/** Whether an appointment is open beside the list (or as a sheet); closing it forgets which. */
+const open = computed({
+  get: () => !!selected.value,
+  set: (value: boolean) => {
+    if (!value) selectedId.value = null
+  }
+})
+const statusLabel = (appointment: Appointment) => t(`appointments.contactPanel.${appointment.status}`)
+/** The open appointment's facts; what it doesn't have (a phone, a note) is left out. Status and email are drawn by slots. */
+const facts = computed(() => selected.value
+  ? [
+      { key: 'status', label: t('appointments.detail.status') },
+      { key: 'when', label: t('appointments.detail.when'), value: `${day(selected.value.start)}, ${time(selected.value.start)}–${time(selected.value.end)}` },
+      { key: 'location', label: t('appointments.detail.location'), value: selected.value.location?.name },
+      { key: 'email', label: t('appointments.detail.email') },
+      { key: 'phone', label: t('appointments.detail.phone'), value: selected.value.phone },
+      { key: 'note', label: t('appointments.detail.note'), value: selected.value.note },
+      { key: 'consent', label: t('appointments.detail.consent'), value: selected.value.consent ? t('appointments.consent', { text: selected.value.consent.text, date: dateTime(selected.value.consent.at) }) : null },
+      { key: 'booked', label: t('appointments.detail.booked'), value: dateTime(selected.value.createdAt) }
+    ]
+  : [])
+const leads = computed(() => ({
+  upcoming: t('appointments.leads.upcoming', { timeZone: timeZone.value }),
+  hours: t('appointments.hoursIntro'),
+  locations: t('appointments.locations.intro')
+}))
 
 async function cancel(appointment: Appointment) {
   const ok = await confirm({
@@ -167,62 +198,77 @@ async function useBusinessHours() {
     </template>
 
     <template #body>
-      <div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <template v-if="tab === 'upcoming'">
-          <USwitch v-model="showCanceled" :label="t('appointments.showCanceled')" />
+      <div class="mx-auto flex w-full flex-col gap-6" :class="tab === 'upcoming' ? 'max-w-5xl' : 'max-w-3xl'">
+        <PageHeader :title="t(`appointments.tabs.${tab}`)" :lead="leads[tab]">
+          <template v-if="tab === 'upcoming'" #actions>
+            <USwitch v-model="showCanceled" :label="t('appointments.showCanceled')" />
+          </template>
+        </PageHeader>
+        <ListDetail
+          v-if="tab === 'upcoming'"
+          v-model:open="open"
+          :title="selected?.name"
+          :description="selected ? `${day(selected.start)}, ${time(selected.start)}` : undefined"
+        >
           <ListError v-if="appointmentsError" :error="appointmentsError" @retry="refresh()" />
           <UEmpty v-else-if="!appointments.length" icon="i-lucide-calendar" :description="t('appointments.empty')" />
-          <section v-for="group in days" :key="group.label" class="flex flex-col gap-2">
-            <h2 class="font-semibold text-highlighted first-letter:uppercase">
-              {{ group.label }}
-            </h2>
-            <ul class="flex flex-col divide-y divide-default rounded-md border border-default">
-              <li
-                v-for="appointment in group.items"
-                :key="appointment.id"
-                class="flex items-start gap-4 p-3"
-                data-testid="appointment"
-              >
-                <span class="w-24 shrink-0 font-mono text-sm">{{ time(appointment.start) }}–{{ time(appointment.end) }}</span>
-                <div class="flex flex-1 flex-col gap-0.5 text-sm">
-                  <span class="flex items-center gap-2 font-medium text-highlighted">
-                    {{ appointment.name }}
-                    <UBadge
-                      v-if="appointment.status === 'canceled'"
-                      :label="t('appointments.canceled')"
-                      color="neutral"
-                      variant="subtle"
-                      size="sm"
-                    />
-                  </span>
+          <div class="flex flex-col gap-6">
+            <section v-for="group in days" :key="group.label" class="flex flex-col gap-2">
+              <SectionLabel as="h2">
+                {{ group.label }}
+              </SectionLabel>
+              <ul class="flex flex-col divide-y divide-default rounded-xl border border-default">
+                <li
+                  v-for="appointment in group.items"
+                  :key="appointment.id"
+                  class="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm"
+                  :class="{ 'bg-elevated': appointment.id === selectedId }"
+                  data-testid="appointment"
+                >
+                  <span class="w-24 shrink-0 font-mono tabular-nums">{{ time(appointment.start) }}–{{ time(appointment.end) }}</span>
+                  <UButton
+                    variant="link"
+                    color="neutral"
+                    class="min-w-0 flex-1 p-0 font-medium text-highlighted"
+                    :label="appointment.name"
+                    :aria-label="t('appointments.detail.open', { name: appointment.name, when: `${day(appointment.start)} ${time(appointment.start)}` })"
+                    @click="selectedId = appointment.id"
+                  />
                   <span v-if="appointment.location" class="text-muted">{{ appointment.location.name }}</span>
-                  <a :href="`mailto:${appointment.email}`" class="text-primary">{{ appointment.email }}</a>
-                  <span v-if="appointment.phone" class="text-muted">{{ appointment.phone }}</span>
-                  <p v-if="appointment.note" class="whitespace-pre-wrap text-muted">
-                    {{ appointment.note }}
-                  </p>
-                  <span v-if="appointment.consent" class="text-xs text-muted">
-                    {{ t('appointments.consent', { text: appointment.consent.text, date: dateTime(appointment.consent.at) }) }}
-                  </span>
-                </div>
-                <UButton
-                  v-if="can('appointments.manage') && appointment.status !== 'canceled' && !started(appointment)"
-                  :label="t('appointments.cancel.button')"
-                  :aria-label="t('appointments.cancel.buttonLabel', { name: appointment.name, when: `${day(appointment.start)} ${time(appointment.start)}` })"
-                  color="neutral"
-                  variant="ghost"
-                  size="sm"
-                  @click="cancel(appointment)"
-                />
-              </li>
-            </ul>
-          </section>
-        </template>
+                  <StatusBadge
+                    v-if="appointment.status === 'canceled'"
+                    :status="appointment.status"
+                    :tones="APPOINTMENT_STATUS_TONES"
+                    :label="statusLabel(appointment)"
+                  />
+                  <UButton
+                    v-if="can('appointments.manage') && appointment.status !== 'canceled' && !started(appointment)"
+                    :label="t('appointments.cancel.button')"
+                    :aria-label="t('appointments.cancel.buttonLabel', { name: appointment.name, when: `${day(appointment.start)} ${time(appointment.start)}` })"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    @click="cancel(appointment)"
+                  />
+                </li>
+              </ul>
+            </section>
+          </div>
+          <template #detail>
+            <div v-if="selected" class="text-sm" data-testid="appointment-detail">
+              <KeyValue :items="facts">
+                <template #status>
+                  <StatusBadge :status="selected.status" :tones="APPOINTMENT_STATUS_TONES" :label="statusLabel(selected)" />
+                </template>
+                <template #email>
+                  <a :href="`mailto:${selected.email}`" class="text-primary">{{ selected.email }}</a>
+                </template>
+              </KeyValue>
+            </div>
+          </template>
+        </ListDetail>
 
         <template v-else-if="tab === 'locations'">
-          <p class="text-sm text-muted">
-            {{ t('appointments.locations.intro') }}
-          </p>
           <ListError v-if="locationsError" :error="locationsError" @retry="refreshLocations()" />
           <UEmpty v-else-if="!locations.length" icon="i-lucide-map-pin" :description="t('appointments.locations.empty')" />
           <ul v-else class="flex flex-col divide-y divide-default rounded-md border border-default">
@@ -250,9 +296,6 @@ async function useBusinessHours() {
         <ListError v-else-if="hoursError" :error="hoursError" @retry="refreshHours()" />
 
         <template v-else-if="hours">
-          <p class="text-sm text-muted">
-            {{ t('appointments.hoursIntro') }}
-          </p>
           <UAlert
             v-if="hoursChanged"
             color="warning"

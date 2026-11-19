@@ -54,6 +54,10 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   await page.reload()
   const row = page.getByTestId('appointment').filter({ hasText: name })
   await expect(row).toBeVisible()
+  // Opened beside the list: what the visitor gave.
+  await row.getByRole('button', { name: new RegExp(`^Open the appointment of ${name}, `) }).click()
+  await expect(page.getByTestId('appointment-detail')).toContainText('bea@example.test')
+  await page.keyboard.press('Escape')
   // Each Cancel button is named for its appointment, so a screen reader tells them apart.
   await page.getByRole('button', { name: new RegExp(`^Cancel the appointment of ${name}, `) }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel appointment' }).click()
@@ -61,9 +65,9 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   await expect(row).toHaveCount(0)
 
   // Canceled appointments can be shown, marked as such, without a cancel button.
-  await page.getByRole('switch', { name: 'Show canceled appointments' }).click()
+  await page.getByRole('switch', { name: 'Show cancelled appointments' }).click()
   await expect(row).toBeVisible()
-  await expect(row.getByText('Canceled', { exact: true })).toBeVisible()
+  await expect(row.getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(row.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
 })
 
