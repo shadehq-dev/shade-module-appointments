@@ -99,7 +99,6 @@ export const BookInput = z.object({
   /** The consent checkbox's text, when the visitor ticked it: with *Require consent* on, one of the business's *Consent text*. */
   consent: ConsentText.optional()
 })
-export type BookInput = z.infer<typeof BookInput>
 
 /**
  * Which days to show free times for. The booking form pages by `offset` (days after today) and `days`, so "today"
@@ -130,7 +129,6 @@ export const HostMemberInput = z.object({
   locationId: Id,
   take: z.boolean().optional()
 })
-export type HostMemberInput = z.infer<typeof HostMemberInput>
 
 /**
  * What `GET /slots` answers (SHADE decision 0014): the free times grouped per day (the business's days), each day and
