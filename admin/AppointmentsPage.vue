@@ -18,7 +18,6 @@ import ServicesTab from './ServicesTab.vue'
 const { t, locale } = useI18n()
 const can = useCan()
 const toast = useToast()
-const confirm = useConfirm()
 useSeoMeta({ title: () => t('appointments.title') })
 
 const tab = ref<'upcoming' | 'services' | 'hours' | 'locations'>('upcoming')
@@ -59,22 +58,20 @@ async function addLocation() {
   }
 }
 
-async function removeLocation(location: Location) {
-  const ok = await confirm({
+const { run: removeLocation } = useConfirmedAction<Location>({
+  confirm: location => ({
     title: t('appointments.locations.removeTitle', { name: location.name }),
     description: t('appointments.locations.removeDescription'),
     confirmLabel: t('appointments.locations.remove'),
     danger: true
-  })
-  if (!ok) return
-  try {
+  }),
+  request: async (location) => {
     await $fetch(`/api/plugins/appointments/locations/${location.id}`, { method: 'DELETE' })
-    await refreshLocations()
-    toast.add({ title: t('appointments.locations.removed'), color: 'success' })
-  } catch (error) {
-    toast.add({ title: t('appointments.locations.failed'), description: apiErrorMessage(error), color: 'error' })
-  }
-}
+  },
+  done: () => t('appointments.locations.removed'),
+  failed: () => t('appointments.locations.failed'),
+  refresh: refreshLocations
+})
 
 const timeZone = computed(() => hours.value?.timeZone ?? 'Europe/Amsterdam')
 // The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
@@ -124,22 +121,20 @@ const leads = computed(() => ({
   locations: t('appointments.locations.intro')
 }))
 
-async function cancel(appointment: Appointment) {
-  const ok = await confirm({
+const { run: cancel } = useConfirmedAction<Appointment>({
+  confirm: appointment => ({
     title: t('appointments.cancel.title', { name: appointment.name }),
     description: t('appointments.cancel.description', { when: `${day(appointment.start)} ${time(appointment.start)}` }),
     confirmLabel: t('appointments.cancel.confirm'),
     danger: true
-  })
-  if (!ok) return
-  try {
+  }),
+  request: async (appointment) => {
     await $fetch(`/api/plugins/appointments/appointments/${appointment.id}/cancel`, { method: 'POST' })
-    toast.add({ title: t('appointments.cancel.done'), color: 'success' })
-    await refresh()
-  } catch (error) {
-    toast.add({ title: t('appointments.cancel.failed'), description: apiErrorMessage(error), color: 'error' })
-  }
-}
+  },
+  done: () => t('appointments.cancel.done'),
+  failed: () => t('appointments.cancel.failed'),
+  refresh
+})
 
 async function saveHours() {
   if (hoursChanged.value || !draft.value || !hours.value) return
