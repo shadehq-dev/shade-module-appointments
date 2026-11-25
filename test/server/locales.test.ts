@@ -54,13 +54,19 @@ describe('a third language needs no code, only a locale file', () => {
   })
 
   it('writes the visitor\'s reminder in German, and a text German lacks in the default language', async () => {
-    const appointment = { start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', name: 'Ann', email: 'ann@example.org', locale: 'de' }
+    const appointment = { start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', name: 'Ann', email: 'ann@example.org', locale: 'de', service: null, price: null }
     const message = await reminderMessage(test.ctx(null), appointment, { siteName: 'Voorbeeld', recipients: [], timeZone: 'Europe/Amsterdam' })
     expect(message.subject).toBe('Erinnerung: Ihr Termin bei Voorbeeld')
     expect(message.text).toContain('Guten Tag Ann,')
     // The words German does not have yet come from the site's default language (Dutch in this test site).
     expect(message.text).toContain('Kun je niet?')
     expect((await messages(test.ctx(null), 'de-AT')).t('notify.reminderSubject', { site: 'X' })).toBe('Erinnerung: Ihr Termin bei X')
+  })
+
+  it('names the service and its price in the reminder, in the visitor\'s language (batch BK1)', async () => {
+    const appointment = { start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T08:30:00.000Z', name: 'Ann', email: 'ann@example.org', locale: 'nl', service: { id: 's1', name: 'Grote beurt' }, price: { amount: 10900, currency: 'EUR' } }
+    const message = await reminderMessage(test.ctx(null), appointment, { siteName: 'Voorbeeld', recipients: [], timeZone: 'Europe/Amsterdam' })
+    expect(message.text).toMatch(/Dienst: Grote beurt, €\s109,00/)
   })
 
   it('shows a link page in German, with the booked language', async () => {

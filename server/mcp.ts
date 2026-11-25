@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
 import { addDays, assertCan, localParts, notFound, zonedInstant, defineMcpTool, type PluginMcpTool, type PluginMcpToolSpec, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import * as z from 'zod'
-import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
+import { appointmentsBookings, appointmentsLocations, appointmentsServices } from './appointments.sql.ts'
 import { calendarOf } from './calendar.ts'
 import { listSlots } from './service.ts'
 
@@ -20,13 +20,14 @@ function tool<I extends z.ZodObject>(spec: Omit<PluginMcpToolSpec<I>, 'action' |
 const Day = z.iso.date().optional().describe('A date, such as 2026-11-18, in the business\'s time zone; today when left out')
 const LocationId = z.uuid().optional().describe('A location\'s id (from appointments_today\'s locations)')
 
-/** What one booking shows: when, where and for how long. Never who. */
-interface BookingTime { start: string, end: string, location: string | null }
+/** What one booking shows: when, where, for how long and what for (its service). Never who. */
+interface BookingTime { start: string, end: string, location: string | null, service: string | null }
 
 async function bookingsBetween(ctx: ServiceContext, from: Date, to: Date, locationId?: string): Promise<BookingTime[]> {
-  const rows = await ctx.db.select({ startsAt: appointmentsBookings.startsAt, endsAt: appointmentsBookings.endsAt, location: appointmentsLocations.name })
+  const rows = await ctx.db.select({ startsAt: appointmentsBookings.startsAt, endsAt: appointmentsBookings.endsAt, location: appointmentsLocations.name, service: appointmentsServices.name })
     .from(appointmentsBookings)
     .leftJoin(appointmentsLocations, eq(appointmentsBookings.locationId, appointmentsLocations.id))
+    .leftJoin(appointmentsServices, eq(appointmentsBookings.serviceId, appointmentsServices.id))
     .where(and(
       eq(appointmentsBookings.status, 'confirmed'),
       gte(appointmentsBookings.startsAt, from),
@@ -35,7 +36,7 @@ async function bookingsBetween(ctx: ServiceContext, from: Date, to: Date, locati
     ))
     .orderBy(asc(appointmentsBookings.startsAt), asc(appointmentsBookings.id))
     .limit(500)
-  return rows.map(row => ({ start: row.startsAt.toISOString(), end: row.endsAt.toISOString(), location: row.location }))
+  return rows.map(row => ({ start: row.startsAt.toISOString(), end: row.endsAt.toISOString(), location: row.location, service: row.service }))
 }
 
 const locationsOf = (ctx: ServiceContext) => ctx.db.select({ id: appointmentsLocations.id, name: appointmentsLocations.name }).from(appointmentsLocations).orderBy(asc(appointmentsLocations.name), asc(appointmentsLocations.id))
@@ -43,7 +44,7 @@ const locationsOf = (ctx: ServiceContext) => ctx.db.select({ id: appointmentsLoc
 export const appointmentsTools: PluginMcpTool[] = [
   tool({
     name: 'appointments_today',
-    description: 'The confirmed appointments of one day (today unless date is given) in the business\'s time zone, earliest first: start, end and location. Also lists the business\'s locations, by id. Times and places only; there is nothing about who booked. Canceled and unconfirmed bookings are left out.',
+    description: 'The confirmed appointments of one day (today unless date is given) in the business\'s time zone, earliest first: start, end, location and service (what was booked). Also lists the business\'s locations, by id. Times and places only; there is nothing about who booked. Canceled and unconfirmed bookings are left out.',
     input: z.object({ date: Day }),
     handler: async (ctx, input) => {
       assertCan(ctx.actor, 'appointments.ai.read')
@@ -55,7 +56,7 @@ export const appointmentsTools: PluginMcpTool[] = [
   }),
   tool({
     name: 'appointments_week',
-    description: 'The confirmed appointments of the 7 days from a date (today unless from is given) in the business\'s time zone: per day, how many and each one\'s start, end and location. Times and places only; there is nothing about who booked.',
+    description: 'The confirmed appointments of the 7 days from a date (today unless from is given) in the business\'s time zone: per day, how many and each one\'s start, end, location and service. Times and places only; there is nothing about who booked.',
     input: z.object({ from: Day }),
     handler: async (ctx, input) => {
       assertCan(ctx.actor, 'appointments.ai.read')
@@ -69,12 +70,20 @@ export const appointmentsTools: PluginMcpTool[] = [
   }),
   tool({
     name: 'appointments_free_times',
-    description: 'The times a visitor could book now, from a date (today unless from is given) over 1 to 14 days, per day, in the business\'s time zone, and the last date that can be booked. Free times are the business\'s own; they are not per location.',
-    input: z.object({ from: Day, days: z.number().int().min(1).max(14).default(7).describe('How many days, 1 to 14') }),
+    description: 'The times a visitor could book now, from a date (today unless from is given) over 1 to 14 days, per day, in the business\'s time zone, and the last date that can be booked. Free times are the business\'s own; they are not per location. When the business has services, the times are for one service (its id in service; the first one when left out), since each takes its own length; services lists them all with their minutes.',
+    input: z.object({ from: Day, days: z.number().int().min(1).max(14).default(7).describe('How many days, 1 to 14'), service: z.uuid().optional().describe('A service\'s id (from services); the first one when left out') }),
     handler: async (ctx, input) => {
       assertCan(ctx.actor, 'appointments.ai.read')
-      const answer = await listSlots(ctx, { ...(input.from ? { from: input.from } : {}), days: input.days })
-      return { timeZone: answer.timeZone, from: answer.from, to: answer.to, lastDate: answer.lastDate, days: answer.days.map(day => ({ date: day.date, times: day.times.map(time => time.start) })) }
+      const answer = await listSlots(ctx, { ...(input.from ? { from: input.from } : {}), days: input.days, ...(input.service ? { serviceId: input.service } : {}) })
+      return {
+        timeZone: answer.timeZone,
+        from: answer.from,
+        to: answer.to,
+        lastDate: answer.lastDate,
+        service: answer.services.find(service => service.id === answer.serviceId)?.name ?? null,
+        services: answer.services.map(service => ({ id: service.id, name: service.name, minutes: service.minutes })),
+        days: answer.days.map(day => ({ date: day.date, times: day.times.map(time => time.start) }))
+      }
     }
   }),
   tool({
@@ -91,7 +100,7 @@ export const appointmentsTools: PluginMcpTool[] = [
         bookingsBetween(ctx, zonedInstant(date, '00:00', calendar.timeZone), zonedInstant(addDays(date, 1), '00:00', calendar.timeZone), location.id),
         listSlots(ctx, { from: date, to: date })
       ])
-      return { timeZone: calendar.timeZone, date, location, count: appointments.length, appointments: appointments.map(({ start, end }) => ({ start, end })), freeTimes: free.slots.map(slot => slot.start) }
+      return { timeZone: calendar.timeZone, date, location, count: appointments.length, appointments: appointments.map(({ start, end, service }) => ({ start, end, service })), freeTimes: free.slots.map(slot => slot.start) }
     }
   })
 ]

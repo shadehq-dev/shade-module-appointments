@@ -29,6 +29,30 @@ export const appointmentsCalendar = pgTable('appointments_calendar', {
 ])
 
 /**
+ * What can be booked (batch BK1): each service its own length and, when the business shows one, its price (SHADE's
+ * `Money`: whole cents and the currency, kept per row). Every service is offered at every location. A service still on
+ * bookings is archived rather than deleted: gone from the site, kept on its bookings.
+ */
+export const appointmentsServices = pgTable('appointments_services', {
+  id: id(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  /** How long it takes, in minutes: the end of its appointments. */
+  durationMinutes: integer('duration_minutes').notNull(),
+  /** Its price in the currency's minor units, VAT included; null: no price shown. */
+  priceAmount: integer('price_amount'),
+  priceCurrency: text('price_currency').notNull().default('EUR'),
+  /** Its place in the booking form's list, lowest first. */
+  position: integer('position').notNull().default(0),
+  /** When it was taken off the site (null: offered). */
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
+}, t => [
+  check('appointments_services_check', sql`${t.durationMinutes} between 5 and 480 and ${t.durationMinutes} % 5 = 0 and (${t.priceAmount} is null or ${t.priceAmount} >= 0)`)
+])
+
+/**
  * Appointments: who booked and why. The time itself is a hold on SHADE's holds (`hold_id`, decision 0055 point 7.5),
  * which keeps times from being overbooked.
  */
@@ -40,6 +64,11 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   claimId: uuid('claim_id'),
   /** Where it takes place, when the business has locations; null otherwise (or once the location is removed). */
   locationId: uuid('location_id').references(() => appointmentsLocations.id, { onDelete: 'set null' }),
+  /** What was booked (batch BK1); null without services, or once the service was deleted. */
+  serviceId: uuid('service_id').references(() => appointmentsServices.id, { onDelete: 'set null' }),
+  /** The service's price when it was booked (minor units, VAT included), so a later change of price leaves it be; null: none shown. */
+  priceAmount: integer('price_amount'),
+  priceCurrency: text('price_currency'),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   name: text('name').notNull(),
@@ -68,6 +97,9 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   index('appointments_bookings_location_id_idx').on(t.locationId),
   // Bookings are found by contact: a signed-in visitor's own, privacy and the People screen.
   index('appointments_bookings_contact_id_idx').on(t.contactId),
+  index('appointments_bookings_service_id_idx').on(t.serviceId),
+  // A price always says its currency.
+  check('appointments_bookings_price_check', sql`(${t.priceAmount} is null) = (${t.priceCurrency} is null)`),
   // A canceled appointment says when (the state machines audit, S2).
   check('appointments_bookings_canceled_check', sql`${t.status} <> 'canceled' or ${t.canceledAt} is not null`),
   // Only a pending or waiting appointment holds no time (security review S5).

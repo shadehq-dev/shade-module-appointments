@@ -23,6 +23,7 @@ import {
   updateOpeningHours,
   useBusinessHours
 } from './service.ts'
+import { createService, listServices, moveService, removeService, updateService } from './services.ts'
 
 /**
  * Thin: parse, call the service, return. `public` and account routes are served at /api/v1/account/appointments/* (the
@@ -75,6 +76,7 @@ export const routes: PluginRoute[] = [
           id: appointment.id,
           start: appointment.start,
           location: appointment.location?.name ?? null,
+          service: appointment.service?.name ?? null,
           canceled: appointment.status === 'canceled',
           cancel: appointment.status !== 'canceled' && Date.parse(appointment.start) > now
         }))
@@ -139,6 +141,7 @@ export const routes: PluginRoute[] = [
         appointments: appointments.map(appointment => ({
           ...appointment,
           location: appointment.location?.name ?? null,
+          service: appointment.service?.name ?? null,
           canceled: appointment.status === 'canceled',
           cancel: appointment.status !== 'canceled' && Date.parse(appointment.start) > now && !!appointment.location && managed.has(appointment.location.id)
         }))
@@ -187,6 +190,33 @@ export const routes: PluginRoute[] = [
       await deleteLocation(ctx, request.params.id ?? '')
       return { deleted: true }
     }
+  },
+  // Services (batch BK1): what visitors book, with its length and price.
+  {
+    method: 'GET',
+    path: '/services',
+    handler: ctx => listServices(ctx)
+  },
+  {
+    method: 'POST',
+    path: '/services',
+    handler: (ctx, request) => createService(ctx, request.body)
+  },
+  {
+    method: 'PATCH',
+    path: '/services/:id',
+    handler: (ctx, request) => updateService(ctx, request.params.id ?? '', request.body)
+  },
+  {
+    // Deleted when no booking names it, archived otherwise.
+    method: 'DELETE',
+    path: '/services/:id',
+    handler: (ctx, request) => removeService(ctx, request.params.id ?? '')
+  },
+  {
+    method: 'POST',
+    path: '/services/:id/move',
+    handler: (ctx, request) => moveService(ctx, request.params.id ?? '', request.body)
   },
   {
     method: 'GET',

@@ -2,7 +2,7 @@ import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
 import { contactEmail, definePlugin, releaseHold } from '@shadestack/plugin-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
-import { appointmentsBookings, appointmentsCalendar, appointmentsLocations } from './server/appointments.sql.ts'
+import { appointmentsBookings, appointmentsCalendar, appointmentsLocations, appointmentsServices } from './server/appointments.sql.ts'
 import { appointmentsTools } from './server/mcp.ts'
 import { EMAIL_TEMPLATES } from './server/email-templates.ts'
 import { LINK_PURPOSES } from './server/links.ts'
@@ -39,7 +39,7 @@ export default definePlugin({
   settings: { fields: SETTINGS_FIELDS },
 
   db: {
-    tables: { appointmentsBookings, appointmentsCalendar, appointmentsLocations },
+    tables: { appointmentsBookings, appointmentsCalendar, appointmentsLocations, appointmentsServices },
     migrationsFolder: 'migrations'
   },
 
@@ -139,16 +139,19 @@ export default definePlugin({
       key: 'appointments',
       label: 'appointments.privacy.appointments',
       tables: [appointmentsBookings],
-      // Every stored field: the location by its name, and the keyed hash of the address the booking came from
+      // Every stored field: the location and the service by their names, the price booked at, and the keyed hash of the address the booking came from
       // (pseudonymous: kept against abuse, never shown as the address).
       find: async (ctx, _email, _accountIds, contactIds) => contactIds.length
-        ? (await ctx.db.select({ row: appointmentsBookings, email: contactEmail(appointmentsBookings.contactId), location: appointmentsLocations.name }).from(appointmentsBookings)
+        ? (await ctx.db.select({ row: appointmentsBookings, email: contactEmail(appointmentsBookings.contactId), location: appointmentsLocations.name, service: appointmentsServices.name }).from(appointmentsBookings)
             .leftJoin(appointmentsLocations, eq(appointmentsLocations.id, appointmentsBookings.locationId))
+            .leftJoin(appointmentsServices, eq(appointmentsServices.id, appointmentsBookings.serviceId))
             .where(inArray(appointmentsBookings.contactId, [...contactIds])))
-            .map(({ row, email, location }) => ({
+            .map(({ row, email, location, service }) => ({
           start: row.startsAt.toISOString(),
           end: row.endsAt.toISOString(),
           location,
+          service,
+          price: row.priceAmount === null ? null : { amount: row.priceAmount, currency: row.priceCurrency },
           name: row.name,
           email,
           phone: row.phone,

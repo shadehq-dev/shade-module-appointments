@@ -119,7 +119,7 @@ describe('calendarAttachment', () => {
   })
   afterAll(() => test.close())
   const words = (language: string) => messages(test.ctx(null), language)
-  const appointment = { id: event.id, start: event.start, end: event.end, email: 'ann@example.org', location: { id: 'l1', name: 'Noord' } }
+  const appointment = { id: event.id, start: event.start, end: event.end, email: 'ann@example.org', location: { id: 'l1', name: 'Noord' }, service: null }
   const context = { siteName: 'Voorbeeld', recipients: ['afspraken@example.org'] }
   const decode = (content: string) => new TextDecoder().decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
 
@@ -130,6 +130,11 @@ describe('calendarAttachment', () => {
     expect(lines).toContain('SUMMARY:Afspraak bij Voorbeeld')
     expect(lines).toContain('LOCATION:Voorbeeld\\, Noord')
     expect(lines).toContain('ORGANIZER;CN="Voorbeeld":mailto:afspraken@example.org')
+  })
+
+  it('names the service booked as the event (batch BK1)', async () => {
+    const lines = unfold(decode(calendarAttachment(await words('nl'), { ...appointment, service: { id: 's1', name: 'Grote beurt' } }, context, 'PUBLISH', now).content))
+    expect(lines).toContain('SUMMARY:Grote beurt bij Voorbeeld')
   })
 
   it('says only the business without a location, in the site\'s language when the visitor\'s is unknown, as UTF-8', async () => {

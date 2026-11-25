@@ -4,7 +4,8 @@ import appointments from '../../plugin.ts'
 import { appointmentsBookings } from '../../server/appointments.sql.ts'
 import { createLocation, getOpeningHours, listAppointments, updateOpeningHours } from '../../server/service.ts'
 import { setPluginEnabled, tables, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import { seedSampleBookings } from '../../testing/sample.ts'
+import { SAMPLE_SERVICES, seedSampleBookings } from '../../testing/sample.ts'
+import { listServices } from '../../server/services.ts'
 import { zonedInstant } from '@shadestack/plugin-sdk/server'
 
 /* A Wednesday morning in Amsterdam: the tests book over the next seven days from "now", so they do not read the real clock. */
@@ -40,6 +41,13 @@ describe('sample bookings', () => {
     expect(listed.filter(appointment => appointment.status === 'canceled')).toHaveLength(2)
     expect(new Set(listed.map(appointment => appointment.location?.name))).toEqual(new Set(['Noord', 'Zuid']))
     expect(new Set(listed.map(appointment => appointment.start.slice(0, 10))).size).toBeGreaterThan(2)
+    // The workshop's services (batch BK1), each booking for one, as long as it takes.
+    expect((await listServices(test.ctx())).map(service => service.name)).toEqual(SAMPLE_SERVICES.map(service => service.name))
+    for (const appointment of listed) {
+      const service = SAMPLE_SERVICES.find(entry => entry.name === appointment.service?.name)!
+      expect(Date.parse(appointment.end) - Date.parse(appointment.start)).toBe(service.minutes * 60_000)
+      expect(appointment.price).toEqual({ amount: service.price, currency: 'EUR' })
+    }
 
     expect(await seedSampleBookings(test.ctx())).toEqual({ booked: 0, canceled: 0 })
     expect(await test.db.$count(appointmentsBookings)).toBe(first.booked)

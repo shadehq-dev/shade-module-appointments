@@ -71,10 +71,24 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `calendar:default` without locations; `heldRanges`, one read); `slotAt` checks a time is a bookable slot; `takeSlot` holds it (capacity and buffer under the holds' lock)
     and confirms the hold at once (CONFLICT `appointments.errors.cannotBook` / `fullyBooked`); `freeSlot` releases it.
     Each location has its own places. Saving a location's tab gives it its own hours and rules; `useBusinessHours`
-    takes both away again.
+    takes both away again. With services (batch BK1) the slot length is the grid times start on, and an appointment
+    takes its service's length (`minutes` on `freeSlots`, `slotAt` and `takeSlot`; a time ends within the same opening
+    period); one hold covers its whole length, with the location's buffer. SHADE's holds count a location's places as
+    the sum of every hold overlapping a time, not the most at one moment: with 2 places a 90-minute appointment is
+    refused where two 30-minute ones follow each other inside it, though only one place is ever in use. It never
+    overbooks; a count of the peak is a later change in SHADE's holds (Dimitri, 25 November 2026).
+  - `server/services.ts` (batch BK1): the services visitors book, each with its own length (5 to 480 minutes, in steps
+    of 5) and, when the business shows one, its price (SHADE's `Money`, VAT included, in euros, the currency kept per
+    row: the business has no currency setting). Every service is offered at every location. `offeredServices` (not
+    archived, in the business's order), `chosenService` (VALIDATION on `serviceId`), `listServices`, `createService`,
+    `updateService` (also `archived: false`, putting one back), `removeService` (deleted when no booking names it,
+    archived otherwise) and `moveService` (one place up or down). A booking keeps its service and its price as it was
+    booked (`serviceColumns`, the service locked `for key share` until it is stored); a move keeps its length. Without
+    services the plugin books as before: one length, the slot length, and no service question.
   - `shared/actions.ts`: `APPOINTMENTS_ACTIONS`, the permission names.
-  - `shared/schema.ts`: `Appointment`, `Location`, `LocationInput`, `BookInput` (`fullName`,
-    `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery`, `ListAppointmentsQuery`,
+  - `shared/schema.ts`: `Appointment` (with `service` and the `price` booked at), `Location`, `LocationInput`, `Service`,
+    `ServiceInput`, `ServiceChange`, `MoveServiceInput`, `MoneyAmount`, `BookInput` (`fullName`, `serviceId`,
+    `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery` (`serviceId`), `ListAppointmentsQuery`,
     `HostMemberInput` (`locationId`), `HostCancelInput`, `MyCancelInput`, `HostLocation`, and what the routes the
     starters call say they answer (SHADE decision 0014): `SlotsAnswer`, `HostLocationsAnswer`, `HostAppointmentsAnswer`,
     `MyAppointmentsAnswer`.
@@ -123,10 +137,15 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     for* (`offerMinutes`, 30 by default) and the visitor is emailed an `appointment-accept` link (`notifyOffered`, no
     text they typed). `acceptOwnOffer` confirms the offer's hold and books the appointment with its reminder in one
     transaction (`gone` when the offer lapsed), then the confirmation and the business's notification go out. A lapsed
-    offer frees the time again, so the next in line is offered it. Waiting rows are in no list or count; the
+    offer frees the time again, so the next in line is offered it. With services a visitor waits for their service's
+    length, and SHADE lines up only claims of the very same range: each range waited for that overlaps the freed time
+    (with the buffer) is offered in turn, the one whose first visitor waits longest first (batch BK1). The Booking
+    starter asks for a service first when there are any; Free times, live shows the first service's. Waiting rows are in no list or count; the
     retention kind deletes them once their time has started; erasing a person withdraws their claims. The admin's
     waitlist screens and a site starter button are BK3's.
-  - `server/service.ts`: `listSlots` (with `locationId`: that location's hours), `book`, `joinWaitlist`, `offerFreedTime`, `acceptOwnOffer`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
+  - `server/service.ts`: `listSlots` (with `locationId`: that location's hours; with `serviceId`: that service's
+    length, the first service's without; it answers the services with their price and a `label` in the page's
+    language), `book`, `joinWaitlist`, `offerFreedTime`, `acceptOwnOffer`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
     `updateOpeningHours`, `useBusinessHours`, `upcomingCount`, `recipientsOf`; locations: `listLocations`,
     `createLocation`, `deleteLocation`; host on the site: `hostLocations` (from `request.account.roles`),
     `hostAppointments` and `hostCancel` (`inScope`), `changeHost` (`assignAccountRole`); a visitor's own on the site:
@@ -156,7 +175,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 
 | Method and path | Auth | Service |
 |---|---|---|
-| `GET /api/v1/account/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, requireConsent, consentText }` |
+| `GET /api/v1/account/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language; `serviceId`) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, services, serviceId, requireConsent, consentText }` |
 | `POST /api/v1/account/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }`: a pending booking and an email with its confirm link |
 | `GET /api/v1/account/appointments/host/locations` | visitor | `hostLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
 | `GET /api/v1/account/appointments/host/appointments` | visitor, `bookings.read` | `hostAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
@@ -172,27 +191,43 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 | `GET /api/plugins/appointments/appointments?all` | `appointments.read` | `listAppointments` |
 | `GET /api/plugins/appointments/appointments/soon-count` | `appointments.read` | `soonCount` → `{ count }`: confirmed ones until the end of tomorrow (the sidebar badge, the dashboard module) |
 | `POST /api/plugins/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` (CONFLICT once it has started) |
+| `GET /api/plugins/appointments/services` | `appointments.read` | `listServices`: every service, the archived ones last |
+| `POST /api/plugins/appointments/services` | `appointments.manage` | `createService` with `{ name, description, minutes, price }`, last in the list |
+| `PATCH /api/plugins/appointments/services/:id` | `appointments.manage` | `updateService`: any of those, or `{ archived: false }` to put it back |
+| `DELETE /api/plugins/appointments/services/:id` | `appointments.manage` | `removeService` → `{ archived }`: deleted, or archived when bookings name it |
+| `POST /api/plugins/appointments/services/:id/move` | `appointments.manage` | `moveService` with `{ direction: 'up' \| 'down' }` → the list |
 | `GET /api/plugins/appointments/opening-hours?locationId` | `appointments.read` | `getOpeningHours`: the business's or a location's opening hours (`own` false: it follows the business's), the booking rules, each with its `updatedAt` |
 | `PUT /api/plugins/appointments/opening-hours?locationId` | `appointments.manage` | `updateOpeningHours`: `{ rules, booking }` in one transaction (SHADE's `saveTimeRules` and `saveBookingRules`; each with `baseUpdatedAt`, a half saved since is not overwritten: CONFLICT, which the Opening hours tab shows with a reload) |
 | `DELETE /api/plugins/appointments/opening-hours?locationId` | `appointments.manage` | `useBusinessHours`: the location follows the business's hours again |
 
 - Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the host and manager groups.
+- Table `appointments_services` (migration `0004_services.sql`, batch BK1): `id`, `name`, `description`,
+  `duration_minutes` (5 to 480, in steps of 5), `price_amount` (minor units, VAT included; null: no price shown),
+  `price_currency` (`EUR`), `position`, `archived_at`, `created_at`, `updated_at`.
 - Table `appointments_calendar` (migration `0002_calendar_holds_waitlist.sql`): `key` (`default`), `slot_minutes`,
   `capacity`, `buffer_minutes`, `notice_minutes`, `days_ahead` (checked in their ranges), `updated_at`.
 - Table `appointments_bookings`: `id`, `hold_id` (SHADE's hold on the time; empty only while `pending` or `waiting`,
   a database check; `booking_id` went in `0003_booking_id_goes.sql`), `claim_id` (its waitlist claim), `location_id`
-  (on delete set null), `starts_at`,
+  (on delete set null), `service_id` (on delete set null), `price_amount` and `price_currency` (the price booked at,
+  both or neither, a database check), `starts_at`,
   `ends_at`, `name`, `email`, `phone`, `note`, `locale`, `status` (`pending`/`waiting`/`confirmed`/`canceled`), `ip_hash`,
   `created_at`, `canceled_at`; index on `starts_at`. The time itself is SHADE's hold, the opening hours SHADE's
   time rules (`time_rules`).
 - Audit actions: `appointments.book`, `appointments.confirm`, `appointments.manage`, `appointments.host-cancel`, `appointments.cancel-own` (the cancel link, and a visitor on the
   site, with their account's id in `meta.account`) (SHADE audits the groups as
   `accounts.roles`); saving the Opening hours tab is audited `appointments.manage` (target `appointment-hours`), with
-  SHADE's `time-rules.update` for the hours; `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/accounts-and-security/audit).
+  SHADE's `time-rules.update` for the hours; a change on the Services tab `appointments.manage` (target
+  `appointment-service`); `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/accounts-and-security/audit).
 - No events are emitted.
 
 ### Tests
 
+- `plugins/appointments/test/server/services.test.ts` (Postgres integration, batch BK1): an admin adds, changes, orders
+  and removes services (a wrong length or currency refused, `ai` FORBIDDEN; one on a booking archived and put back);
+  `GET /slots` gives times as long as the chosen service on the slot grid, the first service's without a choice, and
+  each service's price and label in the page's language; a booking needs a service, holds its whole length, keeps its
+  price when the price changes, and names it in the confirmation, the business's email and the `.ics`; a move keeps
+  its length; a longer time waited for is offered when a shorter booking inside it is cancelled.
 - `plugins/appointments/test/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
   in English and Dutch (`checkPluginTexts`).
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
@@ -229,6 +264,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   and saves (with the site's time zone shown), books through the public route and does not see the pending booking;
   cancels a confirmed appointment (the API's answers mocked: a confirm link can't be followed here) on **Upcoming** and
   finds it again with *Show canceled appointments*; the sidebar count (mocked too); overlapping periods refused.
+- `plugins/appointments/e2e/services.spec.ts` (Playwright): adds a service on **Services** with its length and price,
+  the free times follow its length and a booking needs it, and it is removed again.
 - `plugins/appointments/e2e/locations.spec.ts` (Playwright): adds a location on **Locations**, a booking then needs
   it, and it can be removed again.
 - `plugins/appointments/e2e/switch.spec.ts` (Playwright): switching it on (sidebar **Appointments** appears, its

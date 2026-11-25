@@ -5,12 +5,15 @@
  * opening-hours field: the business's, or a location's own) with how they are booked (length, places, buffer, notice,
  * how far ahead), and the business's locations: visitors choose one when booking, and host and managers
  * of a location see its appointments on the site (SHADE decision 0011; give them their group on the visitor's screen).
+ * The Services tab (batch BK1, `ServicesTab.vue`) keeps what visitors book, each with its own length and price.
  * Times are in the site's time zone. Opening an appointment shows it beside the list (a sheet on a phone). Built from
  * the admin patterns (decision 0009 point 16): `PageHeader`, `ListDetail`, `StatusBadge` and `KeyValue`.
  */
 import '../shared/actions'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import type { Appointment, BookingRules, Location, OpeningHours } from '../shared/schema'
 import { APPOINTMENT_STATUS_TONES } from './appointment-status'
+import ServicesTab from './ServicesTab.vue'
 
 const { t, locale } = useI18n()
 const can = useCan()
@@ -18,7 +21,7 @@ const toast = useToast()
 const confirm = useConfirm()
 useSeoMeta({ title: () => t('appointments.title') })
 
-const tab = ref<'upcoming' | 'hours' | 'locations'>('upcoming')
+const tab = ref<'upcoming' | 'services' | 'hours' | 'locations'>('upcoming')
 const showCanceled = ref(false)
 const { data: appointments, refresh, error: appointmentsError } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
 /** Whose opening hours the tab shows: the business's (''), or a location's. */
@@ -105,6 +108,8 @@ const facts = computed(() => selected.value
       { key: 'status', label: t('appointments.detail.status') },
       { key: 'when', label: t('appointments.detail.when'), value: `${day(selected.value.start)}, ${time(selected.value.start)}–${time(selected.value.end)}` },
       { key: 'location', label: t('appointments.detail.location'), value: selected.value.location?.name },
+      { key: 'service', label: t('appointments.detail.service'), value: selected.value.service?.name },
+      { key: 'price', label: t('appointments.detail.price'), value: selected.value.price ? formatMoney(selected.value.price, locale.value) : null },
       { key: 'email', label: t('appointments.detail.email') },
       { key: 'phone', label: t('appointments.detail.phone'), value: selected.value.phone },
       { key: 'note', label: t('appointments.detail.note'), value: selected.value.note },
@@ -114,6 +119,7 @@ const facts = computed(() => selected.value
   : [])
 const leads = computed(() => ({
   upcoming: t('appointments.leads.upcoming', { timeZone: timeZone.value }),
+  services: t('appointments.services.intro'),
   hours: t('appointments.hoursIntro'),
   locations: t('appointments.locations.intro')
 }))
@@ -190,7 +196,7 @@ async function useBusinessHours() {
       <UDashboardToolbar>
         <UTabs
           v-model="tab"
-          :items="[{ label: t('appointments.tabs.upcoming'), value: 'upcoming' }, { label: t('appointments.tabs.hours'), value: 'hours' }, { label: t('appointments.tabs.locations'), value: 'locations' }]"
+          :items="[{ label: t('appointments.tabs.upcoming'), value: 'upcoming' }, { label: t('appointments.tabs.services'), value: 'services' }, { label: t('appointments.tabs.hours'), value: 'hours' }, { label: t('appointments.tabs.locations'), value: 'locations' }]"
           :content="false"
           size="sm"
         />
@@ -234,6 +240,7 @@ async function useBusinessHours() {
                     :aria-label="t('appointments.detail.open', { name: appointment.name, when: `${day(appointment.start)} ${time(appointment.start)}` })"
                     @click="selectedId = appointment.id"
                   />
+                  <span v-if="appointment.service" class="text-muted" data-testid="appointment-service-name">{{ appointment.service.name }}</span>
                   <span v-if="appointment.location" class="text-muted">{{ appointment.location.name }}</span>
                   <StatusBadge
                     v-if="appointment.status === 'canceled'"
@@ -267,6 +274,8 @@ async function useBusinessHours() {
             </div>
           </template>
         </ListDetail>
+
+        <ServicesTab v-else-if="tab === 'services'" />
 
         <template v-else-if="tab === 'locations'">
           <ListError v-if="locationsError" :error="locationsError" @retry="refreshLocations()" />

@@ -28,8 +28,13 @@ import { appointmentsCalendar } from './appointments.sql.ts'
  *   (`location:<id>`, the business's otherwise);
  * - how it is booked: the booking rules (`appointments_calendar`), the business's (`default`) and a location's own,
  *   one row per location, kept and given up with its opening hours (Dimitri, 18 November 2026);
+ * - how long: a service's own length (batch BK1), or the slot length without one. The slot length is the grid times
+ *   start on ("every 30 minutes"); an appointment of 90 minutes starts on it and takes 90 minutes of the opening hours;
  * - what is taken: SHADE's holds, one resource per location (`calendar:location:<id>`, or `calendar:default` without
- *   one), one confirmed hold per appointment: each location has its places.
+ *   one), one confirmed hold per appointment over its whole length: each location has its places. SHADE's holds count a
+ *   location's places as the sum of every hold that overlaps a time, not the most at one moment: with 2 places, a
+ *   90-minute appointment is refused where two 30-minute ones follow each other inside it, though only one place is
+ *   ever in use. It never overbooks; a count of the peak is a later change in SHADE's holds (Dimitri, 25 November 2026).
  * Times are in the site's time zone.
  */
 
@@ -100,15 +105,18 @@ export async function deleteBookingRules(ctx: ServiceContext, key: string): Prom
   await ctx.db.delete(appointmentsCalendar).where(eq(appointmentsCalendar.key, key))
 }
 
-/** The slots of a local date: its opening periods cut into `slotMinutes`, earliest first. */
-function slotsOn(rules: TimeRules, booking: BookingRules, date: string, timeZone: string): { start: Date, end: Date }[] {
+/**
+ * The slots of a local date: times starting every `slotMinutes` within its opening periods, each `minutes` long (the
+ * slot length without one) and ending within the same period, earliest first.
+ */
+function slotsOn(rules: TimeRules, booking: BookingRules, date: string, timeZone: string, minutes = booking.slotMinutes): { start: Date, end: Date }[] {
   const out: { start: Date, end: Date }[] = []
   for (const period of periodsOn(rules, date)) {
     const [fromHours, fromMinutes] = period.from.split(':').map(Number) as [number, number]
     const [toHours, toMinutes] = period.to.split(':').map(Number) as [number, number]
-    for (let minute = fromHours * 60 + fromMinutes; minute + booking.slotMinutes <= toHours * 60 + toMinutes; minute += booking.slotMinutes) {
+    for (let minute = fromHours * 60 + fromMinutes; minute + minutes <= toHours * 60 + toMinutes; minute += booking.slotMinutes) {
       const time = (at: number) => `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`
-      out.push({ start: zonedInstant(date, time(minute), timeZone), end: zonedInstant(date, time(minute + booking.slotMinutes), timeZone) })
+      out.push({ start: zonedInstant(date, time(minute), timeZone), end: zonedInstant(date, time(minute + minutes), timeZone) })
     }
   }
   return out
@@ -118,19 +126,19 @@ const MAX_DAYS = 62
 
 /**
  * Free times of a location (or the business) between two local dates (at most 62 days), with how many more fit: the
- * opening hours cut into slots, without those too soon (`noticeMinutes`), too far ahead (`daysAhead`) or full. A held
- * time keeps its buffer free on both sides.
+ * opening hours cut into slots `minutes` long (a service's; the slot length without one), without those too soon
+ * (`noticeMinutes`), too far ahead (`daysAhead`) or full. A held time keeps its buffer free on both sides.
  */
-export async function freeSlots(ctx: ServiceContext, query: { from: string, to: string, locationId?: string | null }, now = new Date()): Promise<TimeSlot[]> {
+export async function freeSlots(ctx: ServiceContext, query: { from: string, to: string, locationId?: string | null, minutes?: number }, now = new Date()): Promise<TimeSlot[]> {
   const [{ booking, timeZone }, rules] = await Promise.all([calendarOf(ctx, query.locationId), rulesFor(ctx, query.locationId)])
   const today = localParts(now, timeZone).date
   const last = [query.to, addDays(query.from, MAX_DAYS - 1), addDays(today, booking.daysAhead)].sort()[0]!
   const earliest = now.getTime() + booking.noticeMinutes * 60_000
   const open: { start: Date, end: Date }[] = []
-  for (let date = query.from; date <= last; date = addDays(date, 1)) open.push(...slotsOn(rules, booking, date, timeZone).filter(slot => slot.start.getTime() >= earliest))
+  for (let date = query.from; date <= last; date = addDays(date, 1)) open.push(...slotsOn(rules, booking, date, timeZone, query.minutes).filter(slot => slot.start.getTime() >= earliest))
   if (!open.length) return []
   const buffer = booking.bufferMinutes * 60_000
-  const held = await heldRanges(ctx, resourceOf(query.locationId), { during: { start: open[0]!.start, end: open[open.length - 1]!.end }, bufferMinutes: booking.bufferMinutes, at: now })
+  const held = await heldRanges(ctx, resourceOf(query.locationId), { during: { start: open[0]!.start, end: new Date(Math.max(...open.map(slot => slot.end.getTime()))) }, bufferMinutes: booking.bufferMinutes, at: now })
   return open.flatMap((slot) => {
     const taken = held.filter(range => range.start.getTime() < slot.end.getTime() + buffer && range.end.getTime() > slot.start.getTime() - buffer).reduce((sum, range) => sum + range.quantity, 0)
     const left = booking.capacity - taken
@@ -139,25 +147,25 @@ export async function freeSlots(ctx: ServiceContext, query: { from: string, to: 
 }
 
 /**
- * The slot starting at `start`, when it is one of the location's (or the business's) and bookable now: within the
- * opening hours, not too soon and not too far ahead. Null otherwise.
+ * The slot starting at `start`, `minutes` long (the slot length without), when it is one of the location's (or the
+ * business's) and bookable now: on the grid, within the opening hours, not too soon and not too far ahead. Null otherwise.
  */
-export async function slotAt(ctx: ServiceContext, start: Date, locationId: string | null | undefined, now = new Date()): Promise<{ start: Date, end: Date } | null> {
+export async function slotAt(ctx: ServiceContext, start: Date, locationId: string | null | undefined, now = new Date(), minutes?: number): Promise<{ start: Date, end: Date } | null> {
   const [{ booking, timeZone }, rules] = await Promise.all([calendarOf(ctx, locationId), rulesFor(ctx, locationId)])
   const date = localParts(start, timeZone).date
-  const slot = slotsOn(rules, booking, date, timeZone).find(candidate => candidate.start.getTime() === start.getTime())
+  const slot = slotsOn(rules, booking, date, timeZone, minutes).find(candidate => candidate.start.getTime() === start.getTime())
   if (!slot || slot.start.getTime() < now.getTime() + booking.noticeMinutes * 60_000 || date > addDays(localParts(now, timeZone).date, booking.daysAhead)) return null
   return slot
 }
 
 /**
- * Takes one place at the time starting at `start` for an appointment: a confirmed hold under the holds' lock, so two
+ * Takes one place at the time starting at `start`, `minutes` long (a service's; the slot length without), for an appointment: a confirmed hold under the holds' lock, so two
  * visitors never take the last place both. CONFLICT `appointments.errors.cannotBook` for a time that is not one of the
  * location's slots, too soon or too far ahead; `appointments.errors.fullyBooked` when it is full. In `ctx`'s
  * transaction when it is on one. The hold's id.
  */
-export async function takeSlot(ctx: ServiceContext, input: { start: Date, locationId?: string | null, appointmentId: string }, now = new Date()): Promise<{ holdId: string, start: Date, end: Date }> {
-  const slot = await slotAt(ctx, input.start, input.locationId, now)
+export async function takeSlot(ctx: ServiceContext, input: { start: Date, locationId?: string | null, appointmentId: string, minutes?: number }, now = new Date()): Promise<{ holdId: string, start: Date, end: Date }> {
+  const slot = await slotAt(ctx, input.start, input.locationId, now, input.minutes)
   if (!slot) throw conflict({ key: 'appointments.errors.cannotBook' }, 'This time cannot be booked')
   const { booking } = await calendarOf(ctx, input.locationId)
   return inTransaction(ctx, async (inTx) => {

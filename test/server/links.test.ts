@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
 import { cancelView, confirmView, rescheduleView } from '../../server/links.ts'
 
-const appointment = { id: 'a', location: null, start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', name: 'Ann <b>', email: 'ann@example.org', phone: '', note: '', status: 'confirmed' as const, consent: null, createdAt: '2026-10-12T07:00:00.000Z' }
+const appointment = { id: 'a', location: null, service: null, price: null, start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', name: 'Ann <b>', email: 'ann@example.org', phone: '', note: '', status: 'confirmed' as const, consent: null, createdAt: '2026-10-12T07:00:00.000Z' }
 const shown = { appointment, timeZone: 'Europe/Amsterdam' }
 
 describe('what a visitor\'s links show (SHADE decision 0055 point 7.8)', () => {

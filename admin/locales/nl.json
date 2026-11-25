@@ -4,6 +4,7 @@
     "sidebar": "Afspraken",
     "tabs": {
       "upcoming": "Komend",
+      "services": "Diensten",
       "hours": "Openingstijden",
       "locations": "Vestigingen"
     },
@@ -20,7 +21,9 @@
       "phone": "Telefoon",
       "note": "Opmerking",
       "consent": "Toestemming",
-      "booked": "Geboekt op"
+      "booked": "Geboekt op",
+      "service": "Dienst",
+      "price": "Prijs"
     },
     "hoursIntro": "Bezoekers kunnen tijden binnen deze openingstijden boeken. Wijzigen laat bestaande afspraken zoals ze zijn.",
     "hoursSaved": "Openingstijden opgeslagen",
@@ -147,6 +150,42 @@
       "noticeMinutes": "Minstens … minuten vooruit boeken",
       "noticeMinutesHelp": "Tijden die eerder zijn, worden niet aangeboden.",
       "daysAhead": "Hoogstens … dagen vooruit boeken"
+    },
+    "services": {
+      "intro": "Wat bezoekers boeken, elk met een eigen duur en prijs. Bezoekers kiezen eerst een dienst, in deze volgorde, en zien de vrije tijden waarin die past. Zonder diensten duurt elke afspraak zo lang als ingesteld bij Openingstijden.",
+      "empty": "Geen diensten: elke afspraak duurt zo lang als ingesteld bij Openingstijden.",
+      "noPrice": "Geen prijs getoond",
+      "minutesShort": "{minutes} min",
+      "up": "{name} omhoog",
+      "down": "{name} omlaag",
+      "edit": "Bewerken",
+      "editLabel": "De dienst {name} bewerken",
+      "editTitle": "{name} bewerken",
+      "addTitle": "Dienst toevoegen",
+      "remove": "Verwijderen",
+      "removeLabel": "De dienst {name} verwijderen",
+      "removeTitle": "De dienst {name} verwijderen?",
+      "removeDescription": "Hij verdwijnt van je site. Zijn er afspraken voor geboekt, dan wordt hij gearchiveerd: die afspraken houden hem, en je kunt hem terugzetten.",
+      "removed": "Dienst verwijderd",
+      "archived": "Dienst gearchiveerd: er zijn afspraken voor geboekt",
+      "archivedTitle": "Gearchiveerd",
+      "restore": "Terugzetten",
+      "restoreLabel": "De dienst {name} terugzetten op de site",
+      "restored": "Dienst staat weer op de site",
+      "name": "Naam",
+      "description": "Omschrijving",
+      "minutes": "Duur in minuten",
+      "minutesHelp": "5 tot 480 minuten, in stappen van 5. Tijden beginnen op het raster van Openingstijden.",
+      "price": "Prijs",
+      "priceHelp": "Inclusief btw, in euro. Laat leeg om geen prijs te tonen.",
+      "pricePlaceholder": "17,50",
+      "priceInvalid": "Vul een bedrag in, zoals 17,50",
+      "add": "Dienst toevoegen",
+      "added": "Dienst toegevoegd",
+      "save": "Opslaan",
+      "saved": "Dienst opgeslagen",
+      "stopEditing": "Annuleren",
+      "failed": "De diensten konden niet worden gewijzigd"
     }
   }
 }

@@ -9,7 +9,8 @@
         "email": "Email",
         "phone": "Phone",
         "note": "Note",
-        "website": "Website"
+        "website": "Website",
+        "service": "Service"
       },
       "words": {
         "locationNone": "Choose a location",
@@ -171,7 +172,10 @@
       "footer": "It is in the Appointments page of your SHADE admin. Reply to this email to answer them."
     },
     "offerSubject": "A time you waited for at {site} is free",
-    "offer": "Good news: the time you waited for at {site} is free:\n\n{when}\n\nIt is held for you for {minutes} minutes. Book it here:\n{acceptUrl}\n\nAfter that, the next person waiting is offered it.\n\nDid you not ask to wait for this time? Then you can ignore this email."
+    "offer": "Good news: the time you waited for at {site} is free:\n\n{when}\n\nIt is held for you for {minutes} minutes. Book it here:\n{acceptUrl}\n\nAfter that, the next person waiting is offered it.\n\nDid you not ask to wait for this time? Then you can ignore this email.",
+    "service": "Service: {service}",
+    "servicePrice": "Service: {service}, {price}",
+    "eventSummaryService": "{service} at {site}"
   },
   "links": {
     "invalidTitle": "This link does not work",
@@ -232,5 +236,9 @@
   },
   "consent": {
     "text": "I agree that my details are used for this appointment."
+  },
+  "services": {
+    "label": "{name} ({minutes} min)",
+    "labelPrice": "{name} ({minutes} min, {price})"
   }
 }

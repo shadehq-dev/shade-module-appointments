@@ -11,7 +11,8 @@ import type { StarterExpression, StarterValue, StyleDeclarations } from '@shades
  * they style themselves with the theme's variables, so they look right on any theme.
  *
  * - Booking: an interactive part that loads the free times (`GET /slots`, grouped per day, written in the page's
- *   language), offers a location first when the business has locations, and sends its form to `POST /book` with the
+ *   language), offers a service first when the business has services (their length decides the free times; batch
+ *   BK1), then a location when the business has locations, and sends its form to `POST /book` with the
  *   honeypot, how long it was open and the consent text the visitor saw; Earlier and Later page through the days.
  * - Host: for a signed-in visitor with a host role, their locations' appointments from today (`GET
  *   /host/appointments`), each one they may cancel with a button (`POST /host/cancel`); a manager also gives and
@@ -42,10 +43,11 @@ const cardClass = (id: string) => ({
 // ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Loads the free times for the days from `state.offset` on, `props.days` at a time, at the location chosen (its own
- * opening hours, or the business's), with the consent text in the page's language.
+ * Loads the free times for the days from `state.offset` on, `props.days` at a time, for the service chosen (its length;
+ * the first service until one is chosen) at the location chosen (its own opening hours, or the business's), with the
+ * consent text in the page's language.
  */
-const loadSlots = route('GET', '/slots', { query: { offset: path('state', 'offset'), days: path('props', 'days'), locale: path('page', 'language'), locationId: path('state', 'locationId') }, result: 'slots', status: 'loading' })
+const loadSlots = route('GET', '/slots', { query: { offset: path('state', 'offset'), days: path('props', 'days'), locale: path('page', 'language'), locationId: path('state', 'locationId'), serviceId: path('state', 'serviceId') }, result: 'slots', status: 'loading' })
 
 const booking = {
   name: 'appointments-booking',
@@ -62,12 +64,23 @@ const booking = {
           slots: { type: 'answer', route: { plugin: 'appointments', method: 'GET', route: '/slots' }, initial: literal(null) },
           offset: { type: 'number', initial: literal(0) },
           locationId: { type: 'text', initial: literal('') },
+          serviceId: { type: 'text', initial: literal('') },
           loading: { type: 'text', initial: literal('') },
           sent: { type: 'text', initial: literal('') }
         },
         children: [el('booking-root', 'div', [
           introHead('booking'),
           el('booking-form', 'form', [
+            // What to book first: its length decides the free times (batch BK1). Without services, no question.
+            when('booking-service-if', not(call('isEmpty', path('state', 'slots', 'services'))), [
+              labelledField('booking-service', t('starters.booking.fields.service'), el('booking-service-control', 'select', [
+                each('booking-services', path('state', 'slots', 'services'), 'service', path('service', 'id'), [
+                  el('booking-service-option', 'option', [show('booking-service-option-text', path('service', 'label'))], { value: bound(path('service', 'id')) })
+                ])
+              ], { name: literal('serviceId'), required: literal(true) }, [
+                on('change', { action: 'setState', state: 'serviceId', value: path('event', 'value') }, loadSlots)
+              ]))
+            ]),
             when('booking-location-if', not(call('isEmpty', path('state', 'slots', 'locations'))), [
               labelledField('booking-location', t('starters.booking.fields.location'), el('booking-location-control', 'select', [
                 el('booking-location-none', 'option', [words('booking-location-none-text', t('starters.booking.words.locationNone'))], { value: literal('') }),
@@ -165,6 +178,8 @@ const booking = {
     ...themeIntroStyles('booking'),
     'booking-root': style({ ...stack('space-6'), 'max-width': rem(40) }),
     'booking-form': style(stack('space-4')),
+    'booking-service': style(stack('space-1')),
+    'booking-service-control': style(themeControl()),
     'booking-location': style(stack('space-1')),
     'booking-location-control': style(themeControl()),
     'booking-times': style({ ...stack('space-3'), ...sides('padding', px(0)), ...sides('margin', px(0)), 'border-top-width': px(0), 'border-right-width': px(0), 'border-bottom-width': px(0), 'border-left-width': px(0) }),

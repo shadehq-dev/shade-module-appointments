@@ -1,5 +1,5 @@
 import { attachmentContent, composePluginEmail, languageGroups, messages, sendEmail, type EmailAttachment, type Messages, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { formatDateRange } from '@shadestack/plugin-sdk/shared'
+import { formatDateRange, formatMoney } from '@shadestack/plugin-sdk/shared'
 import type { Appointment } from '../shared/schema.ts'
 import { appointmentCalendar } from './ics.ts'
 
@@ -19,6 +19,16 @@ export function logEmailFailure(ctx: Pick<ServiceContext, 'log'>, what: 'confirm
 
 /** `maandag 19 oktober 2026, 09:00–10:00` in the calendar's time zone and the visitor's language. */
 const whenOf = (appointment: Pick<Appointment, 'start' | 'end'>, timeZone: string, language: string) => formatDateRange(appointment.start, appointment.end, language, { timeZone })
+
+/**
+ * What was booked, for an email's own line (batch BK1): `Service: Grote beurt, € 109,00` in `m`'s language, the price
+ * left out when none was shown; null without a service.
+ */
+export function serviceLine(m: Messages, appointment: Pick<Appointment, 'service' | 'price'>): string | null {
+  if (!appointment.service?.name) return null
+  const service = oneLine(appointment.service.name)
+  return appointment.price ? m.t('notify.servicePrice', { service, price: formatMoney(appointment.price, m.language) }) : m.t('notify.service', { service })
+}
 
 /** One email per language among the recipients (as `sendEmailInLanguages`), each composed with that language's texts. */
 async function sendInLanguages(ctx: ServiceContext, recipients: readonly string[], compose: (m: Messages) => Omit<Parameters<typeof sendEmail>[1], 'to'>): Promise<void> {
@@ -48,7 +58,7 @@ export function changeParagraph(m: Messages, links: ChangeLinks): string {
  */
 export function calendarAttachment(
   m: Messages,
-  appointment: Pick<Appointment, 'id' | 'start' | 'end' | 'email' | 'location'>,
+  appointment: Pick<Appointment, 'id' | 'start' | 'end' | 'email' | 'location' | 'service'>,
   context: { siteName: string, recipients: string[] },
   method: 'PUBLISH' | 'CANCEL',
   now = new Date()
@@ -58,7 +68,7 @@ export function calendarAttachment(
     id: appointment.id,
     start: appointment.start,
     end: appointment.end,
-    summary: m.t('notify.eventSummary', { site: context.siteName }),
+    summary: appointment.service?.name ? m.t('notify.eventSummaryService', { service: oneLine(appointment.service.name), site: context.siteName }) : m.t('notify.eventSummary', { site: context.siteName }),
     location,
     organizer: { name: context.siteName, ...(context.recipients[0] ? { email: context.recipients[0] } : {}) },
     attendee: appointment.email
@@ -72,11 +82,12 @@ export function calendarAttachment(
  */
 export async function reminderMessage(
   ctx: ServiceContext,
-  appointment: Pick<Appointment, 'start' | 'end' | 'name' | 'email'> & { locale: string | null },
+  appointment: Pick<Appointment, 'start' | 'end' | 'name' | 'email' | 'service' | 'price'> & { locale: string | null },
   context: { siteName: string, recipients: string[], timeZone: string, location?: string } & ChangeLinks
 ): Promise<NotificationMessage> {
   const m = await messages(ctx, appointment.locale)
   const location = context.location && oneLine(context.location)
+  const service = serviceLine(m, appointment)
   return {
     to: { email: appointment.email },
     subject: m.t('notify.reminderSubject', { site: context.siteName }),
@@ -84,6 +95,7 @@ export async function reminderMessage(
       m.t('notify.reminder', { name: oneLine(appointment.name), site: context.siteName }),
       '',
       whenOf(appointment, context.timeZone, m.language),
+      ...(service ? [service] : []),
       ...(location ? [m.t('notify.reminderLocation', { location })] : []),
       '',
       changeParagraph(m, context)
@@ -142,12 +154,14 @@ export async function notifyBooked(
   // The business's notification, in each recipient's own language (decision 0018).
   await sendInLanguages(ctx, context.recipients, (m) => {
     const businessWhen = whenOf(appointment, context.timeZone, m.language)
+    const service = serviceLine(m, appointment)
     return {
       subject: m.t('notify.business.subject', { name: appointment.name, when: businessWhen }),
       text: [
         m.t('notify.business.booked', { name: oneLine(appointment.name), email: oneLine(appointment.email) }),
         '',
         businessWhen,
+        ...(service ? [service] : []),
         ...(appointment.phone ? [m.t('notify.business.phone', { phone: oneLine(appointment.phone) })] : []),
         ...(appointment.note ? ['', appointment.note] : []),
         '',
@@ -170,10 +184,12 @@ async function sendConfirmation(
   context: { siteName: string, recipients: string[], timeZone: string } & ChangeLinks
 ): Promise<void> {
   const m = await messages(ctx, appointment.locale)
+  const service = serviceLine(m, appointment)
   const { subject, text } = await composePluginEmail(ctx, 'booking-confirmation', m.language, {
     name: oneLine(appointment.name),
     siteName: context.siteName,
-    when: whenOf(appointment, context.timeZone, m.language),
+    // The time, and what was booked on its own line below it (batch BK1).
+    when: [whenOf(appointment, context.timeZone, m.language), ...(service ? [service] : [])].join('\n'),
     cancel: changeParagraph(m, context)
   })
   await sendEmail(ctx, {

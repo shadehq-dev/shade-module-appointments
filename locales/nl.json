@@ -9,7 +9,8 @@
         "email": "E-mail",
         "phone": "Telefoon",
         "note": "Opmerking",
-        "website": "Website"
+        "website": "Website",
+        "service": "Dienst"
       },
       "words": {
         "locationNone": "Kies een vestiging",
@@ -171,7 +172,10 @@
       "footer": "De afspraak staat op de pagina Afspraken in je SHADE-beheer. Beantwoord deze e-mail om te reageren."
     },
     "offerSubject": "Een tijd waarop je wachtte bij {site} is vrij",
-    "offer": "Goed nieuws: de tijd waarop je wachtte bij {site} is vrij:\n\n{when}\n\nWe houden hem {minutes} minuten voor je vast. Boek hem hier:\n{acceptUrl}\n\nDaarna bieden we hem de volgende wachtende aan.\n\nHeb je niet gevraagd op deze tijd te wachten? Dan kun je deze e-mail negeren."
+    "offer": "Goed nieuws: de tijd waarop je wachtte bij {site} is vrij:\n\n{when}\n\nWe houden hem {minutes} minuten voor je vast. Boek hem hier:\n{acceptUrl}\n\nDaarna bieden we hem de volgende wachtende aan.\n\nHeb je niet gevraagd op deze tijd te wachten? Dan kun je deze e-mail negeren.",
+    "service": "Dienst: {service}",
+    "servicePrice": "Dienst: {service}, {price}",
+    "eventSummaryService": "{service} bij {site}"
   },
   "links": {
     "invalidTitle": "Deze link werkt niet",
@@ -232,5 +236,9 @@
   },
   "consent": {
     "text": "Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt."
+  },
+  "services": {
+    "label": "{name} ({minutes} min)",
+    "labelPrice": "{name} ({minutes} min, {price})"
   }
 }

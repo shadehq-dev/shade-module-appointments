@@ -65,10 +65,56 @@ export const LocationInput = z.object({
   name: z.string().trim().min(1).max(120)
 }).strict()
 
+/**
+ * A money amount (SHADE's `Money`, decision 0055 point 7.2): whole minor units (cents) and the ISO 4217 currency, never
+ * a float. Prices include VAT.
+ */
+export const MoneyAmount = z.object({ amount: z.number().int().min(0).max(100_000_000), currency: z.string().regex(/^[A-Z]{3}$/) })
+
+/** The currency a service's price is in: the business has no currency setting, so euros, as the shop (kept per row). */
+export const SERVICE_CURRENCY = 'EUR'
+
+/**
+ * What can be booked (batch BK1): its own length (`minutes`, the end of its appointments) and its price when the
+ * business shows one. `archived`: taken off the site, kept on its bookings.
+ */
+export const Service = z.object({
+  id: Id,
+  name: z.string(),
+  description: z.string(),
+  minutes: z.number().int(),
+  price: MoneyAmount.nullable(),
+  archived: z.boolean()
+})
+export type Service = z.infer<typeof Service>
+
+/** A service as an admin adds or changes it. */
+export const ServiceInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).default(''),
+  /** How long it takes: 5 to 480 minutes, in steps of 5. */
+  minutes: z.number().int().min(5).max(480).multipleOf(5),
+  /** Its price, VAT included; null: none shown. */
+  price: MoneyAmount.nullable().default(null)
+}).strict()
+
+/** A change of a service: what it says, or putting it back on the site (`archived` false). */
+export const ServiceChange = ServiceInput.partial().extend({ archived: z.literal(false).optional() }).strict()
+
+/** Moves a service one place up or down the booking form's list. */
+export const MoveServiceInput = z.object({ direction: z.enum(['up', 'down']) }).strict()
+
+/** The service an appointment was booked for. */
+export const BookedService = z.object({ id: Id, name: z.string() })
+
 export const Appointment = z.object({
   id: Id,
   /** Where it takes place; null when the business has no locations (or it was removed). */
   location: Location.nullable(),
+  /** What was booked; null without services (or once the service was deleted). */
+  service: BookedService.nullable(),
+  /** The service's price when it was booked; null: none shown. */
+  price: MoneyAmount.nullable(),
   start: Timestamp,
   end: Timestamp,
   name: z.string(),
@@ -94,6 +140,8 @@ export const BookInput = z.object({
   locale: z.string().max(10).optional(),
   /** Where, when the business has locations (then required): one of `GET /slots`'s `locations` (`locationId`: a form's control can't be called `location`). */
   locationId: Id.optional(),
+  /** What, when the business has services (then required): one of `GET /slots`'s `services`. */
+  serviceId: z.preprocess(value => (value === '' ? undefined : value), Id.optional()),
   /** SHADE's spam check: the honeypot (`website`) and how long the form was open (`elapsedMs`); the service drops spam quietly. */
   ...SpamCheckFields,
   /** The consent checkbox's text, when the visitor ticked it: with *Require consent* on, one of the business's *Consent text*. */
@@ -112,7 +160,9 @@ export const SlotsQuery = z.object({
   /** The page's language, for the consent text. */
   locale: z.string().max(10).optional(),
   /** The location whose opening hours count, when the business has locations; empty: the business's. */
-  locationId: z.preprocess(value => (value === '' ? undefined : value), Id.optional())
+  locationId: z.preprocess(value => (value === '' ? undefined : value), Id.optional()),
+  /** The service whose length the free times follow; empty: the first of the business's services (none: the slot length). */
+  serviceId: z.preprocess(value => (value === '' ? undefined : value), Id.optional())
 })
 
 export const ListAppointmentsQuery = z.object({
@@ -147,6 +197,13 @@ export const SlotsAnswer = z.object({
   earlier: z.boolean(),
   later: z.boolean(),
   locations: z.array(z.object({ id: z.string(), name: z.string() })),
+  /**
+   * The services to choose from (batch BK1), in the business's order, each with its length and its price written in
+   * the page's language (`label`: the name, the minutes and the price, for a select's option); empty without services.
+   */
+  services: z.array(z.object({ id: z.string(), name: z.string(), description: z.string(), minutes: z.number(), price: MoneyAmount.nullable(), priceText: z.string(), label: z.string() })),
+  /** The service the free times are for (`serviceId`, or the first); empty without services. */
+  serviceId: z.string(),
   requireConsent: z.boolean(),
   /** The business's consent text in the page's language (security review S9): what the box shows, and what a booking keeps. */
   consentText: z.string()
@@ -164,6 +221,7 @@ export const HostAppointmentsAnswer = z.object({
     id: z.string(),
     start: z.iso.datetime({ offset: true }),
     location: z.string().nullable(),
+    service: z.string().nullable(),
     name: z.string(),
     email: z.string(),
     phone: z.string(),
@@ -185,6 +243,7 @@ export const MyAppointmentsAnswer = z.object({
     id: z.string(),
     start: z.iso.datetime({ offset: true }),
     location: z.string().nullable(),
+    service: z.string().nullable(),
     canceled: z.boolean(),
     cancel: z.boolean()
   }))

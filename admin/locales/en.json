@@ -4,6 +4,7 @@
     "sidebar": "Appointments",
     "tabs": {
       "upcoming": "Upcoming",
+      "services": "Services",
       "hours": "Opening hours",
       "locations": "Locations"
     },
@@ -20,7 +21,9 @@
       "phone": "Phone",
       "note": "Note",
       "consent": "Consent",
-      "booked": "Booked on"
+      "booked": "Booked on",
+      "service": "Service",
+      "price": "Price"
     },
     "hoursIntro": "Visitors can book the times in these hours. Changing them leaves existing appointments as they are.",
     "hoursSaved": "Opening hours saved",
@@ -147,6 +150,42 @@
       "noticeMinutes": "Book at least … minutes ahead",
       "noticeMinutesHelp": "Times sooner than this are not offered.",
       "daysAhead": "Book at most … days ahead"
+    },
+    "services": {
+      "intro": "What visitors book, each with its own length and price. Visitors choose one first, in this order, and see the free times it fits in. Without services, every appointment takes the length set under Opening hours.",
+      "empty": "No services: every appointment takes the length set under Opening hours.",
+      "noPrice": "No price shown",
+      "minutesShort": "{minutes} min",
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "edit": "Edit",
+      "editLabel": "Edit the service {name}",
+      "editTitle": "Edit {name}",
+      "addTitle": "Add a service",
+      "remove": "Remove",
+      "removeLabel": "Remove the service {name}",
+      "removeTitle": "Remove the service {name}?",
+      "removeDescription": "It is taken off your site. If appointments were booked for it, it is archived instead: they keep it, and you can put it back.",
+      "removed": "Service removed",
+      "archived": "Service archived: appointments were booked for it",
+      "archivedTitle": "Archived",
+      "restore": "Put back",
+      "restoreLabel": "Put the service {name} back on the site",
+      "restored": "Service back on the site",
+      "name": "Name",
+      "description": "Description",
+      "minutes": "Length in minutes",
+      "minutesHelp": "5 to 480 minutes, in steps of 5. Times start on the grid set under Opening hours.",
+      "price": "Price",
+      "priceHelp": "VAT included, in euros. Leave empty to show no price.",
+      "pricePlaceholder": "17,50",
+      "priceInvalid": "Write an amount, such as 17,50",
+      "add": "Add service",
+      "added": "Service added",
+      "save": "Save",
+      "saved": "Service saved",
+      "stopEditing": "Cancel",
+      "failed": "Could not change the services"
     }
   }
 }

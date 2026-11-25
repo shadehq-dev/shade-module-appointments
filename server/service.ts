@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, lt, notInArray, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, min, notInArray, sql } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   acceptedText,
@@ -19,6 +19,8 @@ import {
   isSpam,
   issueLink,
   localParts,
+  messages,
+  money,
   normalizeUuid,
   offerNext,
   notFound,
@@ -39,14 +41,16 @@ import {
   withdrawClaim,
   withDb,
   zonedInstant,
+  type Money,
   type PluginAccount,
   type ServiceContext,
   textsIn
 } from '@shadestack/plugin-sdk/server'
 import type { AppointmentSettingValues } from '../shared/settings.ts'
-import { BookInput, LocationInput, OpeningHoursQuery, SaveOpeningHoursInput, SlotsQuery, HostMemberInput, type Appointment, type Location, type OpeningHours, type HostLocation, type TimeSlot } from '../shared/schema.ts'
+import { BookInput, LocationInput, type Service, OpeningHoursQuery, SaveOpeningHoursInput, SlotsQuery, HostMemberInput, type Appointment, type Location, type OpeningHours, type HostLocation, type TimeSlot } from '../shared/schema.ts'
 import { calendarOf, deleteBookingRules, freeSlot, freeSlots, hoursKey, locationOfResource, resourceOf, saveBookingRules, slotAt, takeSlot, type Calendar } from './calendar.ts'
-import { appointmentsBookings, appointmentsLocations } from './appointments.sql.ts'
+import { appointmentsBookings, appointmentsLocations, appointmentsServices } from './appointments.sql.ts'
+import { chosenService, offeredServices, priceText, serviceNames } from './services.ts'
 import { announceSlot } from './sockets.ts'
 import { logEmailFailure, notifyBooked, notifyCanceled, notifyCanceledByVisitor, notifyOffered, notifyPending, notifyRescheduled, reminderMessage } from './notify.ts'
 
@@ -72,9 +76,15 @@ type Row = typeof appointmentsBookings.$inferSelect & { email: string }
  */
 export const CONFIRM_WITHIN_MS = 60 * 60_000
 
-const toAppointment = (row: Row, locations: ReadonlyMap<string, string> = new Map()): Appointment => ({
+/** The names of the locations and services rows refer to, by id. */
+interface Names { locations: ReadonlyMap<string, string>, services: ReadonlyMap<string, string> }
+const NO_NAMES: Names = { locations: new Map(), services: new Map() }
+
+const toAppointment = (row: Row, names: Names = NO_NAMES): Appointment => ({
   id: row.id,
-  location: row.locationId ? { id: row.locationId, name: locations.get(row.locationId) ?? '' } : null,
+  location: row.locationId ? { id: row.locationId, name: names.locations.get(row.locationId) ?? '' } : null,
+  service: row.serviceId ? { id: row.serviceId, name: names.services.get(row.serviceId) ?? '' } : null,
+  price: row.priceAmount === null || row.priceCurrency === null ? null : money(row.priceAmount, row.priceCurrency),
   start: toIso(row.startsAt),
   end: toIso(row.endsAt),
   name: row.name,
@@ -86,17 +96,22 @@ const toAppointment = (row: Row, locations: ReadonlyMap<string, string> = new Ma
   createdAt: toIso(row.createdAt)
 })
 
-/** The names of the locations rows refer to, by id. */
-async function locationNames(db: ServiceContext['db'], rows: readonly Row[]): Promise<Map<string, string>> {
+/** The names of the locations and services rows refer to, by id. */
+async function namesOf(db: ServiceContext['db'], rows: readonly Row[]): Promise<Names> {
   const ids = [...new Set(rows.flatMap(row => (row.locationId ? [row.locationId] : [])))]
-  if (!ids.length) return new Map()
-  const found = await db.select().from(appointmentsLocations).where(inArray(appointmentsLocations.id, ids))
-  return new Map(found.map(location => [location.id, location.name]))
+  const [found, services] = await Promise.all([
+    ids.length ? db.select().from(appointmentsLocations).where(inArray(appointmentsLocations.id, ids)) : [],
+    serviceNames(db, rows.map(row => row.serviceId))
+  ])
+  return { locations: new Map(found.map(location => [location.id, location.name])), services }
 }
 
-/** Rows as appointments, with their locations' names. */
+/** How long an appointment takes, in minutes: its service's length when it was booked, which a move keeps. */
+const minutesOf = (row: Pick<Row, 'startsAt' | 'endsAt'>) => Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000)
+
+/** Rows as appointments, with their locations' and services' names. */
 async function appointmentsOf(db: ServiceContext['db'], rows: readonly Row[]): Promise<Appointment[]> {
-  const names = await locationNames(db, rows)
+  const names = await namesOf(db, rows)
   return rows.map(row => toAppointment(row, names))
 }
 
@@ -193,7 +208,7 @@ const reminderAt = (row: Pick<Row, 'startsAt'>, hours: number) => new Date(row.s
  */
 async function planReminder(ctx: ServiceContext, row: Row, context: Awaited<ReturnType<typeof emailContext>>, location: string | undefined, at: Date, now: Date): Promise<void> {
   const links = await changeLinks(ctx, row, now)
-  await notify(ctx, await reminderMessage(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, ...links, ...(location ? { location } : {}) }), { key: reminderKey(row.id), at })
+  await notify(ctx, await reminderMessage(ctx, { ...toAppointment(row, await namesOf(ctx.db, [row])), locale: row.locale }, { ...context, ...links, ...(location ? { location } : {}) }), { key: reminderKey(row.id), at })
 }
 
 /**
@@ -233,15 +248,29 @@ export async function replanReminders(ctx: ServiceContext, ids?: readonly string
  * date that can be booked (`lastDate`), so the booking form knows when there is no "later"; whether consent is asked,
  * with the business's consent text in the page's language (`locale`). **Public.**
  */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, consentText: string, locations: Location[], slots: TimeSlot[], days: { id: string, date: string, times: { id: string, start: string }[] }[], earlier: boolean, later: boolean }> {
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, consentText: string, locations: Location[], services: SlotsService[], serviceId: string, slots: TimeSlot[], days: { id: string, date: string, times: { id: string, start: string }[] }[], earlier: boolean, later: boolean }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
   const today = localParts(now, calendar.timeZone).date
   const from = parsed.from ?? addDays(today, parsed.offset ?? 0)
   const to = parsed.to ?? addDays(from, (parsed.days ?? 14) - 1)
-  const slots = from <= to ? await freeSlots(ctx, { from, to, locationId: parsed.locationId ?? null }, now) : []
-  const settings = await settingsOf(ctx)
-  const consentText = textFor(await consentTextsOf(ctx, settings), parsed.locale, (await readSiteSettings(ctx.db)).languages.default)
+  // The free times follow the chosen service's length (batch BK1): the first one's until the visitor chooses; one taken
+  // off the site since the page loaded falls back to the first too.
+  const offered = await offeredServices(ctx.db)
+  const service = offered.find(candidate => candidate.id === parsed.serviceId) ?? offered[0] ?? null
+  const slots = from <= to ? await freeSlots(ctx, { from, to, locationId: parsed.locationId ?? null, ...(service ? { minutes: service.minutes } : {}) }, now) : []
+  const [settings, site] = await Promise.all([settingsOf(ctx), readSiteSettings(ctx.db)])
+  const consentText = textFor(await consentTextsOf(ctx, settings), parsed.locale, site.languages.default)
+  const m = await messages(ctx, parsed.locale ?? site.languages.default)
+  const services = offered.map(candidate => ({
+    id: candidate.id,
+    name: candidate.name,
+    description: candidate.description,
+    minutes: candidate.minutes,
+    price: candidate.price,
+    priceText: priceText(candidate, m.language),
+    label: m.t(candidate.price ? 'services.labelPrice' : 'services.label', { name: candidate.name, minutes: candidate.minutes, price: priceText(candidate, m.language) })
+  }))
   const lastDate = addDays(today, (await calendarOf(ctx, parsed.locationId)).booking.daysAhead)
   // Per day of the business (its time zone), for a page to show grouped.
   const days: { id: string, date: string, times: { id: string, start: string }[] }[] = []
@@ -250,7 +279,21 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
     if (days.at(-1)?.date !== date) days.push({ id: date, date, times: [] })
     days.at(-1)!.times.push({ id: slot.start, start: slot.start })
   }
-  return { timeZone: calendar.timeZone, from, to, lastDate, requireConsent: settings.requireConsent, consentText, locations: await allLocations(ctx.db), slots, days, earlier: from > today, later: to < lastDate }
+  return { timeZone: calendar.timeZone, from, to, lastDate, requireConsent: settings.requireConsent, consentText, locations: await allLocations(ctx.db), services, serviceId: service?.id ?? '', slots, days, earlier: from > today, later: to < lastDate }
+}
+
+/** A service as the booking form offers it: with its price and a label written in the page's language. */
+export interface SlotsService { id: string, name: string, description: string, minutes: number, price: Money | null, priceText: string, label: string }
+
+/**
+ * What a booking keeps of its service: which, and its price as it is now (a later change of price leaves the booking
+ * be). The service is locked until the booking is stored, so it is not deleted meanwhile (it is archived instead).
+ */
+async function serviceColumns(ctx: ServiceContext, service: Service | null): Promise<Pick<typeof appointmentsBookings.$inferInsert, 'serviceId' | 'priceAmount' | 'priceCurrency'>> {
+  if (!service) return {}
+  const [still] = await ctx.db.select({ id: appointmentsServices.id }).from(appointmentsServices).where(eq(appointmentsServices.id, service.id)).for('key share')
+  if (!still) throw validation('Invalid input', [{ path: 'serviceId', message: 'Choose a service' }])
+  return { serviceId: service.id, priceAmount: service.price?.amount ?? null, priceCurrency: service.price?.currency ?? null }
 }
 
 /**
@@ -258,6 +301,8 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
  * - SHADE's spam check (`isSpam`: honeypot, or a form filled in under 3 seconds) → pretend success, store nothing;
  * - the route's rate limit per IP (`SPAM_CHECK_RATE_LIMIT`);
  * - with *Require consent* on, only the business's *Consent text* in one of its languages (VALIDATION on `consent`);
+ * - with services, one of those offered (VALIDATION on `serviceId`), whose length the time takes and whose price the
+ *   booking keeps (batch BK1);
  * - only a time that is free now (CONFLICT otherwise: the visitor picks another);
  * - the booking is pending and holds no time until the visitor confirms it with the link in the email sent to the
  *   address they gave (security review S5): that email holds no text the visitor typed, and the business hears of the
@@ -284,10 +329,11 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
     throw validation('Invalid input', [{ path: 'locationId', message: 'Choose a location' }])
   }
 
+  const service = await chosenService(ctx.db, parsed.serviceId)
   const calendar = await calendarOf(ctx)
   // Free now; taken only when the visitor confirms, and then refused if someone else confirmed it first.
   const date = localParts(new Date(parsed.start), calendar.timeZone).date
-  const slot = (await freeSlots(ctx, { from: date, to: date, locationId: locations.length ? parsed.locationId! : null }, now)).find(candidate => Date.parse(candidate.start) === Date.parse(parsed.start))
+  const slot = (await freeSlots(ctx, { from: date, to: date, locationId: locations.length ? parsed.locationId! : null, ...(service ? { minutes: service.minutes } : {}) }, now)).find(candidate => Date.parse(candidate.start) === Date.parse(parsed.start))
   if (!slot) throw conflict({ key: 'appointments.errors.timeTaken' }, 'This time is no longer free')
   const id = crypto.randomUUID()
   const context = await emailContext(ctx, calendar)
@@ -303,6 +349,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       holdId: null,
       status: 'pending',
       locationId: locations.length ? parsed.locationId! : null,
+      ...await serviceColumns(withDb(ctx, tx), service),
       startsAt: new Date(slot.start),
       endsAt: new Date(slot.end),
       name: parsed.fullName,
@@ -327,7 +374,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   })
 
   try {
-    await notifyPending(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, confirmUrl: link })
+    await notifyPending(ctx, { ...toAppointment(row, await namesOf(ctx.db, [row])), locale: row.locale }, { ...context, confirmUrl: link })
   } catch (error) {
     logEmailFailure(ctx, 'confirm request', row.id, error)
   }
@@ -368,7 +415,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, link: OpenedLin
       if (!await redeem(withDb(ctx, tx), link)) return null
       // Its location kept until this commits (concurrency pass A2): a removal waits, then rewrites the reminder.
       const [location] = current.locationId ? await tx.select().from(appointmentsLocations).where(eq(appointmentsLocations.id, current.locationId)).for('key share') : []
-      const taken = await takeSlot(withDb(ctx, tx), { start: current.startsAt, locationId: current.locationId, appointmentId: current.id }, now)
+      const taken = await takeSlot(withDb(ctx, tx), { start: current.startsAt, locationId: current.locationId, appointmentId: current.id, minutes: minutesOf(current) }, now)
       const [after] = await tx.update(appointmentsBookings).set({ status: 'confirmed', holdId: taken.holdId }).where(eq(appointmentsBookings.id, current.id)).returning(bookingColumns)
       await announceSlot(withDb(ctx, tx), current.startsAt, false)
       await recordAudit(tx, ctx, { action: 'appointments.confirm', targetType: 'appointment', targetId: current.id, summary: 'A visitor confirmed their appointment' })
@@ -384,7 +431,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, link: OpenedLin
   }
   // Confirmed by a second click at the same moment: that one sends the emails.
   if (!confirmed) return { outcome: 'confirmed', ...shown }
-  const appointment = toAppointment(confirmed, await locationNames(ctx.db, [confirmed]))
+  const appointment = toAppointment(confirmed, await namesOf(ctx.db, [confirmed]))
   try {
     await notifyBooked(ctx, { ...appointment, locale: confirmed.locale }, { ...context, ...await changeLinks(ctx, confirmed, now) })
   } catch (error) {
@@ -416,18 +463,19 @@ export async function joinWaitlist(ctx: ServiceContext, input: z.input<typeof Bo
     throw validation('Invalid input', [{ path: 'locationId', message: 'Choose a location' }])
   }
   const locationId = locations.length ? parsed.locationId! : null
-  const slot = await slotAt(ctx, new Date(parsed.start), locationId, now)
+  const service = await chosenService(ctx.db, parsed.serviceId)
+  const slot = await slotAt(ctx, new Date(parsed.start), locationId, now, service?.minutes)
   if (!slot) throw conflict({ key: 'appointments.errors.cannotBook' }, 'This time cannot be booked')
   const calendar = await calendarOf(ctx)
   const date = localParts(slot.start, calendar.timeZone).date
-  if ((await freeSlots(ctx, { from: date, to: date, locationId }, now)).some(free => Date.parse(free.start) === slot.start.getTime())) {
+  if ((await freeSlots(ctx, { from: date, to: date, locationId, ...(service ? { minutes: service.minutes } : {}) }, now)).some(free => Date.parse(free.start) === slot.start.getTime())) {
     throw conflict({ key: 'appointments.errors.timeFree' }, 'This time is free: book it')
   }
   await inTransaction(ctx, async ({ db: tx }) => {
     const inTx = withDb(ctx, tx)
     const contactId = await findOrAddContact(inTx, { email: parsed.email, language: parsed.locale ?? null })
     const [already] = await tx.select({ id: appointmentsBookings.id }).from(appointmentsBookings)
-      .where(and(eq(appointmentsBookings.contactId, contactId), eq(appointmentsBookings.startsAt, slot.start), eq(appointmentsBookings.status, 'waiting')))
+      .where(and(eq(appointmentsBookings.contactId, contactId), eq(appointmentsBookings.startsAt, slot.start), eq(appointmentsBookings.endsAt, slot.end), eq(appointmentsBookings.status, 'waiting')))
     if (already) return
     const id = crypto.randomUUID()
     const claimed = await claim(inTx, { resource: resourceOf(locationId), during: slot, holder: `contact:${contactId}`, group: `appointment:${id}` })
@@ -437,6 +485,7 @@ export async function joinWaitlist(ctx: ServiceContext, input: z.input<typeof Bo
       claimId: claimed.id,
       status: 'waiting',
       locationId,
+      ...await serviceColumns(inTx, service),
       startsAt: slot.start,
       endsAt: slot.end,
       name: parsed.fullName,
@@ -462,13 +511,29 @@ const FreedTime = z.object({ resource: z.string(), start: z.string().nullable(),
  * offered it, each as a hold that expires after *Offer a freed time for* (`offerMinutes`), and emailed a link to accept
  * it (`appointment-accept`). An offer that lapses frees its room again, so the next in line is offered it. How many
  * it offered.
+ *
+ * With services (batch BK1) the times waited for have their own lengths, and SHADE's waitlists line up claims of the
+ * very same range: each range waited for that overlaps the freed time (with the buffer) is offered in turn, the range
+ * whose first visitor waits longest first, and SHADE gives a place only where it fits.
  */
 export async function offerFreedTime(ctx: ServiceContext, data: unknown, now = new Date()): Promise<number> {
   const freed = FreedTime.safeParse(data)
   const locationId = freed.success ? locationOfResource(freed.data.resource) : undefined
   if (!freed.success || locationId === undefined || !freed.data.start || !freed.data.end) return 0
   const [calendar, settings] = await Promise.all([calendarOf(ctx, locationId), settingsOf(ctx)])
-  const offers = await offerNext(ctx, freed.data.resource, { capacity: calendar.booking.capacity, during: { start: new Date(freed.data.start), end: new Date(freed.data.end) }, bufferMinutes: calendar.booking.bufferMinutes, offerMinutes: settings.offerMinutes }, now)
+  const buffer = calendar.booking.bufferMinutes * 60_000
+  const ranges = await ctx.db.select({ start: appointmentsBookings.startsAt, end: appointmentsBookings.endsAt }).from(appointmentsBookings)
+    .where(and(
+      eq(appointmentsBookings.status, 'waiting'),
+      locationId ? eq(appointmentsBookings.locationId, locationId) : isNull(appointmentsBookings.locationId),
+      lt(appointmentsBookings.startsAt, new Date(Date.parse(freed.data.end) + buffer)),
+      gt(appointmentsBookings.endsAt, new Date(Date.parse(freed.data.start) - buffer))
+    ))
+    .groupBy(appointmentsBookings.startsAt, appointmentsBookings.endsAt).orderBy(min(appointmentsBookings.createdAt))
+  const offers = []
+  for (const range of ranges) {
+    offers.push(...await offerNext(ctx, freed.data.resource, { capacity: calendar.booking.capacity, during: range, bufferMinutes: calendar.booking.bufferMinutes, offerMinutes: settings.offerMinutes }, now))
+  }
   const context = await emailContext(ctx, calendar)
   for (const offer of offers) {
     const id = offer.claim.group?.replace(/^appointment:/, '') ?? ''
@@ -478,7 +543,7 @@ export async function offerFreedTime(ctx: ServiceContext, data: unknown, now = n
     // Without the API's address there is no link to send: the offer lapses and goes to the next in line.
     if (!url) continue
     try {
-      await notifyOffered(ctx, { ...toAppointment(row), locale: row.locale }, { ...context, acceptUrl: url, minutes: settings.offerMinutes })
+      await notifyOffered(ctx, { ...toAppointment(row, await namesOf(ctx.db, [row])), locale: row.locale }, { ...context, acceptUrl: url, minutes: settings.offerMinutes })
     } catch (error) {
       logEmailFailure(ctx, 'offer', row.id, error)
     }
@@ -520,7 +585,7 @@ export async function acceptOwnOffer(ctx: ServiceContext, link: OpenedLink, opti
     return after!
   })
   if (!accepted) return { outcome: 'gone', ...shown }
-  const appointment = toAppointment(accepted, await locationNames(ctx.db, [accepted]))
+  const appointment = toAppointment(accepted, await namesOf(ctx.db, [accepted]))
   try {
     await notifyBooked(ctx, { ...appointment, locale: accepted.locale }, { ...context, ...await changeLinks(ctx, accepted, now) })
   } catch (error) {
@@ -570,8 +635,9 @@ export async function cancelOwnAppointment(ctx: ServiceContext, link: OpenedLink
   if (!updated) return { outcome: 'canceled', ...shown }
   try {
     const context = await emailContext(ctx, calendar)
-    await notifyCanceled(ctx, { ...toAppointment(updated), locale: updated.locale }, context)
-    await notifyCanceledByVisitor(ctx, toAppointment(updated), context)
+    const names = await namesOf(ctx.db, [updated])
+    await notifyCanceled(ctx, { ...toAppointment(updated, names), locale: updated.locale }, context)
+    await notifyCanceledByVisitor(ctx, toAppointment(updated, names), context)
   } catch (error) {
     logEmailFailure(ctx, 'cancellation', updated.id, error)
   }
@@ -604,12 +670,13 @@ export async function rescheduleOwnAppointment(ctx: ServiceContext, link: Opened
   const row = await linkedRow(ctx, link)
   if (!row || UNBOOKED.includes(row.status)) return { outcome: 'invalid', locale: siteLocale }
   const calendar = await calendarOf(ctx)
-  const shown = { appointment: toAppointment(row, await locationNames(ctx.db, [row])), timeZone: calendar.timeZone, locale: row.locale ?? siteLocale }
+  const shown = { appointment: toAppointment(row, await namesOf(ctx.db, [row])), timeZone: calendar.timeZone, locale: row.locale ?? siteLocale }
   if (row.status === 'canceled') return { outcome: 'canceled', ...shown }
   if (row.startsAt <= now) return { outcome: 'past', ...shown }
   if (link.left === 0) return { outcome: 'used', ...shown }
   const today = localParts(now, calendar.timeZone).date
-  const free = (await freeSlots(ctx, { from: today, to: addDays(today, RESCHEDULE_DAYS - 1), locationId: row.locationId }, now))
+  // Its own length: the service's when it was booked.
+  const free = (await freeSlots(ctx, { from: today, to: addDays(today, RESCHEDULE_DAYS - 1), locationId: row.locationId, minutes: minutesOf(row) }, now))
     .filter(slot => Date.parse(slot.start) !== row.startsAt.getTime())
   if (options.look) return { outcome: 'pending', ...shown, times: free.slice(0, RESCHEDULE_TIMES).map(slot => ({ start: slot.start, end: slot.end })) }
   const slot = free.find(candidate => Date.parse(candidate.start) === Date.parse(link.start ?? ''))
@@ -625,7 +692,7 @@ export async function rescheduleOwnAppointment(ctx: ServiceContext, link: Opened
       if (!await redeem(inTx, link)) return null
       const [location] = current.locationId ? await tx.select().from(appointmentsLocations).where(eq(appointmentsLocations.id, current.locationId)).for('key share') : []
       // The new time first: refused (CONFLICT) when someone took it meanwhile, and then nothing changed.
-      const taken = await takeSlot(inTx, { start: new Date(slot.start), locationId: current.locationId, appointmentId: current.id }, now)
+      const taken = await takeSlot(inTx, { start: new Date(slot.start), locationId: current.locationId, appointmentId: current.id, minutes: minutesOf(current) }, now)
       if (current.holdId) await freeSlot(inTx, current.holdId, now)
       const [after] = await tx.update(appointmentsBookings).set({ startsAt: taken.start, endsAt: taken.end, holdId: taken.holdId })
         .where(eq(appointmentsBookings.id, current.id)).returning(bookingColumns)
@@ -643,7 +710,7 @@ export async function rescheduleOwnAppointment(ctx: ServiceContext, link: Opened
   }
   // Used, canceled or started meanwhile: as it is now.
   if (!moved) return { outcome: 'used', ...shown }
-  const appointment = toAppointment(moved, await locationNames(ctx.db, [moved]))
+  const appointment = toAppointment(moved, await namesOf(ctx.db, [moved]))
   try {
     await notifyRescheduled(ctx, { ...appointment, locale: moved.locale }, shown.appointment, { ...context, ...await changeLinks(ctx, moved, now) })
   } catch (error) {
@@ -709,7 +776,7 @@ export async function cancelAppointment(ctx: ServiceContext, id: string, now = n
  * CONFLICT when it has started: the visitor would be told it was canceled after it took place.
  */
 async function cancelRow(ctx: ServiceContext, current: Row, audit: { action: string, summary: string, meta?: Record<string, unknown> }, now: Date, byVisitor = false): Promise<Appointment> {
-  const names = await locationNames(ctx.db, [current])
+  const names = await namesOf(ctx.db, [current])
   if (current.status === 'canceled') return toAppointment(current, names)
   if (current.startsAt <= now) throw conflict('This appointment has started already')
   const row = await inTransaction(ctx, async ({ db: tx }) => {
