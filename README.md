@@ -73,10 +73,9 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     Each location has its own places. Saving a location's tab gives it its own hours and rules; `useBusinessHours`
     takes both away again. With services (batch BK1) the slot length is the grid times start on, and an appointment
     takes its service's length (`minutes` on `freeSlots`, `slotAt` and `takeSlot`; a time ends within the same opening
-    period); one hold covers its whole length, with the location's buffer. SHADE's holds count a location's places as
-    the sum of every hold overlapping a time, not the most at one moment: with 2 places a 90-minute appointment is
-    refused where two 30-minute ones follow each other inside it, though only one place is ever in use. It never
-    overbooks; a count of the peak is a later change in SHADE's holds (Dimitri, 25 November 2026).
+    period); one hold covers its whole length, with the location's buffer. A time counts the places most in use at one
+    moment of it (SHADE's `peakHeld` over `heldRanges`, as `hold` counts): with 2 places a 90-minute appointment fits
+    where two 30-minute ones follow each other inside it.
   - `server/services.ts` (batch BK1): the services visitors book, each with its own length (5 to 480 minutes, in steps
     of 5) and, when the business shows one, its price (SHADE's `Money`, VAT included, in euros, the currency kept per
     row: the business has no currency setting). Every service is offered at every location. `offeredServices` (not
@@ -226,7 +225,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   and removes services (a wrong length or currency refused, `ai` FORBIDDEN; one on a booking archived and put back);
   `GET /slots` gives times as long as the chosen service on the slot grid, the first service's without a choice, and
   each service's price and label in the page's language; a booking needs a service, holds its whole length, keeps its
-  price when the price changes, and names it in the confirmation, the business's email and the `.ics`; a move keeps
+  price when the price changes, and names it in the confirmation, the business's email and the `.ics`; with 2 places a
+  90-minute service is offered and booked beside two 30-minute ones that follow each other; a move keeps
   its length; a longer time waited for is offered when a shorter booking inside it is cancelled.
 - `plugins/appointments/test/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
   in English and Dutch (`checkPluginTexts`).

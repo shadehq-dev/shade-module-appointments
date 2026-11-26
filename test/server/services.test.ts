@@ -44,13 +44,13 @@ describe('services (batch BK1)', () => {
   const visitor = () => Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
   const bookingRows = () => test.db.select({ ...getTableColumns(appointmentsBookings), email: contactEmail(appointmentsBookings.contactId) }).from(appointmentsBookings)
 
-  /** Open every day 09:00–17:00, times starting every half hour, one at a time, no notice; and two services. */
-  async function open() {
+  /** Open every day 09:00–17:00, times starting every half hour, one at a time (or `capacity`), no notice; and two services. */
+  async function open(capacity = 1) {
     await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     await updatePluginSettings(context(), 'appointments', { values: { recipients: ['werkplaats@voorbeeld.test'] } })
     await setPluginEnabled(context(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
-    await updateOpeningHours(context(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
+    await updateOpeningHours(context(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity, noticeMinutes: 0, daysAhead: 30 } })
     const tyre = await createService(context(), { name: 'Lekke band plakken', minutes: 30, price: { amount: 1750, currency: 'EUR' } })
     const service = await createService(context(), { name: 'Grote beurt', description: 'Alles nagelopen', minutes: 90, price: { amount: 10900, currency: 'EUR' } })
     return { tyre, service }
@@ -143,6 +143,21 @@ describe('services (batch BK1)', () => {
     // A later price leaves the booking's be.
     await updateService(context(), service.id, { price: { amount: 12500, currency: 'EUR' } })
     expect(await listAppointments(context())).toMatchObject([{ service: { name: 'Grote beurt' }, price: { amount: 10900, currency: 'EUR' } }])
+  })
+
+  it('counts the places most in use at one moment: a long service fits beside short ones that follow each other', async () => {
+    const { tyre, service } = await open(2)
+    const date = dateAfter(1)
+    const at = (time: string) => zonedInstant(date, time, TIME_ZONE).toISOString()
+    await booked({ start: at('09:00'), serviceId: tyre.id, fullName: 'Lotte de Wit', email: 'lotte@example.org', elapsedMs: 9000 })
+    await booked({ start: at('09:30'), serviceId: tyre.id, fullName: 'Sem Bos', email: 'sem@example.org', elapsedMs: 9000 })
+    // One of the two places is in use at any moment from 09:00 to 10:00: 09:00 for 90 minutes has one left.
+    expect((await listSlots(context(null), { from: date, to: date, serviceId: service.id })).slots[0]).toMatchObject({ start: at('09:00'), left: 1 })
+    await booked({ start: at('09:00'), serviceId: service.id, fullName: 'Fenna Smit', email: 'fenna@example.org', elapsedMs: 9000 })
+    expect((await bookingRows()).filter(row => row.status === 'confirmed')).toHaveLength(3)
+    // Now both are in use until 10:00, and one until 10:30.
+    const short = (await listSlots(context(null), { from: date, to: date, serviceId: tyre.id })).slots
+    expect(short.slice(0, 2)).toMatchObject([{ start: at('10:00'), left: 1 }, { start: at('10:30'), left: 2 }])
   })
 
   it('moves an appointment by its link to another time of the same length', async () => {

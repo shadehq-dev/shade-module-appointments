@@ -11,6 +11,7 @@ import {
   isShadeError,
   localParts,
   parseInput,
+  peakHeld,
   periodsOn,
   readSiteSettings,
   releaseHold,
@@ -137,11 +138,10 @@ export async function freeSlots(ctx: ServiceContext, query: { from: string, to: 
   const open: { start: Date, end: Date }[] = []
   for (let date = query.from; date <= last; date = addDays(date, 1)) open.push(...slotsOn(rules, booking, date, timeZone, query.minutes).filter(slot => slot.start.getTime() >= earliest))
   if (!open.length) return []
-  const buffer = booking.bufferMinutes * 60_000
   const held = await heldRanges(ctx, resourceOf(query.locationId), { during: { start: open[0]!.start, end: new Date(Math.max(...open.map(slot => slot.end.getTime()))) }, bufferMinutes: booking.bufferMinutes, at: now })
   return open.flatMap((slot) => {
-    const taken = held.filter(range => range.start.getTime() < slot.end.getTime() + buffer && range.end.getTime() > slot.start.getTime() - buffer).reduce((sum, range) => sum + range.quantity, 0)
-    const left = booking.capacity - taken
+    // Counted as SHADE's holds count a booking: the most places in use at one moment of the time, buffer included.
+    const left = booking.capacity - peakHeld(held, slot, booking.bufferMinutes)
     return left > 0 ? [{ start: slot.start.toISOString(), end: slot.end.toISOString(), left }] : []
   })
 }
