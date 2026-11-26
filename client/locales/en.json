@@ -1,0 +1,10 @@
+{
+  "appointments": {
+    "errors": {
+      "timeTaken": "This time is no longer free. Choose another.",
+      "cannotBook": "This time cannot be booked",
+      "fullyBooked": "This time is fully booked",
+      "timeFree": "This time is free: book it instead."
+    }
+  }
+}

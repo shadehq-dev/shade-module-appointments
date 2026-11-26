@@ -1,0 +1,10 @@
+{
+  "appointments": {
+    "errors": {
+      "timeTaken": "Deze tijd is niet meer vrij. Kies een andere.",
+      "cannotBook": "Deze tijd kan niet worden geboekt",
+      "fullyBooked": "Deze tijd is volgeboekt",
+      "timeFree": "Deze tijd is vrij: boek hem gewoon."
+    }
+  }
+}

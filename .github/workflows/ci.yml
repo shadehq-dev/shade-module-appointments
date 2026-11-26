@@ -81,4 +81,8 @@ jobs:
 
       - run: pnpm --dir plugins/appointments typecheck
 
+      - run: pnpm --dir plugins/appointments/client typecheck
+
       - run: pnpm --dir plugins/appointments test
+
+      - run: pnpm --dir plugins/appointments/client test

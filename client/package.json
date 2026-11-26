@@ -1,0 +1,38 @@
+{
+  "name": "@shadestack/appointments-client",
+  "version": "0.1.0",
+  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://docs.shadehq.dev",
+  "bugs": {
+    "url": "https://github.com/shadehq-dev/shade-plugin-appointments/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shadehq-dev/shade-plugin-appointments.git",
+    "directory": "client"
+  },
+  "description": "Booking for any frontend, without the website plugin: typed route functions and stores for the appointments plugin's visitor routes.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./locales/en.json": "./locales/en.json",
+    "./locales/nl.json": "./locales/nl.json"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@shadestack/client": "^0.1.0"
+  },
+  "devDependencies": {
+    "@shadestack/client": "workspace:*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

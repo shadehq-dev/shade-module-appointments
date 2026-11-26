@@ -36,7 +36,9 @@ pnpm exec shade-plugin sign dist/appointments-<version>.shade-plugin.json --name
 
 An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
 Anyone can build this plugin from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
-The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release.
+The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release,
+and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
+client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
 
 See *Writing a plugin* in the SHADE docs, and *Appointments* for what it does.
 
@@ -219,8 +221,22 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   `appointment-service`); `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/accounts-and-security/audit).
 - No events are emitted.
 
+- `client/`: `@shadestack/appointments-client`, booking for frontends without the website plugin (SHADE decision 0017
+  point 3): typed functions for the visitor routes (`src/routes.ts`, the JSON types in `src/types.ts`), the stores
+  `createBooking`, `createMyAppointments` and `createReminderChoice`, and the visitor error texts (`locales/`). A
+  package of its own in the workspace (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run
+  time, released with the plugin at its version (`.github/workflows/release.yml`, the workspace's
+  `pnpm release:client plugins/appointments`). It imports nothing of the plugin; its README is the contract.
+
 ### Tests
 
+- `plugins/appointments/test/contract/` (the client package against the routes): `client-routes.test.ts` (Postgres)
+  runs the client's stores and route functions on the real route handlers, served as SHADE's account API serves them
+  (the declared answer, SHADE's error bodies, 401 for nobody signed in): a booking confirmed, the waitlist of the time
+  then taken, a taken time refused with its key, a post too fast dropped by the spam check, a visitor's own
+  appointments cancelled and their reminders chosen; `client-types.test.ts` (in `pnpm typecheck`) holds the client's
+  types to `z.output` of each answer and the fields of `z.input` of each input; `client-locales.test.ts` holds its
+  error texts to the admin's. The package's own tests are in `client/test/` (`pnpm test` in `client/`).
 - `plugins/appointments/test/server/services.test.ts` (Postgres integration, batch BK1): an admin adds, changes, orders
   and removes services (a wrong length or currency refused, `ai` FORBIDDEN; one on a booking archived and put back);
   `GET /slots` gives times as long as the chosen service on the slot grid, the first service's without a choice, and
