@@ -55,16 +55,16 @@ import { announceSlot } from './sockets.ts'
 import { logEmailFailure, notifyBooked, notifyCanceled, notifyCanceledByVisitor, notifyOffered, notifyPending, notifyRescheduled, reminderMessage } from './notify.ts'
 
 /*
- * Appointments (decision 0010). Visitors book a free time on the site; the business sees the appointments in the admin
+ * Appointments (decision 0013). Visitors book a free time on the site; the business sees the appointments in the admin
  * and sets its opening hours there (SHADE's time rules, per location) and how they are booked (`server/calendar.ts`);
- * each appointment's time is a hold (SHADE's holds, decision 0055 points 7.4 and 7.5). Confirmations go out by email.
+ * each appointment's time is a hold (SHADE's holds, decision 0002 points 21.4 and 21.5). Confirmations go out by email.
  */
 
 /** Statuses of rows that are no appointment yet: a booking waiting for its confirmation, and a place on a waitlist. */
 const UNBOOKED = ['pending', 'waiting']
 
 /**
- * A booking as the service reads it: its row with the address of its contact (SHADE decision 0053 point 6), which the
+ * A booking as the service reads it: its row with the address of its contact (SHADE decision 0002 point 24), which the
  * emails go to and the admin shows.
  */
 const bookingColumns = { ...getTableColumns(appointmentsBookings), email: contactEmail(appointmentsBookings.contactId) }
@@ -155,9 +155,9 @@ const CONFIRM_LINK_MS = 24 * 60 * 60_000
 const MAX_LINK_MS = 365 * 24 * 60 * 60_000
 
 /**
- * A new link of `kind` for an appointment: SHADE's signed link (decision 0055 point 7.8), kept as a keyed hash, bound
+ * A new link of `kind` for an appointment: SHADE's signed link (decision 0002 point 21.8), kept as a keyed hash, bound
  * to this purpose and appointment and to the contact it is sent to, whose address following it proves (SHADE confirms
- * the contact, decision 0053 point 6.3). It lands on SHADE's link page, or on the frontend's links page when one is set.
+ * the contact, decision 0002 point 24.3). It lands on SHADE's link page, or on the frontend's links page when one is set.
  * Used once; a cancel or reschedule link works until the appointment starts. Null without the API's address, or for
  * an appointment that starts within a minute.
  */
@@ -319,7 +319,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   // The business requires consent (the plugin's *Require consent* setting): the site sends the text the visitor ticked,
   // which must be the business's own in one of its languages (security review S9), and that text is what is kept.
   const settings = await settingsOf(ctx)
-  // One of the business's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
+  // One of the business's own texts (SHADE's `acceptedText`, decision 0002 point 21.11): only that is accepted, and kept as proof.
   const offered = acceptedText(await consentTextsOf(ctx, settings), parsed.consent)
   const consent = settings.requireConsent ? offered : parsed.consent
   if (settings.requireConsent && !consent) {
@@ -355,7 +355,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
       startsAt: new Date(slot.start),
       endsAt: new Date(slot.end),
       name: parsed.fullName,
-      // Who booked: core's contact of the address (SHADE decision 0053 point 6), added if new, in the booking's language.
+      // Who booked: core's contact of the address (SHADE decision 0002 point 24), added if new, in the booking's language.
       contactId: await findOrAddContact(withDb(ctx, tx), { email: parsed.email, language: parsed.locale ?? null }),
       phone: parsed.phone,
       note: parsed.note,
@@ -369,7 +369,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
     // sale at a distance: no right of withdrawal.
     if (offered) await acceptTerms(withDb(ctx, tx), { terms: 'booking', text: offered, contactId: inserted!.contactId, subject: { type: 'appointment', id }, withdrawal: 'none', at: now })
     await recordAudit(tx, ctx, { action: 'appointments.book', targetType: 'appointment', targetId: id, summary: 'Received an appointment booking, waiting for its confirmation' })
-    // The confirm link, with the booking: SHADE's signed link, kept as a hash (decision 0055 point 7.8).
+    // The confirm link, with the booking: SHADE's signed link, kept as a hash (decision 0002 point 21.8).
     const confirmLink = await visitorLink(withDb(ctx, tx), 'confirm', inserted!, now)
     if (!confirmLink) throw new Error('Booking needs the API address: it makes the confirm link')
     return { row: inserted!, link: confirmLink }
@@ -385,7 +385,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
 
 /**
  * A visitor confirms their booking with the link from the email sent on booking (security review S5). **Public**: SHADE
- * checked the link's token (`link`; decision 0055 point 7.8). `look`: only says what would happen. Outcomes:
+ * checked the link's token (`link`; decision 0002 point 21.8). `look`: only says what would happen. Outcomes:
  * - `invalid`: no such appointment (in the site's language);
  * - `confirmed`: confirmed already; `canceled`: canceled since;
  * - `expired`: the link is older than an hour (`CONFIRM_WITHIN_MS`); `gone`: the time has started, or someone else
@@ -413,7 +413,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, link: OpenedLin
     confirmed = await inTransaction(ctx, async ({ db: tx }) => {
       const [current] = await tx.select(bookingColumns).from(appointmentsBookings).where(and(eq(appointmentsBookings.id, row.id), eq(appointmentsBookings.status, 'pending'))).for('update')
       if (!current) return null
-      // The link is used with the change; following it proves the address, so SHADE confirms the contact (0053 point 6.3).
+      // The link is used with the change; following it proves the address, so SHADE confirms the contact (0002 point 24.3).
       if (!await redeem(withDb(ctx, tx), link)) return null
       // Its location kept until this commits (concurrency pass A2): a removal waits, then rewrites the reminder.
       const [location] = current.locationId ? await tx.select().from(appointmentsLocations).where(eq(appointmentsLocations.id, current.locationId)).for('key share') : []
@@ -442,7 +442,7 @@ export async function confirmOwnAppointment(ctx: ServiceContext, link: OpenedLin
   return { outcome: 'done', ...shown, appointment }
 }
 
-// ─── the waitlist (SHADE's holds, decision 0055 point 7.5) ───────────────────────────────────────
+// ─── the waitlist (SHADE's holds, decision 0002 point 21.5) ───────────────────────────────────────
 
 /**
  * A visitor asks for a time that is full: they wait in line for it. **Public**, protected as `book` is (the spam check,
@@ -743,7 +743,7 @@ export async function listAppointments(ctx: ServiceContext, options: { all?: boo
 const CONTACT_APPOINTMENTS = 20
 
 /**
- * A contact's appointments for its panel on SHADE's People screen (SHADE decision 0053 point 6.5), latest first (the
+ * A contact's appointments for its panel on SHADE's People screen (SHADE decision 0002 point 24.5), latest first (the
  * latest 20): when, where and their status, never the pending ones, with how many there are. Permission
  * `appointments.read`; an id that is no contact's has none.
  */
@@ -850,7 +850,7 @@ export async function deleteLocation(ctx: ServiceContext, id: string): Promise<v
   if (affected.length) await replanReminders(ctx, affected)
 }
 
-// ─── hosts and booking managers on the site (SHADE decision 0011) ────────────────────────────────────────
+// ─── hosts and booking managers on the site (SHADE decision 0009) ────────────────────────────────────────
 
 /**
  * The locations where the account is host or a manager, with what they may do there: from their roles, which SHADE
@@ -901,10 +901,10 @@ export async function changeHost(ctx: ServiceContext, account: PluginAccount | u
   return assignAccountRole(ctx, account, { account: { email: change.email }, role: 'host', scope: change.locationId, ...(change.take ? { take: true } : {}) })
 }
 
-// ─── a visitor's own appointments, signed in on the site (SHADE decision 0011) ────────────────────────────────────
+// ─── a visitor's own appointments, signed in on the site (SHADE decision 0009) ────────────────────────────────────
 
 /**
- * The appointments booked with the account's address or by a contact linked to their account (SHADE decision 0053 point 6):
+ * The appointments booked with the account's address or by a contact linked to their account (SHADE decision 0002 point 24):
  * an account's address is verified, as a booking's is by its confirm link, so they are the account's whether booked signed
  * in or as a guest. Without an account it throws UNAUTHORIZED instead of matching every row.
  */

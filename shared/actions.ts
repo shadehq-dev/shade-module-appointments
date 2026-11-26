@@ -1,4 +1,4 @@
-/** The plugin's permission names, each with its classes (decision 0050; none of them has any), registered at runtime by the loader (manifest `permissions`). */
+/** The plugin's permission names, each with its classes (decision 0010; none of them has any), registered at runtime by the loader (manifest `permissions`). */
 export const APPOINTMENTS_ACTIONS = {
   'appointments.read': [],
   'appointments.manage': [],

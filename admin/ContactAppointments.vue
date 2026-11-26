@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A contact's appointments on SHADE's People screen (SHADE decision 0053 point 6.5): the latest ones (when, where,
+ * A contact's appointments on SHADE's People screen (SHADE decision 0002 point 24.5): the latest ones (when, where,
  * booked or cancelled), how many there are, and the way to the appointments. Read through the plugin's own route,
  * with the team member's rights (`appointments.read`).
  */

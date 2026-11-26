@@ -3,9 +3,9 @@ import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, li
 import type { StarterExpression, StarterValue, StyleDeclarations } from '@shadestack/plugin-website/sdk'
 
 /*
- * The starter components this plugin gives the website editor (SHADE decisions 0009 and 0013): Booking and Host, the
+ * The starter components this plugin gives the website editor (SHADE decisions 0012 and 0012): Booking and Host, the
  * old booking and host blocks rebuilt from elements (Dimitri, 28 and 29 October 2026), and My appointments for the
- * account page (14 November 2026), and Free times, live, which listens to the plugin's socket (decision 0011 point 21.6). The website plugin lists them
+ * account page (14 November 2026), and Free times, live, which listens to the plugin's socket (decision 0014 point 15.6). The website plugin lists them
  * on its Components screen; an admin adds one to the library, where it is an ordinary component. They are data: the
  * website plugin checks them as any component when added. Their texts are keys in the plugin's locale files (`t('starters.…')`), and
  * they style themselves with the theme's variables, so they look right on any theme.

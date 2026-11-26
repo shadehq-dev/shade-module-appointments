@@ -3,7 +3,7 @@
 # Appointments
 
 A SHADE plugin (`appointments`): visitors book a free time on the website, the business keeps its opening hours and
-sees the bookings in the admin, with confirmation emails. Built on SHADE's time rules and holds (decision 0055). It uses
+sees the bookings in the admin, with confirmation emails. Built on SHADE's time rules and holds (decision 0002). It uses
 SHADE only through `@shadestack/plugin-sdk`, and works with SHADE `^0.1.0`.
 
 ## Working on it
@@ -57,14 +57,14 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `plugin.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, adminPlaces, subscribe }`, with `accounts`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
-    and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0053
-    point 6, `contactReference`, migration `0001_contacts.sql`), found or added on booking; the confirm link confirms
+    and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0002
+    point 24, `contactReference`, migration `0001_contacts.sql`), found or added on booking; the confirm link confirms
     the contact (`confirmContact`); a signed-in account's own are `ownedByContact`. The People screen's panel
     `appointments` (`admin/ContactAppointments.vue`, `GET /api/plugins/appointments/contacts/:id/appointments`,
     `appointments.read`) lists a contact's latest 20. Guests book with account
     accounts off; the host routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `accounts` is on, which SHADE's route
     controller checks before the handler runs. SHADE's time rules and holds are business parts: no capability.
-  - `server/calendar.ts` (batch E1, decision 0055 point 8: what SHADE's calendars did): the opening hours are SHADE's
+  - `server/calendar.ts` (batch E1, decision 0002 point 22: what SHADE's calendars did): the opening hours are SHADE's
     time rules, the business's (`default`) and a location's own (`location:<id>`), which falls back to the business's
     (`rulesFor`); the booking rules (`BookingRules`: slot length, places, buffer, notice, days ahead) are the table
     `appointments_calendar`, one row per location with the same fallback (`calendarOf(ctx, locationId)`,
@@ -91,7 +91,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `ServiceInput`, `ServiceChange`, `MoveServiceInput`, `MoneyAmount`, `BookInput` (`fullName`, `serviceId`,
     `locationId`: a form's controls can't be called `name` or `location`), `SlotsQuery` (`serviceId`), `ListAppointmentsQuery`,
     `HostMemberInput` (`locationId`), `HostCancelInput`, `MyCancelInput`, `HostLocation`, and what the routes the
-    starters call say they answer (SHADE decision 0014): `SlotsAnswer`, `HostLocationsAnswer`, `HostAppointmentsAnswer`,
+    starters call say they answer (SHADE decision 0015): `SlotsAnswer`, `HostLocationsAnswer`, `HostAppointmentsAnswer`,
     `MyAppointmentsAnswer`.
   - `server/sockets.ts`: the public socket `/slots/live` (`slotsSocket`, topic `slots`, one message type `refresh`, answered `refreshed`) and
     `announceSlot`, which tells its listeners a time was taken or freed (from confirming and both ways of cancelling, within their
@@ -99,20 +99,20 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     Tests: `test/server/sockets.test.ts`, `test/server/service.test.ts`.
   - `server/starters.ts`: the Booking, Host, My appointments and Free times, live starter components as data (`STARTERS`,
     `appointments-booking`, `appointments-host`, `appointments-my-appointments`, for the account page, and `appointments-free-times`, which listens to the socket), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
-    0009): client islands that call the routes below and keep what they answer, their texts keys in `locales/` (`t('starters.…')`), their
+    0012): client islands that call the routes below and keep what they answer, their texts keys in `locales/` (`t('starters.…')`), their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
     written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional
     peer it bundles: without the website plugin installed the starters are simply not registered, and bookings still
-    work; SHADE decision 0013 point 13) and checked in `test/server/starters.test.ts` with its `checkComponent`
+    work; SHADE decision website:0001 point 13) and checked in `test/server/starters.test.ts` with its `checkComponent`
     (`@shadestack/plugin-website/sdk/testing`).
-  - `plugin.ts` also declares account roles in `accounts.roles` (SHADE decision 0011): `host` per `locations` (can
+  - `plugin.ts` also declares account roles in `accounts.roles` (SHADE decision 0009): `host` per `locations` (can
     `bookings.read`, `bookings.manage`) and `manager` (includes `host`, can `host.assign`, can give `host`).
   - Confirm by email (security review S5): `book` stores a booking from the site as `pending` (no hold,
     `hold_id` empty; refused with CONFLICT `appointments.errors.timeTaken` when the time is not free now) and
     emails the visitor a confirm link (`notifyPending`: when, the site's name and the link, nothing the visitor typed).
-    The link is SHADE's signed link (decision 0055 point 7.8, batch EB3): `issueLink` with the purpose
+    The link is SHADE's signed link (decision 0002 point 21.8, batch EB3): `issueLink` with the purpose
     `appointment-confirm`, the appointment as its subject, the contact it is sent to, one use and a day's life; SHADE
-    keeps only its keyed hash, checks it, and following it confirms the contact (decision 0053 point 6.3).
+    keeps only its keyed hash, checks it, and following it confirms the contact (decision 0002 point 24.3).
     `confirmOwnAppointment` gets what SHADE opened (`OpenedLink`: the appointment's id, the uses left, `use`), then
     takes the time with `takeSlot` (the holds' lock) and confirms, audits (`appointments.confirm`) and plans the reminder in one transaction, holding the
     location (`for key share`, concurrency pass A2); then the visitor's confirmation with the cancel link and the
@@ -130,7 +130,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     and plans the reminder again in one transaction, audited `appointments.reschedule-own`; then the visitor gets the
     confirmation of the new time with new links and the `.ics` (the same UID, a higher SEQUENCE: seconds since 2026),
     and the business hears what moved where (`notifyRescheduled`).
-  - The waitlist (batch E1, SHADE's holds, decision 0055 point 7.5): `POST /api/v1/account/appointments/waitlist`
+  - The waitlist (batch E1, SHADE's holds, decision 0002 point 21.5): `POST /api/v1/account/appointments/waitlist`
     (`joinWaitlist`, the booking form's fields, protected as booking is) puts a visitor in line for a time of the
     location that is full (CONFLICT `appointments.errors.timeFree` when it is free): a `waiting` row with its claim
     (`claim_id`, holder `contact:<id>`), nothing emailed. When room comes free, SHADE's `holds.hold.freed` reaches the
@@ -159,7 +159,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     is the appointment's id; times in UTC, so no VTIMEZONE; text escaped, lines folded at 75 octets, CRLF. Only when,
     where (the site's name and the location's) and the business as organiser (the first recipient), never the
     visitor's name, note or cancel link. `calendarAttachment` in `notify.ts` makes it an email attachment.
-  - The visitor's confirmation is an email an admin may edit (`server/email-templates.ts`, manifest `emailTemplates`, SHADE decision 0010 point 32: `appointments.booking-confirmation`, English and Dutch); `notifyBooked` writes it with `composePluginEmail` and always attaches the `.ics` (the cancel paragraph is filled in as text).
+  - The visitor's confirmation is an email an admin may edit (`server/email-templates.ts`, manifest `emailTemplates`, SHADE decision 0013 point 25: `appointments.booking-confirmation`, English and Dutch); `notifyBooked` writes it with `composePluginEmail` and always attaches the `.ics` (the cancel paragraph is filled in as text).
   - Reminders: `confirmOwnAppointment` plans one with SHADE's `notify` in the confirmation's transaction (key `reminder:<appointment id>`,
     at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
@@ -167,7 +167,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     back; one whose new time has passed goes at once; one already sent is never sent again): after `reminderHours`
     changed (the event `plugins.plugin.settings-changed`, heard in `on` with the `subscribe` capability) and after a location was removed (its appointments' reminders no
     longer name it; locations cannot be renamed). Capability `notify: { methods: ['email'] }`
-    (Notify). SHADE decides a reminder's notification methods when it goes (decision 0049 point 9.6): the ones the visitor chose
+    (Notify). SHADE decides a reminder's notification methods when it goes (decision 0002 point 9.6): the ones the visitor chose
     on their account, email while they chose nothing, falling back to email when a chosen one can't take it. A
     signed-in visitor sees and chooses them through `/my/reminders` (`notifyChoices`, `chooseNotificationMethods`: only
     their own, among the notification methods this plugin declares; email is the only one so far).
@@ -222,7 +222,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   `appointment-service`); `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/accounts-and-security/audit).
 - No events are emitted.
 
-- `client/`: `@shadestack/appointments-client`, booking for frontends without the website plugin (SHADE decision 0017
+- `client/`: `@shadestack/appointments-client`, booking for frontends without the website plugin (SHADE decision 0016
   point 3): typed functions for the visitor routes (`src/routes.ts`, the JSON types in `src/types.ts`), the stores
   `createBooking`, `createMyAppointments` and `createReminderChoice`, and the visitor error texts (`locales/`). A
   package of its own in the workspace (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run
@@ -250,7 +250,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
   planned reminders when their hours change…" (moved with the hours through `plugins.plugin.settings-changed`, which SHADE delivers on its worker as the
-  plugin itself (SHADE decision 0051; the test runs it with `runQueuedJobs`), needing no grant of its own;
+  plugin itself (SHADE decision 0014; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/service.test.ts`: "lets a signed-in visitor choose their reminders' notification methods, only their
   own, and the reminder goes through them" (email chosen while nothing is, a notification method not offered and someone else's
@@ -315,7 +315,7 @@ Facts the guide used to give, kept here for developers.
   `website` field, or a form submitted less than 3 seconds after the page loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
   after the rate limit; with *Require consent* on it is refused without consent or with a text that is none of the setting
   `consentTexts` (per language; `DEFAULT_CONSENT_TEXTS` when empty, checked with SHADE's `acceptedText`), and the
-  business's text is what is kept, with SHADE's proof of it (`acceptTerms`, decision 0055 point 7.11: terms `booking`,
+  business's text is what is kept, with SHADE's proof of it (`acceptTerms`, decision 0002 point 21.11: terms `booking`,
   the appointment, no right of withdrawal) (VALIDATION
   on `consent`; security review S9), with locations without a
   known location (VALIDATION on `locationId`).

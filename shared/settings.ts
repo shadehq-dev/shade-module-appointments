@@ -27,7 +27,7 @@ export const SETTINGS_FIELDS = [
   },
   // When the visitor's reminder goes (Dimitri, 31 October 2026): a day before by default; 0 sends none.
   { kind: 'number', name: 'reminderHours', label: 'appointments.settings.reminderHours', help: 'appointments.settings.reminderHoursHelp', min: 0, max: 168, defaultValue: 24 },
-  // How long a time that came free is held for the first on its waitlist (SHADE's holds, decision 0055 point 7.5).
+  // How long a time that came free is held for the first on its waitlist (SHADE's holds, decision 0002 point 21.5).
   { kind: 'number', name: 'offerMinutes', label: 'appointments.settings.offerMinutes', help: 'appointments.settings.offerMinutesHelp', min: 5, max: 1440, defaultValue: 30 }
 ] as const satisfies readonly FieldDescriptor[]
 

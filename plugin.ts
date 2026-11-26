@@ -15,8 +15,8 @@ export * from './shared/schema.ts'
 
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
- * bookings in the admin. The first plugin on core's calendars (decision 0010); confirmations by email. A
- * business with locations has hosts and booking managers on the site (SHADE decision 0011): host see and cancel the
+ * bookings in the admin. The first plugin on core's calendars (decision 0013); confirmations by email. A
+ * business with locations has hosts and booking managers on the site (SHADE decision 0014): host see and cancel the
  * appointments of their location, booking managers also give and take the host role there.
  */
 export default definePlugin({
@@ -25,15 +25,15 @@ export default definePlugin({
   shade: '^0.1.0',
   description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
 
-  // What it may do (SHADE decision 0008): its public and account routes, booking confirmations by email, the bookings'
+  // What it may do (SHADE decision 0011): its public and account routes, booking confirmations by email, the bookings'
   // personal data, and, optional, its account roles and routes (hosts and booking managers per location, signed in on the site).
   // Guests book without an account, so it works with accounts' accounts off; its host routes and a visitor's own
   // appointments (`/my/*`) answer only while the accounts capability is on. Email is set up before it can be switched on.
-  // Booking reminders go through SHADE's notify, by email (decision 0010 point 25; Dimitri, 31 October 2026); it hears
+  // Booking reminders go through SHADE's notify, by email (decision 0013 point 20; Dimitri, 31 October 2026); it hears
   // its own settings saved, to move them (subscribe).
   capabilities: { http: {}, email: {}, notify: { methods: ['email'] }, accounts: { need: 'optional' }, personalData: {}, adminPlaces: {}, subscribe: {}, realtime: { need: 'optional' } },
 
-  // Free times that change while a visitor looks (SHADE decision 0011 point 21.6): the Free times starter listens here.
+  // Free times that change while a visitor looks (SHADE decision 0014 point 15.6): the Free times starter listens here.
   realtime: { sockets: [slotsSocket] },
 
   settings: { fields: SETTINGS_FIELDS },
@@ -43,11 +43,11 @@ export default definePlugin({
     migrationsFolder: 'migrations'
   },
 
-  // The emails admins may edit on SHADE's Messages screen (decision 0010 point 32): the booking confirmation.
+  // The emails admins may edit on SHADE's Messages screen (decision 0013 point 25): the booking confirmation.
   emailTemplates: EMAIL_TEMPLATES,
 
   server: { routes },
-  // The visitor's confirm, cancel and reschedule links: SHADE's signed links, with this plugin's words (decision 0055 point 7.8).
+  // The visitor's confirm, cancel and reschedule links: SHADE's signed links, with this plugin's words (decision 0002 point 21.8).
   links: { purposes: LINK_PURPOSES },
 
   // A changed reminder time moves the reminders still waiting (0 calls them off).
@@ -62,13 +62,13 @@ export default definePlugin({
     }
   },
 
-  // The Booking and Host starters it gives the website editor (SHADE decision 0009): only while the website plugin is
+  // The Booking and Host starters it gives the website editor (SHADE decision 0012): only while the website plugin is
   // installed and on, and never a requirement; a site on another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
 
-  // Account roles (SHADE decision 0011): every signed-in customer is one by default, and sees and cancels their own
+  // Account roles (SHADE decision 0014): every signed-in customer is one by default, and sees and cancels their own
   // appointments; hosts and booking managers are given per location by an admin on the account's screen, and a manager gives
-  // and takes host in their own location (`accounts.roles.give`, SHADE decision 0050).
+  // and takes host in their own location (`accounts.roles.give`, SHADE decision 0010).
   accounts: {
     roles: {
       customer: { default: true, can: ['bookings.own'] },
@@ -86,7 +86,7 @@ export default definePlugin({
       // The badge: confirmed appointments today and tomorrow (decision 1 of section 5).
       { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read', badge: '/appointments/soon-count' }
     ],
-    // Who booked what, on SHADE's People screen (SHADE decision 0053 point 6.5).
+    // Who booked what, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [
       { id: 'appointments', label: 'appointments.contactPanel.title', file: 'admin/ContactAppointments.vue', requires: 'appointments.read' }
     ],
@@ -106,7 +106,7 @@ export default definePlugin({
     }
   },
 
-  // Switching off with appointments in the next day would leave visitors without word (decision 0007).
+  // Switching off with appointments in the next day would leave visitors without word (decision 0011).
   guards: async (ctx) => {
     const soon = await upcomingCount(ctx, 24)
     if (soon) return [{ level: 'block', message: `${soon} appointment(s) in the next 24 hours. Cancel them or wait until they have passed.` }]
@@ -114,7 +114,7 @@ export default definePlugin({
     return later ? [{ level: 'warn', message: `${later} upcoming appointment(s) are kept, but visitors can no longer book.` }] : []
   },
 
-  // Counted from the end of the appointment, so an appointment is never deleted before it took place (decision 0018).
+  // Counted from the end of the appointment, so an appointment is never deleted before it took place (decision 0017).
   // A booking the visitor did not confirm within the hour goes at the job's next run (security review S5).
   retention: [
     {
@@ -132,7 +132,7 @@ export default definePlugin({
     }
   ],
 
-  // What a person can ask to see or have deleted (decision 0018), by their contacts (SHADE decision 0053 point 6).
+  // What a person can ask to see or have deleted (decision 0017), by their contacts (SHADE decision 0002 point 24).
   // Upcoming appointments free their time first.
   personalData: [
     {

@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /**
- * The business's locations (decision 0011's scope): hosts and booking managers on the site are given their groups for one of
+ * The business's locations (decision 0009's scope): hosts and booking managers on the site are given their groups for one of
  * them, and see and manage that location's appointments. Without locations every appointment is the business's.
  */
 export const appointmentsLocations = pgTable('appointments_locations', {
@@ -13,8 +13,8 @@ export const appointmentsLocations = pgTable('appointments_locations', {
 })
 
 /**
- * How appointments are booked within the opening hours (`BookingRules`; moved from SHADE's calendars, decision 0055
- * point 8): the business's (`default`) and a location's own (`location:<id>`), one row per location.
+ * How appointments are booked within the opening hours (`BookingRules`; moved from SHADE's calendars, decision 0002
+ * point 22): the business's (`default`) and a location's own (`location:<id>`), one row per location.
  */
 export const appointmentsCalendar = pgTable('appointments_calendar', {
   key: text('key').primaryKey(),
@@ -53,7 +53,7 @@ export const appointmentsServices = pgTable('appointments_services', {
 ])
 
 /**
- * Appointments: who booked and why. The time itself is a hold on SHADE's holds (`hold_id`, decision 0055 point 7.5),
+ * Appointments: who booked and why. The time itself is a hold on SHADE's holds (`hold_id`, decision 0002 point 21.5),
  * which keeps times from being overbooked.
  */
 export const appointmentsBookings = pgTable('appointments_bookings', {
@@ -73,7 +73,7 @@ export const appointmentsBookings = pgTable('appointments_bookings', {
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   name: text('name').notNull(),
   /**
-   * Who booked: core's contact of the address given (SHADE decision 0053 point 6), never a bare address. Its confirm
+   * Who booked: core's contact of the address given (SHADE decision 0002 point 24), never a bare address. Its confirm
    * link proves the address and confirms the contact.
    */
   contactId: contactReference('contact_id').notNull(),

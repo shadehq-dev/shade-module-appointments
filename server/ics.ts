@@ -2,7 +2,7 @@
  * An appointment as an iCalendar file (RFC 5545), sent with the confirmation and the cancellation (BK5), so the time
  * lands in the visitor's own calendar and leaves it again. Written by hand: one event, nothing a library would add.
  * - UID: the appointment's id, a random UUID (RFC 7986 section 5.3), so the cancellation finds the same event.
- * - Times in UTC: the calendar shows them in the visitor's own time zone, and the site's (decision 0018 point 5) needs
+ * - Times in UTC: the calendar shows them in the visitor's own time zone, and the site's (decision 0017 point 5) needs
  *   no VTIMEZONE.
  * - Only what the visitor needs: when, where and with whom. Never their name, note or the cancel link: a calendar is
  *   often shared with others or synced to a cloud.

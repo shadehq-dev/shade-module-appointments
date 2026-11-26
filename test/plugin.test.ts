@@ -8,7 +8,7 @@ describe('appointments manifest', () => {
     expect(() => validatePlugin(appointments)).not.toThrow()
   })
 
-  it('makes every signed-in account a customer, who sees and cancels only their own appointments (SHADE decision 0011)', () => {
+  it('makes every signed-in account a customer, who sees and cancels only their own appointments (SHADE decision 0009)', () => {
     expect(appointments.accounts?.roles?.customer).toEqual({ default: true, can: ['bookings.own'] })
     const own = (appointments.server?.routes ?? []).filter(route => route.path.startsWith('/my/'))
     expect(own.map(route => [route.method, route.path, route.auth])).toEqual([

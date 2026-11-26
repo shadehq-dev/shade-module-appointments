@@ -35,7 +35,7 @@ async function sendInLanguages(ctx: ServiceContext, recipients: readonly string[
   for (const { language, to } of await languageGroups(ctx.db, recipients)) await sendEmail(ctx, { ...compose(await messages(ctx, language)), to })
 }
 
-/** The visitor's own links to change the appointment, when there are (SHADE's signed links, decision 0055 point 7.8). */
+/** The visitor's own links to change the appointment, when there are (SHADE's signed links, decision 0002 point 21.8). */
 export interface ChangeLinks { cancelUrl?: string, rescheduleUrl?: string }
 
 /**
@@ -151,7 +151,7 @@ export async function notifyBooked(
   context: { siteName: string, recipients: string[], timeZone: string } & ChangeLinks
 ): Promise<void> {
   await sendConfirmation(ctx, appointment, context)
-  // The business's notification, in each recipient's own language (decision 0018).
+  // The business's notification, in each recipient's own language (decision 0017).
   await sendInLanguages(ctx, context.recipients, (m) => {
     const businessWhen = whenOf(appointment, context.timeZone, m.language)
     const service = serviceLine(m, appointment)

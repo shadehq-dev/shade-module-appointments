@@ -5,7 +5,7 @@ import { acceptOwnOffer, cancelOwnAppointment, confirmOwnAppointment, PURPOSES, 
 
 /*
  * What a visitor's links show and do (the confirm link in the email sent on booking, the cancel and reschedule links in
- * the confirmation and the reminder): the purposes of the manifest part `links` (decision 0055 point 7.8). SHADE checks
+ * the confirmation and the reminder): the purposes of the manifest part `links` (decision 0002 point 21.8). SHADE checks
  * the token and shows the answer, on its own link page or the frontend's; this plugin gives the words as data. While a
  * link works, the page asks first and its one button posts back, so a mail scanner opening it changes nothing. In the
  * language booked in; nothing the visitor typed is shown.

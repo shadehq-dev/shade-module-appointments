@@ -24,7 +24,7 @@ import { BookingRules, SaveOpeningHoursInput, type TimeSlot } from '../shared/sc
 import { appointmentsCalendar } from './appointments.sql.ts'
 
 /*
- * The plugin's calendar (decision 0055 point 8: what SHADE's calendars did for it, built on the business layer):
+ * The plugin's calendar (decision 0002 point 22: what SHADE's calendars did for it, built on the business layer):
  * - when it is open: SHADE's time rules, the business's (`default`), and a location's own where it has them
  *   (`location:<id>`, the business's otherwise);
  * - how it is booked: the booking rules (`appointments_calendar`), the business's (`default`) and a location's own,
@@ -144,7 +144,7 @@ export interface SlotsBetween {
 
 /**
  * The bookable times between two local dates, as `freeSlots` counts them, split in two: `free`, with how many more fit,
- * and `full`, where none does (a waitlist's times: SHADE's holds, decision 0055 point 7.5). Earliest first.
+ * and `full`, where none does (a waitlist's times: SHADE's holds, decision 0002 point 21.5). Earliest first.
  */
 export async function bookableTimes(ctx: ServiceContext, query: SlotsBetween, now = new Date()): Promise<{ free: TimeSlot[], full: { start: string, end: string }[] }> {
   const [{ booking, timeZone }, rules] = await Promise.all([calendarOf(ctx, query.locationId), rulesFor(ctx, query.locationId)])

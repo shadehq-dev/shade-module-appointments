@@ -2,7 +2,7 @@ import type { ServiceContext } from '@shadestack/plugin-sdk/server'
 import { describe, expect, it, vi } from 'vitest'
 import { announceSlot, slotsSocket, SLOTS_TOPIC } from '../../server/sockets.ts'
 
-describe('the live free times socket (decision 0011 point 21.6)', () => {
+describe('the live free times socket (decision 0014 point 15.6)', () => {
   it('is public with a rate limit, listens to one topic and takes only a refresh, answered on that connection', async () => {
     expect(slotsSocket).toMatchObject({ path: '/slots/live', auth: 'public', rateLimit: { key: 'ip' } })
     expect(Object.keys(slotsSocket.messages)).toEqual(['refresh'])

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import appointments from '../../plugin.ts'
-// Pages are the website plugin's (decision 0013): loaded beside this one.
+// Pages are the website plugin's (decision 0012): loaded beside this one.
 import website from '@shadestack/plugin-website'
 import { websiteCollections } from '@shadestack/plugin-website/collections'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
@@ -58,7 +58,7 @@ describe('turning a plugin off: appointments', () => {
     await submission()
     const exported = await exportPluginData(admin(), 'appointments')
     expect(exported.rows).toBe(1)
-    // The address is core's contact's (SHADE decision 0053 point 6): the plugin's rows refer to it.
+    // The address is core's contact's (SHADE decision 0002 point 24): the plugin's rows refer to it.
     expect(exported.data).toMatchObject({ plugin: 'appointments', tables: { appointments_bookings: [{ name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }) }] } })
 
     await setPluginEnabled(admin(), 'appointments', { enabled: true })
@@ -80,7 +80,7 @@ describe('turning a plugin off: appointments', () => {
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
   })
 
-  it('takes its account roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0011)', async () => {
+  it('takes its account roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0009)', async () => {
     const [mia] = await test.db.insert(tables.accounts).values({ email: 'mia@example.org', name: 'Mia' }).returning()
     await test.db.insert(tables.accountLogins).values({ id: mia!.id, email: mia!.email, name: mia!.name, emailVerified: true })
     const [voorbeeld] = await test.db.insert(appointmentsLocations).values({ name: 'Voorbeeld' }).returning()

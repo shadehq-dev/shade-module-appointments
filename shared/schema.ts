@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { ConsentText, GivenConsent, Id, SpamCheckFields, TimeRules, Timestamp } from '@shadestack/plugin-sdk/shared'
 
 /**
- * How appointments are booked within the opening hours (moved from SHADE's calendars, decision 0055 point 8): how long
+ * How appointments are booked within the opening hours (moved from SHADE's calendars, decision 0002 point 22): how long
  * one is, how many fit at once, the time kept free around each, how soon and how far ahead.
  */
 export const BookingRules = z.object({
@@ -53,7 +53,7 @@ export const SaveOpeningHoursInput = z.object({
   booking: BookingRules.extend({ baseUpdatedAt: BaseUpdatedAt })
 })
 
-/** A location of the business: the scope of the host and manager roles (SHADE decision 0011). */
+/** A location of the business: the scope of the host and manager roles (SHADE decision 0009). */
 export const Location = z.object({
   id: Id,
   name: z.string()
@@ -66,7 +66,7 @@ export const LocationInput = z.object({
 }).strict()
 
 /**
- * A money amount (SHADE's `Money`, decision 0055 point 7.2): whole minor units (cents) and the ISO 4217 currency, never
+ * A money amount (SHADE's `Money`, decision 0002 point 21.2): whole minor units (cents) and the ISO 4217 currency, never
  * a float. Prices include VAT.
  */
 export const MoneyAmount = z.object({ amount: z.number().int().min(0).max(100_000_000), currency: z.string().regex(/^[A-Z]{3}$/) })
@@ -171,7 +171,7 @@ export const ListAppointmentsQuery = z.object({
 })
 
 /**
- * What a manager on the site sends to give or take the host role of one of their locations (SHADE decision 0011): the
+ * What a manager on the site sends to give or take the host role of one of their locations (SHADE decision 0009): the
  * person's account by email address. Core checks that they may.
  */
 export const HostMemberInput = z.object({
@@ -181,7 +181,7 @@ export const HostMemberInput = z.object({
 })
 
 /**
- * What `GET /slots` answers (SHADE decision 0014): the free times grouped per day (the business's days), each day and
+ * What `GET /slots` answers (SHADE decision 0015): the free times grouped per day (the business's days), each day and
  * time as ISO text a page writes in its own language; whether there are earlier or later days to page to; the
  * locations to choose from, and whether the visitor must agree to how their details are used. Also, for other
  * frontends, the time zone, the dates asked and the last bookable one, and the free times in one list.
@@ -196,7 +196,7 @@ export const SlotsAnswer = z.object({
   days: z.array(z.object({ id: z.string(), date: z.iso.date(), times: z.array(z.object({ id: z.string(), start: z.iso.datetime({ offset: true }) })) })),
   /**
    * The bookable times that are full, earliest first, each with its day: what `POST /waitlist` takes (SHADE's holds,
-   * decision 0055 point 7.5). Apart from `days`, which has the free times only.
+   * decision 0002 point 21.5). Apart from `days`, which has the free times only.
    */
   full: z.array(z.object({ id: z.string(), date: z.iso.date(), start: z.iso.datetime({ offset: true }), end: z.iso.datetime({ offset: true }) })),
   earlier: z.boolean(),
@@ -258,7 +258,7 @@ export const MyAppointmentsAnswer = z.object({
 export const MyCancelInput = z.object({ id: Id })
 
 /**
- * What `GET /my/reminders` answers a page (SHADE decision 0049 point 9.6): the notification methods this plugin's reminders can
+ * What `GET /my/reminders` answers a page (SHADE decision 0002 point 9.6): the notification methods this plugin's reminders can
  * reach the signed-in visitor through, whether they chose each, and whether it works now (one that doesn't falls back
  * to email). Email is the only one so far.
  */

@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { reportError, sendRealtimeMessage, toIso, type PluginSocket, type ServiceContext } from '@shadestack/plugin-sdk/server'
 
 /*
- * Live free times (SHADE decision 0011 point 21.6): a public socket the website's Free times island (and any other
+ * Live free times (SHADE decision 0014 point 15.6): a public socket the website's Free times island (and any other
  * frontend) listens to while a visitor looks at the free times. When a time is taken or comes free, everyone listening
  * hears `slot` with its start and whether it is free; the island then reads the times again, so what it shows is always
  * what `GET /slots` says. A visitor may send `refresh` and hears `refreshed` back: the same, on request.
@@ -31,7 +31,7 @@ export const ANNOUNCE_SCOPE = 'live free times'
  * never stops a booking or a cancellation. Within a transaction (`withDb`) it goes out once that commits.
  *
  * Not silently, though: a failure is recorded in SHADE's error log as the plugin's warning (`reportError`, scope
- * `live free times`, level `warning`, SHADE decision 0019 point 2): the booking went on, so it never makes the plugin
+ * `live free times`, level `warning`, SHADE decision 0018 point 2): the booking went on, so it never makes the plugin
  * unhealthy or alerts, but an admin sees live updates failing in Errors and on the Plugins page's health card. Repeats
  * are one group, counted (the error log groups by where it came from), never a row each. Within a transaction the
  * record is part of it, so a booking that rolls back records nothing. A failure after the commit (Redis away when it

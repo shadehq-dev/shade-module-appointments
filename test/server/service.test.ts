@@ -91,7 +91,7 @@ describe('appointments', () => {
     await refreshPluginSwitch(test.db)
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
   const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => test.ctx(role)
 
   /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
@@ -103,7 +103,7 @@ describe('appointments', () => {
     await updateOpeningHours(context(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   }
 
-  // A booking's address is its contact's (SHADE decision 0053 point 6).
+  // A booking's address is its contact's (SHADE decision 0002 point 24).
   const bookingEmail = contactEmail(appointmentsBookings.contactId)
   const bookingRows = () => test.db.select({ ...getTableColumns(appointmentsBookings), email: bookingEmail }).from(appointmentsBookings)
   const firstSlot = async () => (await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!
@@ -122,7 +122,7 @@ describe('appointments', () => {
   }
 
   /**
-   * A visitor's link in a message (SHADE's signed link, decision 0055 point 7.8): on SHADE's link page, as the test
+   * A visitor's link in a message (SHADE's signed link, decision 0002 point 21.8): on SHADE's link page, as the test
    * instance has no frontend with a links page.
    */
   function linkIn(text: string, kind: 'confirm' | 'cancel' | 'reschedule' | 'accept'): string {
@@ -146,7 +146,7 @@ describe('appointments', () => {
     expect(logged[0]!.message).toMatch(/^Live free times could not be announced, the booking is kept: /)
   })
 
-  it('sends the booking confirmation in the wording an admin edited on the Messages screen, still with the .ics (SHADE decision 0010 point 32)', async () => {
+  it('sends the booking confirmation in the wording an admin edited on the Messages screen, still with the .ics (SHADE decision 0013 point 25)', async () => {
     await test.db.insert(tables.emailTemplates).values({ template: 'appointments.booking-confirmation', language: 'en', subject: 'See you at {siteName}', body: 'Hi {name}, you are booked:\n\n{when}\n\n{cancel}' })
     try {
       await open()
@@ -215,7 +215,7 @@ describe('appointments', () => {
     expect(await openLink(visitor, confirm.replace(/token=[\w-]+/, 'token=wrong'))).toMatchObject({ status: 'invalid' })
     expect(await openLink(visitor, confirm.replace('appointment-confirm', 'appointment-cancel'))).toMatchObject({ status: 'invalid' })
     expect(await openLink(visitor, confirm)).toMatchObject({ status: 'open', language: 'nl', title: 'Afspraak bevestigen', action: { button: 'Afspraak bevestigen' } })
-    // Booking proves nothing about the address; following the link does, and SHADE confirms its contact (decision 0053).
+    // Booking proves nothing about the address; following the link does, and SHADE confirms its contact (decision 0002).
     const contactOf = async () => (await test.db.select().from(tables.contacts).where(eq(tables.contacts.id, stored!.contactId)))[0]!
     expect((await contactOf()).confirmedAt).toBeNull()
     sent = []
@@ -237,7 +237,7 @@ describe('appointments', () => {
     expect(sent).toEqual([])
   })
 
-  it('puts a visitor in line for a full time, offers it by email when it comes free, and books it when they accept (SHADE\'s holds, decision 0055 point 7.5)', async () => {
+  it('puts a visitor in line for a full time, offers it by email when it comes free, and books it when they accept (SHADE\'s holds, decision 0002 point 21.5)', async () => {
     await open()
     const slot = await firstSlot()
     await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
@@ -330,7 +330,7 @@ describe('appointments', () => {
     expect((await bookingRows()).map(row => row.email)).toEqual(['bob@example.org'])
   })
 
-  it('takes guest bookings with accounts off: its accounts capability is optional, and off (SHADE decision 0008)', async () => {
+  it('takes guest bookings with accounts off: its accounts capability is optional, and off (SHADE decision 0011)', async () => {
     expect(appointments.capabilities?.accounts).toEqual({ need: 'optional' })
     // Switched on although accounts are off: only email has to be set up.
     await open()
@@ -339,7 +339,7 @@ describe('appointments', () => {
     expect(await booked(context(null), { start: slot.start, fullName: 'Gast', email: 'gast@example.org', locale: 'nl', elapsedMs: 9000, consent: 'Ik ga akkoord.' }, { ip: '203.0.113.12' })).toEqual({ ok: true })
   })
 
-  it('gives a page the free times per day, as `GET /slots` says it answers (SHADE decision 0014)', async () => {
+  it('gives a page the free times per day, as `GET /slots` says it answers (SHADE decision 0015)', async () => {
     await open()
     const slots = await listSlots(context(null), { offset: 1, days: 3 })
     const parsed = SlotsAnswer.safeParse(slots)
@@ -359,7 +359,7 @@ describe('appointments', () => {
       expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
       await expect(book(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'consent' }] })
       expect(await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000, consent: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.' }, { ip: null })).toEqual({ ok: true })
-      // Kept as proof by SHADE's terms acceptance (decision 0055 point 7.11): no sale, so no right of withdrawal.
+      // Kept as proof by SHADE's terms acceptance (decision 0002 point 21.11): no sale, so no right of withdrawal.
       const accepted = await test.db.select().from(tables.termsAcceptances).where(eq(tables.termsAcceptances.owner, 'appointments'))
       expect(accepted).toMatchObject([{ terms: 'booking', text: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.', subjectType: 'appointment', withdrawal: 'none' }])
     } finally {
@@ -522,7 +522,7 @@ describe('appointments', () => {
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
     expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: 'Herinnering: je afspraak bij Kapsalon Zuid' }])
-    // Through the visitor's notification method, decided when it went: email, as they chose nothing (SHADE decision 0049 point 9.6).
+    // Through the visitor's notification method, decided when it went: email, as they chose nothing (SHADE decision 0002 point 9.6).
     expect((await reminders())[0]).toMatchObject({ status: 'sent', methods: ['email'], error: null })
 
     // A second booking, cancelled by the business: its reminder is called off with it.
@@ -546,7 +546,7 @@ describe('appointments', () => {
     await open()
     await test.db.delete(tables.notifications)
     const reminderOf = async (id: string) => (await test.db.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${id}`)))[0]
-    // Saved on the Plugins page: the plugin hears it in `on` on the worker, as the plugin itself (SHADE decision 0051).
+    // Saved on the Plugins page: the plugin hears it in `on` on the worker, as the plugin itself (SHADE decision 0014).
     const hours = async (reminderHours: number) => {
       await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
       await runQueuedJobs(context())
@@ -710,7 +710,7 @@ describe('appointments', () => {
     expect((await test.db.select().from(appointmentsBookings)).map(row => row.name).sort()).toEqual(['Straks', 'Vorige maand'])
   })
 
-  it('lists a contact’s appointments for its panel on the People screen, never pending ones (SHADE decision 0053 point 6.5)', async () => {
+  it('lists a contact’s appointments for its panel on the People screen, never pending ones (SHADE decision 0002 point 24.5)', async () => {
     await open()
     const slot = await firstSlot()
     await booked(context(null), { start: slot.start, fullName: 'Ann de Vries', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
@@ -741,7 +741,7 @@ describe('appointments', () => {
     expect((await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })).slots[0]!.start).toBe(slot.start)
   })
 
-  // ─── locations, hosts and booking managers (SHADE decision 0011) ──────────────────────────────────────
+  // ─── locations, hosts and booking managers (SHADE decision 0009) ──────────────────────────────────────
 
   /** Two locations, with an appointment booked at each. */
   async function twoLocations() {
@@ -756,7 +756,7 @@ describe('appointments', () => {
   /** A confirmed account account, with these roles of the plugin (as an admin gives them on the account's screen). */
   async function member(email: string, roles: { role: 'host' | 'booking-manager', scope: string }[] = []) {
     const [account] = await test.db.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
-    // Confirmed: Better Auth's copy of the account keeps that (SHADE decision 0006).
+    // Confirmed: Better Auth's copy of the account keeps that (SHADE decision 0010).
     await test.db.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
     for (const { role, scope } of roles) await test.db.insert(tables.accountRoles).values({ accountId: account!.id, role: `appointments:${role}`, scope, scopeTable: 'locations' })
     return account!
@@ -914,7 +914,7 @@ describe('appointments', () => {
     sent = []
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })
-    // The booking's contact keeps the address normalised (SHADE decision 0053 point 6, C12b), so the reminder goes there.
+    // The booking's contact keeps the address normalised (SHADE decision 0002 point 24, C12b), so the reminder goes there.
     expect(sent.map(message => message.to)).toEqual([['kees@example.org']])
     expect((await test.db.select().from(tables.notifications).where(eq(tables.notifications.id, reminder!.id)))[0]).toMatchObject({ methods: ['email'] })
   })

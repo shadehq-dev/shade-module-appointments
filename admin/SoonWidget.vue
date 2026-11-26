@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Appointments coming up on the dashboard (decision 0009 point 22): the confirmed ones from now until the end of tomorrow (in
+ * Appointments coming up on the dashboard (decision 0012 point 22): the confirmed ones from now until the end of tomorrow (in
  * the site's time zone), the same count as the sidebar's badge, the first few of them (when, who, where), and the way to
  * the appointments.
  */

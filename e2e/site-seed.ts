@@ -49,7 +49,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   const people = { [HOST.bookingManager]: ann! }
   for (const [email, name] of [[HOST.host, 'Sam Noord'], [HOST.newcomer, 'Max Nieuw']] as const) {
     const [person] = await ctx.db.insert(tables.accounts).values({ email, name }).returning()
-    // Better Auth's copy of the account, where whether its address is confirmed is kept (SHADE decision 0006).
+    // Better Auth's copy of the account, where whether its address is confirmed is kept (SHADE decision 0010).
     await ctx.db.insert(tables.accountLogins).values({ id: person!.id, email, name, emailVerified: true })
     await ctx.db.insert(tables.accountCredentials).values({ providerAccountId: person!.id, providerId: 'credential', accountId: person!.id, password: credential!.password })
     people[email] = person!

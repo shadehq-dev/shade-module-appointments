@@ -28,8 +28,8 @@ import { createService, listServices, moveService, removeService, updateService 
 /**
  * Thin: parse, call the service, return. `public` and account routes are served at /api/v1/account/appointments/* (the
  * site's booking, own appointments and host parts), the rest at /api/plugins/appointments/* (the admin). The host routes need an
- * ability of the account's roles (SHADE decision 0011), which SHADE checks before the handler runs. The routes the
- * Booking and Host starters call say what they answer (`answer`, SHADE decision 0014): SHADE sends only that.
+ * ability of the account's roles (SHADE decision 0009), which SHADE checks before the handler runs. The routes the
+ * Booking and Host starters call say what they answer (`answer`, SHADE decision 0015): SHADE sends only that.
  */
 
 export const routes: PluginRoute[] = [
@@ -51,7 +51,7 @@ export const routes: PluginRoute[] = [
     answer: z.object({ ok: z.literal(true) }),
     handler: (ctx, request) => book(ctx, parseInput(BookInput, request.body), { ip: request.ip })
   },
-  // The waitlist of a full time (SHADE's holds, decision 0055 point 7.5): offered by email when it comes free.
+  // The waitlist of a full time (SHADE's holds, decision 0002 point 21.5): offered by email when it comes free.
   {
     method: 'POST',
     path: '/waitlist',
@@ -61,7 +61,7 @@ export const routes: PluginRoute[] = [
     answer: z.object({ ok: z.literal(true) }),
     handler: (ctx, request) => joinWaitlist(ctx, parseInput(BookInput, request.body), { ip: request.ip })
   },
-  // A visitor's own appointments, signed in on the site (SHADE decision 0011): those booked with their account's address.
+  // A visitor's own appointments, signed in on the site (SHADE decision 0009): those booked with their account's address.
   {
     method: 'GET',
     path: '/my/appointments',
@@ -96,7 +96,7 @@ export const routes: PluginRoute[] = [
       return { ok: true as const }
     }
   },
-  // The notification methods the visitor's reminders reach them through (SHADE decision 0049 point 9.6): their own choice, kept
+  // The notification methods the visitor's reminders reach them through (SHADE decision 0002 point 9.6): their own choice, kept
   // with their account by SHADE, for the signed-in visitor only. Email is the only notification method so far.
   {
     method: 'GET',
@@ -115,7 +115,7 @@ export const routes: PluginRoute[] = [
     answer: MyRemindersAnswer,
     handler: async (ctx, request) => ({ methods: await chooseNotificationMethods(ctx, request.account, parseInput(MyRemindersInput, request.body).methods) })
   },
-  // Hosts and booking managers of a location, signed in on the site (SHADE decision 0011).
+  // Hosts and booking managers of a location, signed in on the site (SHADE decision 0009).
   {
     method: 'GET',
     path: '/host/locations',
@@ -223,7 +223,7 @@ export const routes: PluginRoute[] = [
     path: '/appointments',
     handler: (ctx, request) => listAppointments(ctx, parseInput(ListAppointmentsQuery, request.query))
   },
-  // A contact's appointments, for its panel on SHADE's People screen (SHADE decision 0053 point 6.5).
+  // A contact's appointments, for its panel on SHADE's People screen (SHADE decision 0002 point 24.5).
   {
     method: 'GET',
     path: '/contacts/:id/appointments',

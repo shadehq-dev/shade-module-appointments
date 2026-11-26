@@ -1,7 +1,7 @@
 import type { PluginEmailTemplate } from '@shadestack/plugin-sdk/server'
 
 /*
- * The emails of this plugin an admin may edit (SHADE decision 0010 point 32, the manifest part `emailTemplates`): on the
+ * The emails of this plugin an admin may edit (SHADE decision 0013 point 25, the manifest part `emailTemplates`): on the
  * Messages screen, in the Plugins group, under `appointments.<key>`. Plain text. The `.ics` file sent with the booking
  * confirmation (BK5) is built by `server/notify.ts`, whatever the wording says.
  */

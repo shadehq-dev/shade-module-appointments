@@ -5,7 +5,7 @@ import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 import { HOST } from '../site-seed.ts'
 
 /*
- * Hosts and booking managers of a location on SHADE's built site (SHADE decision 0011), with e2e/site-seed.ts's people: Ann
+ * Hosts and booking managers of a location on SHADE's built site (SHADE decision 0009), with e2e/site-seed.ts's people: Ann
  * manages Zuid, Sam is host of Noord, Max has no role. They sign in on the site's account page and use the Host
  * starter, which the website plugin's site seed puts on /appointments-host; SHADE checks their roles on every request.
  * Run with `pnpm test:site` after building SHADE.

@@ -31,7 +31,7 @@ test('pages through the free times, grouped per day, a location first', async ({
   await expect(page.getByRole('radio').first()).not.toHaveAttribute('value', today!)
   await page.getByRole('button', { name: 'Eerder' }).click()
   await expect(page.getByRole('radio').first()).toHaveAttribute('value', today!)
-  // The form with its times meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
+  // The form with its times meets WCAG 2.1 AA (decision 0015), like SHADE's own pages.
   await expectAccessible(page)
 })
 
@@ -41,7 +41,7 @@ test('booking without the details sends nothing and goes to what is missing', as
   await page.getByRole('button', { name: 'Boek' }).click()
   await expect(page.getByLabel('Vestiging')).toBeFocused()
   await expect(page.getByRole('status')).toHaveText('')
-  // Sent without its details, the form still meets WCAG 2.1 AA (decision 0016).
+  // Sent without its details, the form still meets WCAG 2.1 AA (decision 0015).
   await expectAccessible(page)
 })
 
@@ -77,7 +77,7 @@ test('a visitor books a free time, and is asked to confirm it by email (security
 
 test('a confirm link that does not work says so, without confirming anything', async ({ page }) => {
   const { api } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string }
-  // SHADE's page for signed links (decision 0055 point 7.8), in the site's language: nothing tells what the link was for.
+  // SHADE's page for signed links (decision 0002 point 21.8), in the site's language: nothing tells what the link was for.
   const answer = await page.goto(`${api}/api/v1/account/links?owner=appointments&purpose=appointment-confirm&token=not-the-token`)
   expect(answer!.status()).toBe(404)
   await expect(page.getByRole('heading', { name: 'Deze link werkt niet' })).toBeVisible()

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /*
- * The business's locations (SHADE decision 0011's scope for the host and booking-manager roles): an admin adds one, a
+ * The business's locations (SHADE decision 0009's scope for the host and booking-manager roles): an admin adds one, a
  * visitor must then choose it when booking, and it can be removed again. (A booking waits for its visitor's confirmation
  * by email, which can't be followed here; that removing a location leaves its appointments without one is in
  * test/server/service.test.ts.) Leaves no location behind, so the other tests book as before.
