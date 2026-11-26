@@ -48,7 +48,7 @@ import {
 } from '@shadestack/plugin-sdk/server'
 import type { AppointmentSettingValues } from '../shared/settings.ts'
 import { BookInput, LocationInput, type Service, OpeningHoursQuery, SaveOpeningHoursInput, SlotsQuery, HostMemberInput, type Appointment, type Location, type OpeningHours, type HostLocation, type TimeSlot } from '../shared/schema.ts'
-import { calendarOf, deleteBookingRules, freeSlot, freeSlots, hoursKey, locationOfResource, resourceOf, saveBookingRules, slotAt, takeSlot, type Calendar } from './calendar.ts'
+import { bookableTimes, calendarOf, deleteBookingRules, freeSlot, freeSlots, hoursKey, locationOfResource, resourceOf, saveBookingRules, slotAt, takeSlot, type Calendar } from './calendar.ts'
 import { appointmentsBookings, appointmentsLocations, appointmentsServices } from './appointments.sql.ts'
 import { chosenService, offeredServices, priceText, serviceNames } from './services.ts'
 import { announceSlot } from './sockets.ts'
@@ -248,7 +248,7 @@ export async function replanReminders(ctx: ServiceContext, ids?: readonly string
  * date that can be booked (`lastDate`), so the booking form knows when there is no "later"; whether consent is asked,
  * with the business's consent text in the page's language (`locale`). **Public.**
  */
-export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, consentText: string, locations: Location[], services: SlotsService[], serviceId: string, slots: TimeSlot[], days: { id: string, date: string, times: { id: string, start: string }[] }[], earlier: boolean, later: boolean }> {
+export async function listSlots(ctx: ServiceContext, query: z.input<typeof SlotsQuery>, now = new Date()): Promise<{ timeZone: string, from: string, to: string, lastDate: string, requireConsent: boolean, consentText: string, locations: Location[], services: SlotsService[], serviceId: string, slots: TimeSlot[], days: { id: string, date: string, times: { id: string, start: string }[] }[], full: { id: string, date: string, start: string, end: string }[], earlier: boolean, later: boolean }> {
   const parsed = parseInput(SlotsQuery, query)
   const calendar = await calendarOf(ctx)
   const today = localParts(now, calendar.timeZone).date
@@ -258,7 +258,7 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
   // off the site since the page loaded falls back to the first too.
   const offered = await offeredServices(ctx.db)
   const service = offered.find(candidate => candidate.id === parsed.serviceId) ?? offered[0] ?? null
-  const slots = from <= to ? await freeSlots(ctx, { from, to, locationId: parsed.locationId ?? null, ...(service ? { minutes: service.minutes } : {}) }, now) : []
+  const { free: slots, full } = from <= to ? await bookableTimes(ctx, { from, to, locationId: parsed.locationId ?? null, ...(service ? { minutes: service.minutes } : {}) }, now) : { free: [], full: [] }
   const [settings, site] = await Promise.all([settingsOf(ctx), readSiteSettings(ctx.db)])
   const consentText = textFor(await consentTextsOf(ctx, settings), parsed.locale, site.languages.default)
   const m = await messages(ctx, parsed.locale ?? site.languages.default)
@@ -279,7 +279,9 @@ export async function listSlots(ctx: ServiceContext, query: z.input<typeof Slots
     if (days.at(-1)?.date !== date) days.push({ id: date, date, times: [] })
     days.at(-1)!.times.push({ id: slot.start, start: slot.start })
   }
-  return { timeZone: calendar.timeZone, from, to, lastDate, requireConsent: settings.requireConsent, consentText, locations: await allLocations(ctx.db), services, serviceId: service?.id ?? '', slots, days, earlier: from > today, later: to < lastDate }
+  // The full times apart (a waitlist's), each with its day, so a page that shows only free times reads `days` as before.
+  const fullTimes = full.map(time => ({ id: time.start, date: localParts(new Date(time.start), calendar.timeZone).date, ...time }))
+  return { timeZone: calendar.timeZone, from, to, lastDate, requireConsent: settings.requireConsent, consentText, locations: await allLocations(ctx.db), services, serviceId: service?.id ?? '', slots, days, full: fullTimes, earlier: from > today, later: to < lastDate }
 }
 
 /** A service as the booking form offers it: with its price and a label written in the page's language. */

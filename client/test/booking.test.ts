@@ -158,6 +158,19 @@ describe('createBooking', () => {
     expect(booking.store.getSnapshot().data.sent).toBe('waiting')
   })
 
+  it('waits in line for a full time the answer lists, chosen as a free one is', async () => {
+    const { fetch, calls } = fakeFetch(call => ({ body: call.url.pathname.endsWith('/slots') ? slotsAnswer() : { ok: true } }))
+    const booking = createBooking({ fetch })
+    await booking.load()
+    const [full] = booking.store.getSnapshot().data.slots!.full
+    booking.choose(full!.start)
+    await booking.joinWaitlist(details)
+    expect(paths(calls)).toEqual(['GET /api/v1/account/appointments/slots?offset=0&days=14', 'POST /api/v1/account/appointments/waitlist'])
+    expect(calls[1]!.body).toMatchObject({ start: '2026-12-01T10:00:00.000+01:00' })
+    // In line, not booked: the free times are not read again.
+    expect(booking.store.getSnapshot().data).toMatchObject({ sent: 'waiting', chosen: null })
+  })
+
   it('stays idle and opens nothing where there is no browser', async () => {
     const { fetch } = fakeFetch(() => ({ body: slotsAnswer() }))
     const booking = createBooking({ fetch, live: true })

@@ -21,7 +21,8 @@ the appointments plugin `0.1.x`.
   `ShadeApiError` (from `@shadestack/client`) with its status, code, key and issues.
 - `createBooking({ days, locale, serviceId, locationId, live })`: `load`, `earlier`, `later`, `chooseService`,
   `chooseLocation`, `choose(start)`, `formOpened`, `book(details)`, `joinWaitlist(details)`, `refresh`, `close`.
-  `book` sends SHADE's spam fields (`elapsedMs` since the store was made or `formOpened()`, the `website` honeypot as
+  The full times are in `data.slots.full` (each with its day); `choose` one and `joinWaitlist(details)` puts the
+  visitor in line for it. `book` sends SHADE's spam fields (`elapsedMs` since the store was made or `formOpened()`, the `website` honeypot as
   given) and, with `consent: true`, the consent text `GET /slots` gave. `live` opens the socket `/slots/live` in the
   browser on the first `load` and reads the times again on each `slot` message.
 - `createMyAppointments()`: `load`, `cancel(id)`.

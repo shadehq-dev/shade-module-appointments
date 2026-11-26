@@ -130,20 +130,40 @@ const MAX_DAYS = 62
  * opening hours cut into slots `minutes` long (a service's; the slot length without one), without those too soon
  * (`noticeMinutes`), too far ahead (`daysAhead`) or full. A held time keeps its buffer free on both sides.
  */
-export async function freeSlots(ctx: ServiceContext, query: { from: string, to: string, locationId?: string | null, minutes?: number }, now = new Date()): Promise<TimeSlot[]> {
+export async function freeSlots(ctx: ServiceContext, query: SlotsBetween, now = new Date()): Promise<TimeSlot[]> {
+  return (await bookableTimes(ctx, query, now)).free
+}
+
+/** Which days, where and how long: what `freeSlots` and `bookableTimes` take. */
+export interface SlotsBetween {
+  from: string
+  to: string
+  locationId?: string | null
+  minutes?: number
+}
+
+/**
+ * The bookable times between two local dates, as `freeSlots` counts them, split in two: `free`, with how many more fit,
+ * and `full`, where none does (a waitlist's times: SHADE's holds, decision 0055 point 7.5). Earliest first.
+ */
+export async function bookableTimes(ctx: ServiceContext, query: SlotsBetween, now = new Date()): Promise<{ free: TimeSlot[], full: { start: string, end: string }[] }> {
   const [{ booking, timeZone }, rules] = await Promise.all([calendarOf(ctx, query.locationId), rulesFor(ctx, query.locationId)])
   const today = localParts(now, timeZone).date
   const last = [query.to, addDays(query.from, MAX_DAYS - 1), addDays(today, booking.daysAhead)].sort()[0]!
   const earliest = now.getTime() + booking.noticeMinutes * 60_000
   const open: { start: Date, end: Date }[] = []
   for (let date = query.from; date <= last; date = addDays(date, 1)) open.push(...slotsOn(rules, booking, date, timeZone, query.minutes).filter(slot => slot.start.getTime() >= earliest))
-  if (!open.length) return []
+  const times: { free: TimeSlot[], full: { start: string, end: string }[] } = { free: [], full: [] }
+  if (!open.length) return times
   const held = await heldRanges(ctx, resourceOf(query.locationId), { during: { start: open[0]!.start, end: new Date(Math.max(...open.map(slot => slot.end.getTime()))) }, bufferMinutes: booking.bufferMinutes, at: now })
-  return open.flatMap((slot) => {
+  for (const slot of open) {
     // Counted as SHADE's holds count a booking: the most places in use at one moment of the time, buffer included.
     const left = booking.capacity - peakHeld(held, slot, booking.bufferMinutes)
-    return left > 0 ? [{ start: slot.start.toISOString(), end: slot.end.toISOString(), left }] : []
-  })
+    const time = { start: slot.start.toISOString(), end: slot.end.toISOString() }
+    if (left > 0) times.free.push({ ...time, left })
+    else times.full.push(time)
+  }
+  return times
 }
 
 /**

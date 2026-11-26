@@ -50,6 +50,8 @@ export interface SlotsAnswer {
   lastDate: string
   slots: { start: string, end: string, left: number }[]
   days: { id: string, date: string, times: { id: string, start: string }[] }[]
+  /** The bookable times that are full, earliest first, each with its day: the times `joinWaitlist` takes. */
+  full: { id: string, date: string, start: string, end: string }[]
   /** Whether there are earlier or later days to page to. */
   earlier: boolean
   later: boolean

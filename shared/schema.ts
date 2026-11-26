@@ -194,6 +194,11 @@ export const SlotsAnswer = z.object({
   slots: z.array(z.object({ start: z.iso.datetime({ offset: true }), end: z.iso.datetime({ offset: true }), left: z.number() })),
   // Each day and time also as text (`id`), for a page's keys and the value a visitor's choice sends.
   days: z.array(z.object({ id: z.string(), date: z.iso.date(), times: z.array(z.object({ id: z.string(), start: z.iso.datetime({ offset: true }) })) })),
+  /**
+   * The bookable times that are full, earliest first, each with its day: what `POST /waitlist` takes (SHADE's holds,
+   * decision 0055 point 7.5). Apart from `days`, which has the free times only.
+   */
+  full: z.array(z.object({ id: z.string(), date: z.iso.date(), start: z.iso.datetime({ offset: true }), end: z.iso.datetime({ offset: true }) })),
   earlier: z.boolean(),
   later: z.boolean(),
   locations: z.array(z.object({ id: z.string(), name: z.string() })),

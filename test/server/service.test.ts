@@ -241,6 +241,10 @@ describe('appointments', () => {
     await open()
     const slot = await firstSlot()
     await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
+    // The booked time is full: the slots answer lists it apart, by its day, for a waitlist to offer.
+    const answer = await listSlots(context(null), { from: dateAfter(1), to: dateAfter(3) })
+    expect(answer.slots.map(entry => entry.start)).not.toContain(slot.start)
+    expect(answer.full).toEqual([{ id: slot.start, date: dateAfter(1), start: slot.start, end: slot.end }])
     // A free time has no line: it is booked.
     const free = await firstSlot()
     await expect(joinWaitlist(context(null), { start: free.start, fullName: 'Bob', email: 'bob@example.org', elapsedMs: 9000 }, { ip: null })).rejects.toMatchObject({ code: 'CONFLICT', key: 'appointments.errors.timeFree' })

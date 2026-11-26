@@ -143,7 +143,8 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     (with the buffer) is offered in turn, the one whose first visitor waits longest first (batch BK1). The Booking
     starter asks for a service first when there are any; Free times, live shows the first service's. Waiting rows are in no list or count; the
     retention kind deletes them once their time has started; erasing a person withdraws their claims. The admin's
-    waitlist screens and a site starter button are BK3's.
+    waitlist screens and a site starter button are BK3's. `GET /slots` lists the full times apart (`full`, from
+    `bookableTimes` in `server/calendar.ts`), so a page can offer them to wait for.
   - `server/service.ts`: `listSlots` (with `locationId`: that location's hours; with `serviceId`: that service's
     length, the first service's without; it answers the services with their price and a `label` in the page's
     language), `book`, `joinWaitlist`, `offerFreedTime`, `acceptOwnOffer`, `confirmOwnAppointment`, `listAppointments`, `cancelAppointment`, `getOpeningHours`,
@@ -176,7 +177,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 
 | Method and path | Auth | Service |
 |---|---|---|
-| `GET /api/v1/account/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language; `serviceId`) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, earlier, later, locations, services, serviceId, requireConsent, consentText }` |
+| `GET /api/v1/account/appointments/slots?from&to` or `?offset&days` | public, 120 / 10 min / IP | `listSlots` (`locale`: the page's language; `serviceId`) → `SlotsAnswer`: `{ timeZone, from, to, lastDate, slots, days, full, earlier, later, locations, services, serviceId, requireConsent, consentText }` (`full`: the bookable times that are full, each with its day, for the waitlist) |
 | `POST /api/v1/account/appointments/book` | public, 5 / 10 min / IP | `book` → `{ ok: true }`: a pending booking and an email with its confirm link |
 | `GET /api/v1/account/appointments/host/locations` | visitor | `hostLocations` → `{ locations: [{ id, name, manage, assign }], assignable }` |
 | `GET /api/v1/account/appointments/host/appointments` | visitor, `bookings.read` | `hostAppointments` → `{ appointments }`, each with its location's name, `canceled` and whether they may `cancel` it (not once it has started) |
