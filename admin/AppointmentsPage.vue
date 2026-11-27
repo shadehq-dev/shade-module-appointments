@@ -183,11 +183,7 @@ async function useBusinessHours() {
 <template>
   <UDashboardPanel id="appointments">
     <template #header>
-      <UDashboardNavbar :title="t('appointments.title')">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
-      </UDashboardNavbar>
+      <AdminTopBar :title="t('appointments.title')" />
       <UDashboardToolbar>
         <UTabs
           v-model="tab"
