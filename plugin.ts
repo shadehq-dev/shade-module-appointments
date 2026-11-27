@@ -84,7 +84,7 @@ export default definePlugin({
     ],
     sidebar: [
       // The badge: confirmed appointments today and tomorrow (decision 1 of section 5).
-      { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read', badge: '/appointments/soon-count' }
+      { label: 'appointments.sidebar', icon: 'i-lucide-calendar-check', to: '/plugins/appointments/appointments', requires: 'appointments.read', badge: '/appointments/soon-count', section: 'bookings' }
     ],
     // Who booked what, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [
