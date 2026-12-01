@@ -195,7 +195,7 @@ async function useBusinessHours() {
     </template>
 
     <template #body>
-      <div class="mx-auto flex w-full flex-col gap-6" :class="tab === 'upcoming' ? 'max-w-5xl' : 'max-w-3xl'">
+      <div class="flex w-full flex-col gap-6">
         <PageHeader :title="t(`appointments.tabs.${tab}`)" :lead="leads[tab]">
           <template v-if="tab === 'upcoming'" #actions>
             <USwitch v-model="showCanceled" :label="t('appointments.showCanceled')" />
@@ -285,7 +285,7 @@ async function useBusinessHours() {
               />
             </li>
           </ul>
-          <form v-if="can('appointments.manage')" class="flex items-end gap-2" @submit.prevent="addLocation">
+          <form v-if="can('appointments.manage')" class="flex max-w-md items-end gap-2" @submit.prevent="addLocation">
             <UFormField :label="t('appointments.locations.name')" class="flex-1">
               <UInput v-model="newLocation" :maxlength="120" class="w-full" />
             </UFormField>
@@ -327,29 +327,31 @@ async function useBusinessHours() {
             {{ t('appointments.hoursFollow') }}
           </p>
           <template v-if="draft">
-            <OpeningHoursField
-              v-model="draft.rules"
-              :time-zone="hours.timeZone"
-              :disabled="!can('appointments.manage') || hoursChanged"
-            />
-            <fieldset :disabled="!can('appointments.manage') || hoursChanged" class="grid gap-4 sm:grid-cols-2" data-testid="appointments-booking-rules">
-              <legend class="mb-2 font-medium text-highlighted">
-                {{ t('appointments.booking.title') }}
-              </legend>
-              <UFormField
-                v-for="field in bookingFields"
-                :key="field.name"
-                :label="t(`appointments.booking.${field.name}`)"
-                :help="field.help ? t(`appointments.booking.${field.name}Help`) : undefined"
-              >
-                <UInputNumber
-                  v-model="draft.booking[field.name]"
-                  :min="field.min"
-                  :max="field.max"
-                  :step="field.step ?? 1"
-                />
-              </UFormField>
-            </fieldset>
+            <AdminFormGrid>
+              <OpeningHoursField
+                v-model="draft.rules"
+                :time-zone="hours.timeZone"
+                :disabled="!can('appointments.manage') || hoursChanged"
+              />
+              <fieldset :disabled="!can('appointments.manage') || hoursChanged" class="flex flex-col gap-4" data-testid="appointments-booking-rules">
+                <legend class="mb-2 font-medium text-highlighted">
+                  {{ t('appointments.booking.title') }}
+                </legend>
+                <UFormField
+                  v-for="field in bookingFields"
+                  :key="field.name"
+                  :label="t(`appointments.booking.${field.name}`)"
+                  :help="field.help ? t(`appointments.booking.${field.name}Help`) : undefined"
+                >
+                  <UInputNumber
+                    v-model="draft.booking[field.name]"
+                    :min="field.min"
+                    :max="field.max"
+                    :step="field.step ?? 1"
+                  />
+                </UFormField>
+              </fieldset>
+            </AdminFormGrid>
             <UButton
               :label="t('appointments.saveHours')"
               class="w-fit"
