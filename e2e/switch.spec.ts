@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test'
 import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('switches appointments on and off, after showing what it affects', async ({ page }) => {
-  // Its entry in the main sidebar, read in a second tab on the dashboard: the Plugins screen shows the settings menu
-  // (navigation rework N1), which lists every plugin's settings, on or off.
+  // Its entry in the main sidebar (the Bookings row, which opens the view holding it), read in a second tab on the
+  // dashboard: the Plugins screen shows the settings menu, which lists every plugin's settings, on or off.
   const inWork = async () => {
     const other = await page.context().newPage()
     await other.goto('/')
     await expect(other.getByTestId('work-nav')).toBeVisible()
-    const count = await other.getByTestId('work-nav').getByRole('link', { name: 'Appointments', exact: true }).count()
+    const count = await other.getByTestId('work-nav').getByRole('button', { name: 'Bookings', exact: true }).count()
     await other.close()
     return count
   }
