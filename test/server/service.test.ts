@@ -115,9 +115,10 @@ describe('appointments', () => {
   async function booked(ctx: ServiceContext, input: Parameters<typeof book>[1], meta: { ip: string | null }) {
     sent = []
     const answer = await book(ctx, input, meta)
-    const link = sent.length ? linkIn(sent.at(-1)!.text, 'confirm') : undefined
+    if (!sent.length) throw new Error('No confirmation email was sent')
+    const link = linkIn(sent.at(-1)!.text, 'confirm')
     sent = []
-    if (link) expect(await followLink(ctx, link)).toMatchObject({ status: 'closed', text: [expect.stringMatching(/staat vast|is booked/)] })
+    expect(await followLink(ctx, link)).toMatchObject({ status: 'closed', text: [expect.stringMatching(/staat vast|is booked/)] })
     return answer
   }
 
