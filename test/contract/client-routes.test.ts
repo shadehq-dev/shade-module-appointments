@@ -35,15 +35,15 @@ describe('the client package on the plugin\'s routes', () => {
   afterAll(() => test.close())
   beforeEach(async () => {
     sent = []
-    await test.db.delete(appointmentsBookings)
-    await test.db.delete(appointmentsLocations)
-    await test.db.delete(tables.termsAcceptances)
-    await test.db.delete(tables.contacts)
-    await test.db.delete(tables.accounts)
-    await test.db.delete(tables.notificationMethodChoices)
-    await test.db.delete(tables.holds)
-    await test.db.delete(tables.plugins)
-    await refreshPluginSwitch(test.db)
+    await test.owner.delete(appointmentsBookings)
+    await test.owner.delete(appointmentsLocations)
+    await test.owner.delete(tables.termsAcceptances)
+    await test.owner.delete(tables.contacts)
+    await test.owner.delete(tables.accounts)
+    await test.owner.delete(tables.notificationMethodChoices)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(tables.plugins)
+    await refreshPluginSwitch(test.owner)
     // Open every day 09:00–17:00 in half hours, one at a time, no notice.
     const admin = test.ctx()
     await updateEmailSettings(admin, { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
@@ -79,8 +79,8 @@ describe('the client package on the plugin\'s routes', () => {
   }
 
   async function member(email: string): Promise<PluginAccount> {
-    const [account] = await test.db.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
-    await test.db.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
+    const [account] = await test.owner.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
+    await test.owner.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
     return { id: account!.id, email, roles: [] }
   }
 
@@ -126,7 +126,7 @@ describe('the client package on the plugin\'s routes', () => {
     await booking.book({ fullName: 'Bot', email: 'bot@example.org', start: booking.store.getSnapshot().data.slots!.slots[0]!.start })
     expect(booking.store.getSnapshot().data.sent).toBe('booked')
     expect(sent).toEqual([])
-    expect(await test.db.select().from(appointmentsBookings)).toEqual([])
+    expect(await test.owner.select().from(appointmentsBookings)).toEqual([])
   })
 
   it('shows the signed-in visitor their appointments and cancels one, and keeps their reminders\' choice', async () => {
@@ -152,6 +152,6 @@ describe('the client package on the plugin\'s routes', () => {
     await reminders.load()
     expect(reminders.store.getSnapshot().data.methods).toEqual([{ name: 'email', chosen: true, ready: true }])
     await reminders.choose(['email'])
-    expect((await test.db.select().from(tables.notificationMethodChoices)).map(row => row.method)).toEqual(['email'])
+    expect((await test.owner.select().from(tables.notificationMethodChoices)).map(row => row.method)).toEqual(['email'])
   })
 })

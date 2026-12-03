@@ -28,7 +28,7 @@ describe('what a visitor\'s links show (SHADE decision 0002 point 21.8)', () => 
     expect(await confirmView(ctx(), { outcome: 'expired', ...shown, locale: 'en' })).toMatchObject({ status: 'closed', text: [expect.stringContaining('Please book again')] })
     expect(await cancelView(ctx(), { outcome: 'done', ...shown, locale: 'en' })).toMatchObject({ status: 'closed', text: [expect.stringContaining('is cancelled')] })
     // Nothing tells which language the visitor booked in: the site's default.
-    const language = (await readSiteSettings(test.db)).languages.default
+    const language = (await readSiteSettings(test.owner)).languages.default
     expect(await cancelView(ctx(), { outcome: 'invalid' })).toMatchObject({ status: 'invalid', language })
   })
 

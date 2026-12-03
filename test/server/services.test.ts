@@ -31,18 +31,18 @@ describe('services (batch BK1)', () => {
   afterAll(() => test.close())
   beforeEach(async () => {
     sent = []
-    await test.db.delete(appointmentsBookings)
-    await test.db.delete(appointmentsServices)
-    await test.db.delete(appointmentsLocations)
-    await test.db.delete(tables.contacts)
-    await test.db.delete(tables.holds)
-    await test.db.delete(tables.plugins)
-    await refreshPluginSwitch(test.db)
+    await test.owner.delete(appointmentsBookings)
+    await test.owner.delete(appointmentsServices)
+    await test.owner.delete(appointmentsLocations)
+    await test.owner.delete(tables.contacts)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(tables.plugins)
+    await refreshPluginSwitch(test.owner)
   })
 
   const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => test.ctx(role)
   const visitor = () => Object.create(context(null), { accountUrl: { value: 'https://example.org' } }) as ServiceContext
-  const bookingRows = () => test.db.select({ ...getTableColumns(appointmentsBookings), email: contactEmail(appointmentsBookings.contactId) }).from(appointmentsBookings)
+  const bookingRows = () => test.owner.select({ ...getTableColumns(appointmentsBookings), email: contactEmail(appointmentsBookings.contactId) }).from(appointmentsBookings)
 
   /** Open every day 09:00–17:00, times starting every half hour, one at a time (or `capacity`), no notice; and two services. */
   async function open(capacity = 1) {
@@ -96,7 +96,7 @@ describe('services (batch BK1)', () => {
     expect((await listServices(context())).map(entry => [entry.name, entry.archived])).toEqual([['Lekke band plakken', false], ['Grote beurt', true]])
     expect(await listAppointments(context())).toMatchObject([{ service: { id: service.id, name: 'Grote beurt' } }])
     expect(await updateService(context(), service.id, { archived: false })).toMatchObject({ archived: false })
-    expect((await test.db.select().from(tables.auditLog).where(eq(tables.auditLog.targetType, 'appointment-service'))).map(entry => entry.summary)).toContain('Archived the service Grote beurt')
+    expect((await test.owner.select().from(tables.auditLog).where(eq(tables.auditLog.targetType, 'appointment-service'))).map(entry => entry.summary)).toContain('Archived the service Grote beurt')
   })
 
   it('gives free times as long as the chosen service, on the slot grid, with each service\'s price for the page (GET /slots)', async () => {
