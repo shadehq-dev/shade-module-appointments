@@ -50,13 +50,13 @@ describe('sample bookings', () => {
     }
 
     expect(await seedSampleBookings(test.ctx())).toEqual({ booked: 0, canceled: 0 })
-    expect(await test.db.$count(appointmentsBookings)).toBe(first.booked)
+    expect(await test.owner.$count(appointmentsBookings)).toBe(first.booked)
   })
 
   it('adds nothing on a second run late in the day, when today has one time left', async () => {
     // The first test's confirmed holds would still keep its times taken.
-    await test.db.delete(appointmentsBookings)
-    await test.db.delete(tables.holds)
+    await test.owner.delete(appointmentsBookings)
+    await test.owner.delete(tables.holds)
     // Next Wednesday, 16:20 in Amsterdam (the site's time zone): only 16:30 is still free that day.
     const wednesday = new Date()
     wednesday.setUTCDate(wednesday.getUTCDate() + ((3 - wednesday.getUTCDay() + 7) % 7 || 7))
@@ -64,14 +64,14 @@ describe('sample bookings', () => {
     const first = await seedSampleBookings(test.ctx(), late)
     expect(first.booked).toBeGreaterThanOrEqual(10)
     expect(await seedSampleBookings(test.ctx(), late)).toEqual({ booked: 0, canceled: 0 })
-    expect(await test.db.$count(appointmentsBookings)).toBe(first.booked)
+    expect(await test.owner.$count(appointmentsBookings)).toBe(first.booked)
   })
 
   it('refuses when nothing is open', async () => {
     const ctx = test.ctx()
     const shown = await getOpeningHours(ctx)
     await updateOpeningHours(ctx, {}, { rules: { week: [[], [], [], [], [], [], []], baseUpdatedAt: shown.rulesUpdatedAt }, booking: { ...shown.booking, baseUpdatedAt: shown.bookingUpdatedAt } })
-    await test.db.delete(appointmentsBookings)
+    await test.owner.delete(appointmentsBookings)
     await expect(seedSampleBookings(ctx)).rejects.toThrow('No free times')
   })
 })

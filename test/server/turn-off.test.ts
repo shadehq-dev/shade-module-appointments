@@ -40,10 +40,10 @@ describe('turning a plugin off: appointments', () => {
   })
   afterAll(() => test.close())
   beforeEach(async () => {
-    await test.db.delete(tables.plugins)
-    await test.db.delete(appointmentsBookings)
-    await test.db.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
-    await refreshPluginSwitch(test.db)
+    await test.owner.delete(tables.plugins)
+    await test.owner.delete(appointmentsBookings)
+    await test.owner.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
+    await refreshPluginSwitch(test.owner)
     // Appointments need email and somewhere to send bookings before they can be switched on.
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
     await updatePluginSettings(admin(), 'appointments', { values: { recipients: ['info@example.org'] } })
@@ -52,7 +52,7 @@ describe('turning a plugin off: appointments', () => {
   const admin = (): ServiceContext => test.ctx('admin', { plugin: 'appointments', extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' } } })
 
   // A past appointment: data the plugin keeps, but nothing a guard worries about.
-  const submission = async () => test.db.insert(appointmentsBookings).values({ holdId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }), note: 'Hallo' })
+  const submission = async () => test.owner.insert(appointmentsBookings).values({ holdId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }), note: 'Hallo' })
 
   it('exports, then uninstalls with a backup', async () => {
     await submission()
@@ -69,31 +69,31 @@ describe('turning a plugin off: appointments', () => {
 
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
     expect(backup).toMatchObject({ plugin: 'appointments', rows: 1 })
-    expect(await test.db.select().from(appointmentsBookings)).toEqual([])
-    expect((await test.db.select().from(tables.plugins)).map(row => row.name)).toEqual(['website'])
+    expect(await test.owner.select().from(appointmentsBookings)).toEqual([])
+    expect((await test.owner.select().from(tables.plugins)).map(row => row.name)).toEqual(['website'])
     expect((await listPluginBackups(admin())).map(item => item.id)).toEqual([backup.id])
     expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { appointments_bookings: [{ note: 'Hallo' }] } })
 
     await deletePluginBackup(admin(), backup.id)
     expect(await listPluginBackups(admin())).toEqual([])
-    const actions = (await test.db.select({ action: tables.auditLog.action }).from(tables.auditLog)).map(entry => entry.action)
+    const actions = (await test.owner.select({ action: tables.auditLog.action }).from(tables.auditLog)).map(entry => entry.action)
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
   })
 
   it('takes its account roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0009)', async () => {
-    const [mia] = await test.db.insert(tables.accounts).values({ email: 'mia@example.org', name: 'Mia' }).returning()
-    await test.db.insert(tables.accountLogins).values({ id: mia!.id, email: mia!.email, name: mia!.name, emailVerified: true })
-    const [voorbeeld] = await test.db.insert(appointmentsLocations).values({ name: 'Voorbeeld' }).returning()
-    await test.db.insert(tables.accountRoles).values([
+    const [mia] = await test.owner.insert(tables.accounts).values({ email: 'mia@example.org', name: 'Mia' }).returning()
+    await test.owner.insert(tables.accountLogins).values({ id: mia!.id, email: mia!.email, name: mia!.name, emailVerified: true })
+    const [voorbeeld] = await test.owner.insert(appointmentsLocations).values({ name: 'Voorbeeld' }).returning()
+    await test.owner.insert(tables.accountRoles).values([
       { accountId: mia!.id, role: 'appointments:booking-manager', scope: voorbeeld!.id, scopeTable: 'locations' },
       { accountId: mia!.id, role: 'other:fan', scope: null }
     ])
     const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
     expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { account_roles: [{ role: 'appointments:booking-manager', scope: voorbeeld!.id }] } })
     // Installed again, nobody has its roles until they are given again.
-    expect((await test.db.select().from(tables.accountRoles)).map(row => row.role)).toEqual(['other:fan'])
+    expect((await test.owner.select().from(tables.accountRoles)).map(row => row.role)).toEqual(['other:fan'])
     await deletePluginBackup(admin(), backup.id)
-    await test.db.delete(tables.accounts)
+    await test.owner.delete(tables.accounts)
   })
 
   it('stops at a guard that blocks', async () => {
@@ -111,7 +111,7 @@ describe('turning a plugin off: appointments', () => {
     const sent: { to: string[], subject: string, text: string }[] = []
     // The turn-off's email is core's own, not a plugin's, and the test instance only makes plugins' contexts: made by hand.
     const withMail = (): ServiceContext => ({
-      db: test.db,
+      db: test.ctx().db,
       actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
       via: 'admin',
       get files(): never {
@@ -123,7 +123,7 @@ describe('turning a plugin off: appointments', () => {
       vault: createVault('a-test-secret-that-is-long-enough-to-use'),
       mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) }
     })
-    await test.db.insert(tables.teamMembers).values([
+    await test.owner.insert(tables.teamMembers).values([
       { email: 'bea@example.org', name: 'Bea', role: 'admin', locale: 'nl' },
       { email: 'cas@example.org', name: 'Cas', role: 'admin', active: false },
       { email: 'dirk@example.org', name: 'Dirk', role: 'editor' }
@@ -137,24 +137,24 @@ describe('turning a plugin off: appointments', () => {
 
       const calls: string[] = []
       appointments.onUninstall = async (ctx) => {
-        calls.push(`backups: ${(await ctx.db.select().from(tables.pluginBackups)).length}`)
+        calls.push(`backups: ${(await listPluginBackups(ctx)).length}`)
         throw new Error('the outside service is down')
       }
       await submission()
       await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toThrow('the outside service is down')
       expect(calls).toEqual(['backups: 1']) // the backup was there when the hook ran
       // It failed, so nothing was removed: not the data, not the backup.
-      expect(await test.db.$count(appointmentsBookings)).toBe(1)
-      expect(await test.db.$count(tables.pluginBackups)).toBe(0)
+      expect(await test.owner.$count(appointmentsBookings)).toBe(1)
+      expect(await test.owner.$count(tables.pluginBackups)).toBe(0)
 
       appointments.onUninstall = async () => void calls.push('cleaned up')
       await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
       expect(calls).toContain('cleaned up')
-      expect(await test.db.$count(appointmentsBookings)).toBe(0)
+      expect(await test.owner.$count(appointmentsBookings)).toBe(0)
     } finally {
       delete appointments.onUninstall
-      await test.db.delete(tables.pluginBackups)
-      await test.db.delete(tables.teamMembers)
+      await test.owner.delete(tables.pluginBackups)
+      await test.owner.delete(tables.teamMembers)
     }
   })
 })
