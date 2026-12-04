@@ -1,13 +1,13 @@
-import type { TreeNode } from '@shadestack/plugin-website/sdk'
-import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, px, radius, rem, routeCall, row, show, sides, stack, stateIs, style, t, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/plugin-website/sdk'
-import type { StarterExpression, StarterValue, StyleDeclarations } from '@shadestack/plugin-website/sdk'
+import type { TreeNode } from '@shadestack/module-website/sdk'
+import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, px, radius, rem, routeCall, row, show, sides, stack, stateIs, style, t, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/module-website/sdk'
+import type { StarterExpression, StarterValue, StyleDeclarations } from '@shadestack/module-website/sdk'
 
 /*
- * The starter components this plugin gives the website editor (SHADE decisions 0012 and 0012): Booking and Host, the
+ * The starter components this module gives the website editor (SHADE decisions 0012 and 0012): Booking and Host, the
  * old booking and host blocks rebuilt from elements (Dimitri, 28 and 29 October 2026), and My appointments for the
- * account page (14 November 2026), and Free times, live, which listens to the plugin's socket (decision 0014 point 15.6). The website plugin lists them
+ * account page (14 November 2026), and Free times, live, which listens to the module's socket (decision 0014 point 15.6). The website module lists them
  * on its Components screen; an admin adds one to the library, where it is an ordinary component. They are data: the
- * website plugin checks them as any component when added. Their texts are keys in the plugin's locale files (`t('starters.…')`), and
+ * website module checks them as any component when added. Their texts are keys in the module's locale files (`t('starters.…')`), and
  * they style themselves with the theme's variables, so they look right on any theme.
  *
  * - Booking: an interactive part that loads the free times (`GET /slots`, grouped per day, written in the page's
@@ -130,9 +130,9 @@ const booking = {
             labelledField('booking-email', t('starters.booking.fields.email'), el('booking-email-control', 'input', [], { type: literal('email'), name: literal('email'), required: literal(true), maxlength: literal(254), autocomplete: literal('email') })),
             labelledField('booking-phone', t('starters.booking.fields.phone'), el('booking-phone-control', 'input', [], { type: literal('tel'), name: literal('phone'), maxlength: literal(40), autocomplete: literal('tel') })),
             labelledField('booking-note', t('starters.booking.fields.note'), el('booking-note-control', 'textarea', [], { name: literal('note'), rows: literal(3), maxlength: literal(1000) })),
-            // People leave it empty; what a bot fills in is dropped quietly (the plugin's `book`).
+            // People leave it empty; what a bot fills in is dropped quietly (the module's `book`).
             el('booking-honeypot', 'div', [labelledField('booking-website', t('starters.booking.fields.website'), el('booking-website-control', 'input', [], { name: literal('website'), tabindex: literal(-1), autocomplete: literal('off') }))]),
-            // When the business asks for it (the plugin's Require consent setting): its own text (Consent text), which is kept.
+            // When the business asks for it (the module's Require consent setting): its own text (Consent text), which is kept.
             when('booking-consent-if', asFlag(path('state', 'slots', 'requireConsent')), [
               el('booking-consent', 'label', [
                 el('booking-consent-control', 'input', [], { type: literal('checkbox'), name: literal('consent'), required: literal(true) }),
@@ -432,7 +432,7 @@ const freeTimes = {
         },
         children: [el('free-root', 'div', [
           introHead('free'),
-          // Listens to the plugin's socket; every message (a time taken or freed, or the reply to Refresh) reads the times again.
+          // Listens to the module's socket; every message (a time taken or freed, or the reply to Refresh) reads the times again.
           el('free-live', 'p', [
             when('free-live-open', liveIs('open'), [words('free-live-open-text', t('starters.freeTimes.words.liveOpen'))]),
             when('free-live-connecting', liveIs('connecting'), [words('free-live-connecting-text', t('starters.freeTimes.words.liveConnecting'))]),
@@ -490,5 +490,5 @@ const freeTimes = {
   classes: []
 }
 
-/** What this plugin gives the website editor (`contributes.website.starters`). */
+/** What this module gives the website editor (`contributes.website.starters`). */
 export const STARTERS = [booking, host, mine, freeTimes]

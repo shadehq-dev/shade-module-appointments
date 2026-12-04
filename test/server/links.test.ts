@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
-import { readSiteSettings } from '@shadestack/plugin-sdk/server'
-import { testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { readSiteSettings } from '@shadestack/module-sdk/server'
+import { testInstance, type TestInstance } from '@shadestack/module-sdk/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { cancelView, confirmView, rescheduleView } from '../../server/links.ts'
 
 const appointment = { id: 'a', location: null, service: null, price: null, start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', name: 'Ann <b>', email: 'ann@example.org', phone: '', note: '', status: 'confirmed' as const, consent: null, createdAt: '2026-10-12T07:00:00.000Z' }
@@ -11,7 +11,7 @@ const shown = { appointment, timeZone: 'Europe/Amsterdam' }
 describe('what a visitor\'s links show (SHADE decision 0002 point 21.8)', () => {
   let test: TestInstance
   beforeAll(async () => {
-    test = await testInstance([appointments], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)) })
+    test = await testInstance([appointments], { modulesDir: fileURLToPath(new URL('../../..', import.meta.url)) })
   })
   afterAll(() => test.close())
   const ctx = () => test.ctx(null)

@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url'
-import { checkPluginTexts, validatePlugin } from '@shadestack/plugin-sdk/testing'
+import { checkModuleTexts, validateModule } from '@shadestack/module-sdk/testing'
 import { describe, expect, it } from 'vitest'
-import appointments from '../plugin.ts'
+import appointments from '../module.ts'
 
 describe('appointments manifest', () => {
   it('passes the loader checks', () => {
-    expect(() => validatePlugin(appointments)).not.toThrow()
+    expect(() => validateModule(appointments)).not.toThrow()
   })
 
   it('makes every signed-in account a customer, who sees and cancels only their own appointments (SHADE decision 0009)', () => {
@@ -21,6 +21,6 @@ describe('appointments manifest', () => {
   })
 
   it('has its texts in English and Dutch: admin texts, labels and error messages', () => {
-    expect(checkPluginTexts(appointments, fileURLToPath(new URL('..', import.meta.url)))).toEqual([])
+    expect(checkModuleTexts(appointments, fileURLToPath(new URL('..', import.meta.url)))).toEqual([])
   })
 })

@@ -7,7 +7,7 @@ import { HOST } from '../site-seed.ts'
 /*
  * A visitor's own appointments on SHADE's built site (the Features page's "bookings of their own"), with
  * e2e/site-seed.ts's people: Max booked at Noord as a guest, with his account's address. He signs in on the site's
- * account page, where the website plugin's site seed also puts this plugin's My appointments starter. Run with
+ * account page, where the website module's site seed also puts this module's My appointments starter. Run with
  * `pnpm test:site` after building SHADE.
  */
 

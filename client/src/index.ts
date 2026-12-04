@@ -1,5 +1,5 @@
 /*
- * The appointments plugin for any frontend, without the website plugin: a typed function per visitor route, and stores
+ * The appointments module for any frontend, without the website module: a typed function per visitor route, and stores
  * (state plus actions, the `subscribe`/`getSnapshot` contract of `@shadestack/client/store`) for a booking form, a
  * visitor's own appointments and their reminders. The error texts are in `./locales/en.json` and `./locales/nl.json`.
  */

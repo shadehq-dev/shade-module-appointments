@@ -6,7 +6,7 @@ import type * as schema from '../../shared/schema.ts'
 /*
  * The client package's plain types against the schemas the routes declare: an answer is exactly the route's `answer`
  * as JSON, an input names exactly the fields the route takes and fits them. Checked by `pnpm typecheck`, so a route
- * that changes without the client package fails the plugin's checks.
+ * that changes without the client package fails the module's checks.
  */
 
 describe('the client package\'s types', () => {

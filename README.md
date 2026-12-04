@@ -2,9 +2,9 @@
 
 # Appointments
 
-A SHADE plugin (`appointments`): visitors book a free time on the website, the business keeps its opening hours and
+A SHADE module (`appointments`): visitors book a free time on the website, the business keeps its opening hours and
 sees the bookings in the admin, with confirmation emails. Built on SHADE's time rules and holds (decision 0002). It uses
-SHADE only through `@shadestack/plugin-sdk`, and works with SHADE `^0.1.0`.
+SHADE only through `@shadestack/module-sdk`, and works with SHADE `^0.1.0`.
 
 ## Working on it
 In the SHADE workspace (`shade-workspace`, with this repository at `plugins/appointments`), SHADE's `.env` lists it:
@@ -14,7 +14,7 @@ SHADE_DEV_PLUGINS=../plugins/appointments
 ```
 
 `pnpm dev` in the workspace then loads it as if it were installed: its routes, tables, admin page, texts and its
-booking block (in `astro dev` too). Switch it on under *Plugins* in the admin.
+booking block (in `astro dev` too). Switch it on under *Modules* in the admin.
 
 ```
 pnpm test        # its tests, its texts in both languages included (the service tests need SHADE_TEST_DATABASE_URL)
@@ -31,22 +31,22 @@ and `shade/apps/api`), Postgres (`SHADE_TEST_DATABASE_URL`) and Redis (SHADE's t
 ## Releasing it
 ```
 pnpm package                                           # dist/appointments-<version>.shade-plugin.json
-pnpm exec shade-plugin sign dist/appointments-<version>.shade-plugin.json --name <key name> --key <private key file>
+pnpm exec shade-module sign dist/appointments-<version>.shade-plugin.json --name <key name> --key <private key file>
 ```
 
-An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
-Anyone can build this plugin from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
-The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release,
+An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
+Anyone can build this module from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
+The private key never goes in this repository. Raise `version` in `module.ts` and `package.json` for every release,
 and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
 client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
 
-See *Writing a plugin* in the SHADE docs, and *Appointments* for what it does.
+See *Writing a module* in the SHADE docs, and *Appointments* for what it does.
 
 ## Code and tests
 
 Keep this section true in the same pull request as the code it describes.
 
-What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments) in the docs is made of in the code, and its tests.
+What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments) in the docs is made of in the code, and its tests.
 
 ### Code
 
@@ -54,7 +54,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   - `locales/<language>.json`: everything a visitor reads, in the files the server code (`messages`: `notify.…`, `links.…`) and the starters (`starters.…`) take their texts from; a new language is one more file here, no code.
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
-  - `plugin.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, adminPlaces, subscribe }`, with `accounts`
+  - `module.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, adminPlaces, subscribe }`, with `accounts`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
     and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0002
@@ -85,7 +85,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `updateService` (also `archived: false`, putting one back), `removeService` (deleted when no booking names it,
     archived otherwise) and `moveService` (one place up or down). A booking keeps its service and its price as it was
     booked (`serviceColumns`, the service locked `for key share` until it is stored); a move keeps its length. Without
-    services the plugin books as before: one length, the slot length, and no service question.
+    services the module books as before: one length, the slot length, and no service question.
   - `shared/actions.ts`: `APPOINTMENTS_ACTIONS`, the permission names.
   - `shared/schema.ts`: `Appointment` (with `service` and the `price` booked at), `Location`, `LocationInput`, `Service`,
     `ServiceInput`, `ServiceChange`, `MoveServiceInput`, `MoneyAmount`, `BookInput` (`fullName`, `serviceId`,
@@ -101,11 +101,11 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     `appointments-booking`, `appointments-host`, `appointments-my-appointments`, for the account page, and `appointments-free-times`, which listens to the socket), given to the website editor with `contributes: { website: { starters } }` (SHADE decision
     0012): client islands that call the routes below and keep what they answer, their texts keys in `locales/` (`t('starters.…')`), their
     own styles from the theme's variables, Booking's card look a class (`appointments-booking-card`). Their formulas are
-    written as expression trees, built with the website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional
-    peer it bundles: without the website plugin installed the starters are simply not registered, and bookings still
+    written as expression trees, built with the website module's SDK (`@shadestack/module-website/sdk`, an optional
+    peer it bundles: without the website module installed the starters are simply not registered, and bookings still
     work; SHADE decision website:0001 point 13) and checked in `test/server/starters.test.ts` with its `checkComponent`
-    (`@shadestack/plugin-website/sdk/testing`).
-  - `plugin.ts` also declares account roles in `accounts.roles` (SHADE decision 0009): `host` per `locations` (can
+    (`@shadestack/module-website/sdk/testing`).
+  - `module.ts` also declares account roles in `accounts.roles` (SHADE decision 0009): `host` per `locations` (can
     `bookings.read`, `bookings.manage`) and `manager` (includes `host`, can `host.assign`, can give `host`).
   - Confirm by email (security review S5): `book` stores a booking from the site as `pending` (no hold,
     `hold_id` empty; refused with CONFLICT `appointments.errors.timeTaken` when the time is not free now) and
@@ -122,7 +122,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     retention job runs hourly).
   - The visitor's links (`server/links.ts`, the manifest part `links`): the purposes `appointment-confirm`,
     `appointment-cancel` and `appointment-reschedule`, each a `view` (looking, `{ look: true }`) and a `redeem` (the
-    button), answering SHADE's `LinkView` with this plugin's words in the language booked in, never HTML. SHADE serves
+    button), answering SHADE's `LinkView` with this module's words in the language booked in, never HTML. SHADE serves
     them on its own link page (`/api/v1/account/links`) or the frontend's links page (Settings, Other frontends).
   - Reschedule (moved here from BK3): `rescheduleOwnAppointment` offers the free times of the next 14 days (60 at most,
     the current one left out, at its own location's hours) as the link's one choice; pressing the button takes the new
@@ -159,7 +159,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     is the appointment's id; times in UTC, so no VTIMEZONE; text escaped, lines folded at 75 octets, CRLF. Only when,
     where (the site's name and the location's) and the business as organiser (the first recipient), never the
     visitor's name, note or cancel link. `calendarAttachment` in `notify.ts` makes it an email attachment.
-  - The visitor's confirmation is an email an admin may edit (`server/email-templates.ts`, manifest `emailTemplates`, SHADE decision 0013 point 25: `appointments.booking-confirmation`, English and Dutch); `notifyBooked` writes it with `composePluginEmail` and always attaches the `.ics` (the cancel paragraph is filled in as text).
+  - The visitor's confirmation is an email an admin may edit (`server/email-templates.ts`, manifest `emailTemplates`, SHADE decision 0013 point 25: `appointments.booking-confirmation`, English and Dutch); `notifyBooked` writes it with `composeModuleEmail` and always attaches the `.ics` (the cancel paragraph is filled in as text).
   - Reminders: `confirmOwnAppointment` plans one with SHADE's `notify` in the confirmation's transaction (key `reminder:<appointment id>`,
     at the start minus the `reminderHours` setting, 24 by default; none at 0 or when that time has passed), and every
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
@@ -170,10 +170,10 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
     (Notify). SHADE decides a reminder's notification methods when it goes (decision 0002 point 9.6): the ones the visitor chose
     on their account, email while they chose nothing, falling back to email when a chosen one can't take it. A
     signed-in visitor sees and chooses them through `/my/reminders` (`notifyChoices`, `chooseNotificationMethods`: only
-    their own, among the notification methods this plugin declares; email is the only one so far).
+    their own, among the notification methods this module declares; email is the only one so far).
   - `server/appointments.sql.ts`, `migrations/0000_appointments.sql` (one baseline since 17 November 2026): the tables.
   - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
-- API routes (`server/routes.ts`; admin routes use the session or a token, plugin off = 404):
+- API routes (`server/routes.ts`; admin routes use the session or a token, module off = 404):
 
 | Method and path | Auth | Service |
 |---|---|---|
@@ -222,12 +222,12 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   `appointment-service`); `appointments.waitlist` when a visitor joins one. See [Audit](https://docs.shadehq.dev/guide/accounts-and-security/audit).
 - No events are emitted.
 
-- `client/`: `@shadestack/appointments-client`, booking for frontends without the website plugin (SHADE decision 0016
+- `client/`: `@shadestack/appointments-client`, booking for frontends without the website module (SHADE decision 0016
   point 3): typed functions for the visitor routes (`src/routes.ts`, the JSON types in `src/types.ts`), the stores
   `createBooking`, `createMyAppointments` and `createReminderChoice`, and the visitor error texts (`locales/`). A
   package of its own in the workspace (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run
-  time, released with the plugin at its version (`.github/workflows/release.yml`, the workspace's
-  `pnpm release:client plugins/appointments`). It imports nothing of the plugin; its README is the contract.
+  time, released with the module at its version (`.github/workflows/release.yml`, the workspace's
+  `pnpm release:client plugins/appointments`). It imports nothing of the module; its README is the contract.
 
 ### Tests
 
@@ -245,12 +245,12 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   price when the price changes, and names it in the confirmation, the business's email and the `.ics`; with 2 places a
   90-minute service is offered and booked beside two 30-minute ones that follow each other; a move keeps
   its length; a longer time waited for is offered when a shorter booking inside it is cancelled.
-- `plugins/appointments/test/plugin.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
-  in English and Dutch (`checkPluginTexts`).
+- `plugins/appointments/test/module.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
+  in English and Dutch (`checkModuleTexts`).
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
   planned reminders when their hours change…" (moved with the hours through `plugins.plugin.settings-changed`, which SHADE delivers on its worker as the
-  plugin itself (SHADE decision 0014; the test runs it with `runQueuedJobs`), needing no grant of its own;
+  module itself (SHADE decision 0014; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/service.test.ts`: "lets a signed-in visitor choose their reminders' notification methods, only their
   own, and the reminder goes through them" (email chosen while nothing is, a notification method not offered and someone else's
@@ -277,7 +277,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   appointments (another's is NOT_FOUND); a manager gives and takes `host` only in their own location, never
   themselves, and host give nothing; a signed-in visitor sees and cancels only the appointments booked with their
   account's address (in any letters; someone else's is NOT_FOUND), and the business hears.
-- `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the plugin on, opens every day in **Opening hours**
+- `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the module on, opens every day in **Opening hours**
   and saves (with the site's time zone shown), books through the public route and does not see the pending booking;
   cancels a confirmed appointment (the API's answers mocked: a confirm link can't be followed here) on **Upcoming** and
   finds it again with *Show canceled appointments*; the sidebar count (mocked too); overlapping periods refused.
@@ -289,7 +289,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   route answers 200) and off through the dialog (impact report, **Switch off** disabled until the name is typed when
   appointments are kept, the route answers 404 again), and its admin page saying it is switched off.
 - `test/server/service.test.ts` also: `GET /slots`'s answer per day fits `SlotsAnswer`, with earlier and later days.
-- `plugins/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website plugin's site seed adds
+- `plugins/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website module's site seed adds
   each given starter and puts it on a page of its own): the free times per day, the locations, Later and Earlier, axe;
   booking without the details sends nothing and goes to what is missing; a visitor picks the first free time and a
   location, fills in name and email, ticks the consent box (the seed asks for consent; its text is the setting's, in
@@ -300,7 +300,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
   to sign in, without a role told so; Sam sees and cancels Noord's appointment and never Zuid's; Ann sees Zuid's, is
   refused an unknown address, makes Max host (who then sees Zuid's appointments in his own browser) and takes it back
   (Max's next load shows nothing).
-- `plugins/appointments/e2e/site/mine.spec.ts`, on `/account` (the website plugin's site seed puts My appointments
+- `plugins/appointments/e2e/site/mine.spec.ts`, on `/account` (the website module's site seed puts My appointments
   there): signed out it asks to sign in; Max, signed in, sees his own appointment at Noord (booked as a guest) and
   nobody else's, passes axe, and cancels it.
 - The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
@@ -311,7 +311,7 @@ What [Appointments (plugin)](https://docs.shadehq.dev/guide/plugins/appointments
 Facts the guide used to give, kept here for developers.
 
 - Booking input (`BookInput`): `start` an ISO date-time with offset; `locale` up to 10 characters; invalid input is
-  VALIDATION. SHADE's spam check (`SpamCheckFields`, `isSpam` and `SPAM_CHECK_RATE_LIMIT` from the plugin SDK): a filled-in
+  VALIDATION. SHADE's spam check (`SpamCheckFields`, `isSpam` and `SPAM_CHECK_RATE_LIMIT` from the module SDK): a filled-in
   `website` field, or a form submitted less than 3 seconds after the page loaded: a normal success answer, nothing stored, no email. `book` answers 409 when the time was just booked and 429
   after the rate limit; with *Require consent* on it is refused without consent or with a text that is none of the setting
   `consentTexts` (per language; `DEFAULT_CONSENT_TEXTS` when empty, checked with SHADE's `acceptedText`), and the
@@ -333,7 +333,7 @@ Facts the guide used to give, kept here for developers.
   NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is the visitor's IP as a key for
   bookings alone (SHADE's `visitorKey`, purpose `appointments.bookings`), empty without a vault. Locations are audited as `appointments.manage` on target
   `appointment-location`. The sidebar count comes from `GET /api/plugins/appointments/appointments/soon-count`.
-  Editors' grants are `permissions.grants.editor` in `plugin.ts`; the plugin registers no MCP tools.
+  Editors' grants are `permissions.grants.editor` in `module.ts`; the module registers no MCP tools.
 
 ## Licence
 

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { addDays, findOrAddContact, localParts, zonedInstant } from '@shadestack/plugin-sdk/server'
-import { refreshPluginSwitch, setPluginEnabled, tables, testInstance, updateEmailSettings, updatePluginSettings, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import appointments from '../../plugin.ts'
+import { addDays, findOrAddContact, localParts, zonedInstant } from '@shadestack/module-sdk/server'
+import { refreshInstalledModuleSwitch, setModuleEnabled, tables, testInstance, updateEmailSettings, updateModuleSettings, validateModule, type TestInstance } from '@shadestack/module-sdk/testing'
+import appointments from '../../module.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
 import { appointmentsTools } from '../../server/mcp.ts'
 import { updateOpeningHours } from '../../server/service.ts'
@@ -13,7 +13,7 @@ describe('the MCP tools', () => {
   let test: TestInstance
 
   beforeAll(async () => {
-    test = await testInstance([appointments], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)), site: { siteName: 'Kapsalon Zuid' } })
+    test = await testInstance([appointments], { modulesDir: fileURLToPath(new URL('../../..', import.meta.url)), site: { siteName: 'Kapsalon Zuid' } })
   })
   afterAll(() => test.close())
   beforeEach(async () => {
@@ -21,7 +21,7 @@ describe('the MCP tools', () => {
     await test.owner.delete(appointmentsLocations)
     await test.owner.delete(tables.holds)
     await test.owner.delete(tables.plugins)
-    await refreshPluginSwitch(test.owner)
+    await refreshInstalledModuleSwitch(test.owner)
   })
 
   const run = (name: string, input: Record<string, unknown>, role: 'admin' | 'editor' | 'ai' | null = 'ai') => {
@@ -34,8 +34,8 @@ describe('the MCP tools', () => {
 
   async function open() {
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(ctx(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
-    await setPluginEnabled(ctx(), 'appointments', { enabled: true })
+    await updateModuleSettings(ctx(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
+    await setModuleEnabled(ctx(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
     await updateOpeningHours(ctx(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   }
@@ -58,7 +58,7 @@ describe('the MCP tools', () => {
       expect({ exposure, action: spec.action, readOnly: spec.readOnly, destructive: spec.destructive }).toEqual({ exposure: 'safe-for-ai', action: 'appointments.ai.read', readOnly: true, destructive: undefined })
     }
     expect(appointments.permissions?.grants?.ai).toEqual(['appointments.ai.read'])
-    expect(() => validatePlugin(appointments)).not.toThrow()
+    expect(() => validateModule(appointments)).not.toThrow()
   })
 
   it('refuse an actor without appointments.ai.read', async () => {

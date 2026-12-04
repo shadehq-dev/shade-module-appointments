@@ -5,8 +5,8 @@ import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 import { signIn } from '@shadestack/e2e/helpers'
 
 /*
- * The Booking starter on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content
- * (SHADE's e2e/plugin-config.ts): the website plugin's site seed adds it to the library and puts it on its own page,
+ * The Booking starter on SHADE's built site, with this module installed as a package and e2e/site-seed.ts's content
+ * (SHADE's e2e/module-config.ts): the website module's site seed adds it to the library and puts it on its own page,
  * /appointments-booking, with its defaults. An interactive part that loads the free times from the account API and sends
  * its form there. Run with `pnpm test:site` after building SHADE.
  */
@@ -59,7 +59,7 @@ test('a visitor books a free time, and is asked to confirm it by email (security
   await page.getByLabel('E-mail').fill('ann@example.test')
   // The business asks for consent (e2e/site-seed.ts): the box shows its text in the page's language (security review S9).
   await page.getByLabel('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.').check()
-  // A form sent within three seconds is a bot's: the plugin drops it quietly.
+  // A form sent within three seconds is a bot's: the module drops it quietly.
   await page.clock.fastForward(3100)
   await page.getByRole('button', { name: 'Boek' }).click()
   // The booking waits for the email's first try, here to a mail server that doesn't exist.

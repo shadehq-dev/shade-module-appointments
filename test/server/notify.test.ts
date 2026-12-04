@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ServiceContext } from '@shadestack/plugin-sdk/server'
+import type { ServiceContext } from '@shadestack/module-sdk/server'
 import { logEmailFailure } from '../../server/notify.ts'
 
 describe('logEmailFailure', () => {

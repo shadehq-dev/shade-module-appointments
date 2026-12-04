@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
  * A contact's appointments on SHADE's People screen (SHADE decision 0002 point 24.5): the latest ones (when, where,
- * booked or cancelled), how many there are, and the way to the appointments. Read through the plugin's own route,
+ * booked or cancelled), how many there are, and the way to the appointments. Read through the module's own route,
  * with the team member's rights (`appointments.read`).
  */
-import type { PluginContactPanelProps } from '@shadestack/plugin-sdk/shared'
+import type { ModuleContactPanelProps } from '@shadestack/module-sdk/shared'
 import type { Appointment } from '../shared/schema'
 import { APPOINTMENT_STATUS_TONES } from './appointment-status'
 
 // Spelled out for the Vue compiler, which cannot follow the SDK's re-export; the annotation keeps it the SDK's shape.
-const props: PluginContactPanelProps = defineProps<{ contact: { readonly id: string, readonly email: string, readonly confirmedAt: string | null, readonly language: string | null, readonly accountId: string | null } }>()
+const props: ModuleContactPanelProps = defineProps<{ contact: { readonly id: string, readonly email: string, readonly confirmedAt: string | null, readonly language: string | null, readonly accountId: string | null } }>()
 const { t, locale } = useI18n()
 
 interface ContactAppointments { count: number, items: { id: string, start: string, location: string | null, status: Appointment['status'] }[] }

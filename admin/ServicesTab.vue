@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatMoney, parseMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney, parseMoney } from '@shadestack/module-sdk/shared'
 import type { Service } from '../shared/schema'
 
 /**

@@ -1,8 +1,8 @@
 /*
- * What the appointments plugin's visitor routes take and answer, as JSON (dates and times as ISO text). Plain
- * interfaces: the package ships no Zod and none of the plugin's server files. The plugin's own type check holds each one
- * against the schema its route declares (`test/contract/client-types.test.ts` in the plugin), so a route that changes without
- * this file fails the plugin's checks.
+ * What the appointments module's visitor routes take and answer, as JSON (dates and times as ISO text). Plain
+ * interfaces: the package ships no Zod and none of the module's server files. The module's own type check holds each one
+ * against the schema its route declares (`test/contract/client-types.test.ts` in the module), so a route that changes without
+ * this file fails the module's checks.
  */
 
 /** A price: whole minor units (cents) and the ISO 4217 currency, VAT included. */

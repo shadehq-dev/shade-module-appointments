@@ -2,7 +2,7 @@ import { callAccountRoute, type AccountCallOptions } from '@shadestack/client/ac
 import type { BookInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer, MyRemindersInput, OkAnswer, SlotsAnswer, SlotsQuery } from './types.ts'
 
 /*
- * One function per visitor route of the appointments plugin (`/api/v1/account/appointments/*`), each a typed call of
+ * One function per visitor route of the appointments module (`/api/v1/account/appointments/*`), each a typed call of
  * `callAccountRoute`: the visitor's cookies, `ShadeApiError` for any answer that is not 2xx. `listSlots` is public and
  * works on a server too (`baseUrl: SHADE_API_URL`); `/my/*` need the visitor signed in (401 otherwise).
  */
@@ -10,7 +10,7 @@ import type { BookInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer,
 /** What every route function passes on to `callAccountRoute`. */
 export type RouteOptions = Pick<AccountCallOptions, 'baseUrl' | 'fetch' | 'headers' | 'signal'>
 
-/** The plugin the routes are of. */
+/** The module the routes are of. */
 export const PLUGIN = 'appointments'
 
 /** The free times of the days asked, the locations and services to choose from, and whether consent is asked. */

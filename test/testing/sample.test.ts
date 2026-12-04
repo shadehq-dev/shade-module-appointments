@@ -1,27 +1,27 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { appointmentsBookings } from '../../server/appointments.sql.ts'
 import { createLocation, getOpeningHours, listAppointments, updateOpeningHours } from '../../server/service.ts'
-import { setPluginEnabled, tables, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { setModuleEnabled, tables, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/module-sdk/testing'
 import { SAMPLE_SERVICES, seedSampleBookings } from '../../testing/sample.ts'
 import { listServices } from '../../server/services.ts'
-import { zonedInstant } from '@shadestack/plugin-sdk/server'
+import { zonedInstant } from '@shadestack/module-sdk/server'
 
 /* A Wednesday morning in Amsterdam: the tests book over the next seven days from "now", so they do not read the real clock. */
 const NOW = new Date('2026-11-25T09:00:00Z')
 
-const pluginDirs = { appointments: fileURLToPath(new URL('../..', import.meta.url)) }
+const moduleDirs = { appointments: fileURLToPath(new URL('../..', import.meta.url)) }
 
 describe('sample bookings', () => {
   let test: TestInstance
 
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-    test = await testInstance([appointments], { pluginDirs, context: () => ({ mail: { send: async () => {} } }) })
+    test = await testInstance([appointments], { moduleDirs, context: () => ({ mail: { send: async () => {} } }) })
     const ctx = test.ctx()
     await updateEmailSettings(ctx, { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await setPluginEnabled(ctx, 'appointments', { enabled: true })
+    await setModuleEnabled(ctx, 'appointments', { enabled: true })
     await createLocation(ctx, { name: 'Noord' })
     await createLocation(ctx, { name: 'Zuid' })
     const day = [{ from: '09:00', to: '17:00' }]

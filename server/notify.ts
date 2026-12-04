@@ -1,5 +1,5 @@
-import { attachmentContent, composePluginEmail, languageGroups, messages, sendEmail, type EmailAttachment, type Messages, type NotificationMessage, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { formatDateRange, formatMoney } from '@shadestack/plugin-sdk/shared'
+import { attachmentContent, composeModuleEmail, languageGroups, messages, sendEmail, type EmailAttachment, type Messages, type NotificationMessage, type ServiceContext } from '@shadestack/module-sdk/server'
+import { formatDateRange, formatMoney } from '@shadestack/module-sdk/shared'
 import type { Appointment } from '../shared/schema.ts'
 import { appointmentCalendar } from './ics.ts'
 
@@ -185,7 +185,7 @@ async function sendConfirmation(
 ): Promise<void> {
   const m = await messages(ctx, appointment.locale)
   const service = serviceLine(m, appointment)
-  const { subject, text } = await composePluginEmail(ctx, 'booking-confirmation', m.language, {
+  const { subject, text } = await composeModuleEmail(ctx, 'booking-confirmation', m.language, {
     name: oneLine(appointment.name),
     siteName: context.siteName,
     // The time, and what was booked on its own line below it (batch BK1).

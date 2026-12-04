@@ -1,6 +1,6 @@
 import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
-import { contactEmail, definePlugin, releaseHold } from '@shadestack/plugin-sdk/server'
+import { contactEmail, defineModule, releaseHold } from '@shadestack/module-sdk/server'
 import { APPOINTMENTS_ACTIONS } from './shared/actions.ts'
 import { appointmentsBookings, appointmentsCalendar, appointmentsLocations, appointmentsServices } from './server/appointments.sql.ts'
 import { appointmentsTools } from './server/mcp.ts'
@@ -15,11 +15,11 @@ export * from './shared/schema.ts'
 
 /**
  * Appointments: visitors book a free time on the site, the business keeps its opening hours and sees the
- * bookings in the admin. The first plugin on core's calendars (decision 0013); confirmations by email. A
+ * bookings in the admin. The first module on core's calendars (decision 0013); confirmations by email. A
  * business with locations has hosts and booking managers on the site (SHADE decision 0014): host see and cancel the
  * appointments of their location, booking managers also give and take the host role there.
  */
-export default definePlugin({
+export default defineModule({
   name: 'appointments',
   version: '0.1.0',
   shade: '^0.1.0',
@@ -47,7 +47,7 @@ export default definePlugin({
   emailTemplates: EMAIL_TEMPLATES,
 
   server: { routes },
-  // The visitor's confirm, cancel and reschedule links: SHADE's signed links, with this plugin's words (decision 0002 point 21.8).
+  // The visitor's confirm, cancel and reschedule links: SHADE's signed links, with this module's words (decision 0002 point 21.8).
   links: { purposes: LINK_PURPOSES },
 
   // A changed reminder time moves the reminders still waiting (0 calls them off).
@@ -56,13 +56,13 @@ export default definePlugin({
       const { plugin, changed } = event.data
       if (plugin === 'appointments' && changed.includes('reminderHours')) await replanReminders(ctx)
     },
-    // Room came free on its calendar (SHADE's holds, this plugin's own only): the waitlist of that time is offered it.
+    // Room came free on its calendar (SHADE's holds, this module's own only): the waitlist of that time is offered it.
     'holds.hold.freed': async (ctx, event) => {
       await offerFreedTime(ctx, event.data)
     }
   },
 
-  // The Booking and Host starters it gives the website editor (SHADE decision 0012): only while the website plugin is
+  // The Booking and Host starters it gives the website editor (SHADE decision 0012): only while the website module is
   // installed and on, and never a requirement; a site on another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
 

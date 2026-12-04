@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
-import { addDays, findOrAddContact, localParts, readSiteSettings, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { pluginContext, tables, setPluginSettings, grantCapability } from '@shadestack/plugin-sdk/testing'
+import { addDays, findOrAddContact, localParts, readSiteSettings, zonedInstant, type ServiceContext } from '@shadestack/module-sdk/server'
+import { moduleContext, tables, setModuleSettings, grantCapability } from '@shadestack/module-sdk/testing'
 import { appointmentsBookings, appointmentsLocations } from '../server/appointments.sql.ts'
 import { takeSlot } from '../server/calendar.ts'
 import { updateOpeningHours } from '../server/service.ts'
@@ -16,18 +16,18 @@ export const HOST = {
 }
 
 /**
- * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the plugin is on):
+ * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package; the module is on):
  * where new bookings are reported, consent asked (with the default texts), open every day 08:00–20:00 in half hours, two locations with an appointment each.
- * The website plugin's site seed puts this plugin's Booking and Host starters on pages of their own. Ann (SHADE's site visitor) manages Zuid,
+ * The website module's site seed puts this module's Booking and Host starters on pages of their own. Ann (SHADE's site visitor) manages Zuid,
  * Sam is host of Noord, Max has no role; Sam and Max sign in with Ann's password (their account rows copy hers),
  * and their roles are given here as an admin gives them on the account's screen.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
-  await setPluginSettings(ctx.db, 'appointments', { recipients: ['kapper@voorbeeld.test'], requireConsent: true })
-  // Its host routes need the optional accounts capability on, as an admin switches it on the Plugins page.
+  await setModuleSettings(ctx.db, 'appointments', { recipients: ['kapper@voorbeeld.test'], requireConsent: true })
+  // Its host routes need the optional accounts capability on, as an admin switches it on the Modules page.
   await grantCapability(ctx.db, 'appointments', 'accounts')
-  // The opening hours and holds are the plugin's own: its calls run with the context SHADE gives the plugin's code.
-  const plugin = pluginContext(ctx, 'appointments')
+  // The opening hours and holds are the module's own: its calls run with the context SHADE gives the module's code.
+  const plugin = moduleContext(ctx, 'appointments')
   const day = [{ from: '08:00', to: '20:00' }]
   await updateOpeningHours(plugin, {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   const { timeZone } = await readSiteSettings(ctx.db)

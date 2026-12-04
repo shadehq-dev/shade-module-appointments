@@ -3,7 +3,7 @@ import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('switches appointments on and off, after showing what it affects', async ({ page }) => {
   // Its entry in the main sidebar (the Bookings row, which opens the view holding it), read in a second tab on the
-  // dashboard: the Plugins screen shows the settings menu, which lists every plugin's settings, on or off.
+  // dashboard: the Modules screen shows the settings menu, which lists every module's settings, on or off.
   const inWork = async () => {
     const other = await page.context().newPage()
     await other.goto('/')

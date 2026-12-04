@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { ConsentText, GivenConsent, Id, SpamCheckFields, TimeRules, Timestamp } from '@shadestack/plugin-sdk/shared'
+import { ConsentText, GivenConsent, Id, SpamCheckFields, TimeRules, Timestamp } from '@shadestack/module-sdk/shared'
 
 /**
  * How appointments are booked within the opening hours (moved from SHADE's calendars, decision 0002 point 22): how long
@@ -258,7 +258,7 @@ export const MyAppointmentsAnswer = z.object({
 export const MyCancelInput = z.object({ id: Id })
 
 /**
- * What `GET /my/reminders` answers a page (SHADE decision 0002 point 9.6): the notification methods this plugin's reminders can
+ * What `GET /my/reminders` answers a page (SHADE decision 0002 point 9.6): the notification methods this module's reminders can
  * reach the signed-in visitor through, whether they chose each, and whether it works now (one that doesn't falls back
  * to email). Email is the only one so far.
  */

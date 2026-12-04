@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 
 // The package's own tests: no database, no browser (a fake fetch and socket). The routes themselves are tested against
-// the plugin in the plugin's tests (`test/contract/`).
+// the module in the module's tests (`test/contract/`).
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],

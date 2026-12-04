@@ -5,7 +5,7 @@ import type { StoreState } from '@shadestack/client/store'
  * What a store keeps of a failed action, for a page to show: the HTTP status (0: no answer, the network), SHADE's
  * code, the message's key (`appointments.errors.timeTaken`, `api.errors.maintenance`), which picks the words, and the
  * refused fields' messages by field (`fields.email`), to show beside them. The words themselves are the frontend's
- * (`@shadestack/appointments-client/locales/en.json` has the plugin's).
+ * (`@shadestack/appointments-client/locales/en.json` has the module's).
  */
 export interface StoreError {
   status: number
