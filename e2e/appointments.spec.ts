@@ -7,11 +7,11 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A setting never saved shows its default (UI review 5e): the reminder a day before.
-  await page.goto('/plugins')
+  await page.goto('/modules')
   await page.getByTestId('plugin-appointments').getByRole('link', { name: /Settings/ }).click()
-  await expect(page.getByTestId('plugin-settings-form').getByLabel('Reminder', { exact: false })).toHaveValue('24')
+  await expect(page.getByTestId('module-settings-form').getByLabel('Reminder', { exact: false })).toHaveValue('24')
 
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
   const editor = page.getByTestId('opening-hours-field')
   // Open every day, default 09:00–17:00.
@@ -76,7 +76,7 @@ test('shows the appointments of today and tomorrow in the sidebar, and refuses o
   // which can't be done here): the count as the API answers it.
   expect((await page.request.get('/api/packages/appointments/appointments/soon-count')).ok()).toBe(true)
   await page.route('**/api/packages/appointments/appointments/soon-count', route => route.fulfill({ json: { count: 7 } }))
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await expect(page.getByRole('link', { name: /^Appointments/ }).first()).toContainText('7')
 
   // Two periods on one day that overlap are refused, with the reason.
@@ -97,7 +97,7 @@ test('a list that could not be loaded says so, instead of "no appointments", and
   await page.route('**/api/packages/appointments/opening-hours', route => (fail ? route.fulfill(failed) : route.fallback()))
   await page.route('**/api/packages/appointments/locations', route => (fail ? route.fulfill(failed) : route.fallback()))
 
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await expect(alert).toBeVisible()
   await expect(page.getByText('No appointments')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Opening hours' }).click()
@@ -124,7 +124,7 @@ test('offers no Cancel button for an appointment that has started', async ({ pag
   })
   const list = [appointment('00000000-0000-4000-8000-000000000001', 'Early Erik', -3600_000), appointment('00000000-0000-4000-8000-000000000002', 'Later Lotte', 3600_000)]
   await page.route(/\/api\/plugins\/appointments\/appointments(\?.*)?$/, route => route.fulfill({ json: list }))
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await expect(page.getByTestId('appointment')).toHaveCount(2)
   await expect(page.getByTestId('appointment').filter({ hasText: 'Early Erik' }).getByRole('button', { name: 'Cancel' })).toHaveCount(0)
   await expect(page.getByTestId('appointment').filter({ hasText: 'Later Lotte' }).getByRole('button', { name: 'Cancel' })).toHaveCount(1)
@@ -133,7 +133,7 @@ test('offers no Cancel button for an appointment that has started', async ({ pag
 test('refuses opening hours saved on a screen loaded before someone else saved them, and reloads them (the concurrency pass)', async ({ page }) => {
   await setUpEmail(page.request)
   expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
   const editor = page.getByTestId('opening-hours-field')
   await expect(editor).toBeVisible()

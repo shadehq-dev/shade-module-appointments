@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test'
  */
 test('adds a service with its length and price, which the free times follow and bookings need, and removes it again', async ({ page }) => {
   expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await page.getByRole('tab', { name: 'Services' }).click()
   await expect(page.getByText('No services: every appointment takes the length set under Opening hours.')).toBeVisible()
   const form = page.getByTestId('appointment-service-form')

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Admin page of the appointments module, at /plugins/appointments/appointments: the appointments from today on (cancel
+ * Admin page of the appointments module, at /modules/appointments/appointments: the appointments from today on (cancel
  * one: the visitor gets an email; *Show canceled* lists those too), the opening hours visitors can book in (SHADE's
  * opening-hours field: the business's, or a location's own) with how they are booked (length, places, buffer, notice,
  * how far ahead), and the business's locations: visitors choose one when booking, and host and managers
