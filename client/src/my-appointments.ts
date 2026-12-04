@@ -4,7 +4,7 @@ import { cancelMyAppointment, listMyAppointments, type RouteOptions } from './ro
 import type { MyAppointment } from './types.ts'
 
 /*
- * The signed-in visitor's own appointments, framework-free (the account page's part, without the website plugin). The
+ * The signed-in visitor's own appointments, framework-free (the account page's part, without the website module). The
  * routes need the visitor signed in: a 401 is the store's error, with status 401, for the page to send them to sign in.
  * Made per page, never at module level.
  */

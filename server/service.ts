@@ -12,7 +12,7 @@ import {
   conflict,
   contactEmail,
   findOrAddContact,
-  getPluginSettings,
+  getModuleSettings,
   inTransaction,
   inScope,
   isShadeError,
@@ -42,10 +42,10 @@ import {
   withDb,
   zonedInstant,
   type Money,
-  type PluginAccount,
+  type ModuleAccount,
   type ServiceContext,
   textsIn
-} from '@shadestack/plugin-sdk/server'
+} from '@shadestack/module-sdk/server'
 import type { AppointmentSettingValues } from '../shared/settings.ts'
 import { BookInput, LocationInput, type Service, OpeningHoursQuery, SaveOpeningHoursInput, SlotsQuery, HostMemberInput, type Appointment, type Location, type OpeningHours, type HostLocation, type TimeSlot } from '../shared/schema.ts'
 import { bookableTimes, calendarOf, deleteBookingRules, freeSlot, freeSlots, hoursKey, locationOfResource, resourceOf, saveBookingRules, slotAt, takeSlot, type Calendar } from './calendar.ts'
@@ -72,7 +72,7 @@ type Row = typeof appointmentsBookings.$inferSelect & { email: string }
 
 /**
  * How long a booking from the site waits for the visitor's confirmation (security review S5): its link stops working
- * after this, and the retention job removes it (plugin.ts).
+ * after this, and the retention job removes it (module.ts).
  */
 export const CONFIRM_WITHIN_MS = 60 * 60_000
 
@@ -119,10 +119,10 @@ async function appointmentsOf(db: ServiceContext['db'], rows: readonly Row[]): P
 const allLocations = async (db: ServiceContext['db']): Promise<Location[]> =>
   db.select({ id: appointmentsLocations.id, name: appointmentsLocations.name }).from(appointmentsLocations).orderBy(asc(appointmentsLocations.name), asc(appointmentsLocations.id))
 
-/** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`). */
-const settingsOf = (ctx: ServiceContext) => getPluginSettings<AppointmentSettingValues>(ctx, 'appointments')
+/** The module's settings, typed and with their defaults (SHADE's `getModuleSettings`). */
+const settingsOf = (ctx: ServiceContext) => getModuleSettings<AppointmentSettingValues>(ctx, 'appointments')
 
-/** The consent texts the business set (*Consent text*), else the plugin's `consent.text` in each of the site's languages: the only texts a booking keeps. */
+/** The consent texts the business set (*Consent text*), else the module's `consent.text` in each of the site's languages: the only texts a booking keeps. */
 async function consentTextsOf(ctx: ServiceContext, settings: AppointmentSettingValues): Promise<{ language: string, text: string }[]> {
   if (settings.consentTexts.length) return settings.consentTexts
   return Object.entries(await textsIn(ctx, 'consent.text')).map(([language, text]) => ({ language, text }))
@@ -142,7 +142,7 @@ async function emailContext(ctx: ServiceContext, calendar: Calendar) {
   return { siteName: site.siteName, recipients: settings.recipients, timeZone: calendar.timeZone }
 }
 
-/** What each of a visitor's links is for: the purposes this plugin declares in its manifest part `links` (server/links.ts). */
+/** What each of a visitor's links is for: the purposes this module declares in its manifest part `links` (server/links.ts). */
 export const PURPOSES = { confirm: 'appointment-confirm', cancel: 'appointment-cancel', reschedule: 'appointment-reschedule', accept: 'appointment-accept' } as const
 type LinkKind = keyof typeof PURPOSES
 
@@ -175,8 +175,8 @@ async function changeLinks(ctx: ServiceContext, row: Pick<Row, 'id' | 'contactId
 }
 
 /**
- * What SHADE tells the plugin about a link it opened: the appointment's id (`subject`), how many uses the link has
- * left, and when the person pressed its button, `use`, which uses the link in the plugin's transaction.
+ * What SHADE tells the module about a link it opened: the appointment's id (`subject`), how many uses the link has
+ * left, and when the person pressed its button, `use`, which uses the link in the module's transaction.
  */
 export interface OpenedLink {
   subject: string
@@ -213,7 +213,7 @@ async function planReminder(ctx: ServiceContext, row: Row, context: Awaited<Retu
 
 /**
  * Plans the reminders still waiting again, with the hours and the locations as they are now (codebase review, 13
- * November 2026): after `reminderHours` changed (the event `plugins.plugin.settings-changed`), or after a location was removed (its
+ * November 2026): after `reminderHours` changed (the event `modules.plugin.settings-changed`), or after a location was removed (its
  * appointments' reminders no longer name it). Only upcoming confirmed appointments (or the ones in `ids`) whose
  * reminder still waits: one already sent is never sent again, and none is made for an appointment that has none. At 0
  * the waiting ones are called off; one whose new time has passed goes at once. Each in its own transaction.
@@ -316,7 +316,7 @@ export async function book(ctx: ServiceContext, input: z.input<typeof BookInput>
   const parsed = parseInput(BookInput, input)
   // A bot fills the hidden field, is too fast, or leaves out the time the form was open (the site always sends it).
   if (isSpam(parsed)) return { ok: true }
-  // The business requires consent (the plugin's *Require consent* setting): the site sends the text the visitor ticked,
+  // The business requires consent (the module's *Require consent* setting): the site sends the text the visitor ticked,
   // which must be the business's own in one of its languages (security review S9), and that text is what is kept.
   const settings = await settingsOf(ctx)
   // One of the business's own texts (SHADE's `acceptedText`, decision 0002 point 21.11): only that is accepted, and kept as proof.
@@ -509,7 +509,7 @@ export async function joinWaitlist(ctx: ServiceContext, input: z.input<typeof Bo
 const FreedTime = z.object({ resource: z.string(), start: z.string().nullable(), end: z.string().nullable() })
 
 /**
- * Room came free (SHADE's `holds.hold.freed`, for this plugin's holds only): the first in line for that time are
+ * Room came free (SHADE's `holds.hold.freed`, for this module's holds only): the first in line for that time are
  * offered it, each as a hold that expires after *Offer a freed time for* (`offerMinutes`), and emailed a link to accept
  * it (`appointment-accept`). An offer that lapses frees its room again, so the next in line is offered it. How many
  * it offered.
@@ -856,7 +856,7 @@ export async function deleteLocation(ctx: ServiceContext, id: string): Promise<v
  * The locations where the account is host or a manager, with what they may do there: from their roles, which SHADE
  * read for this request. Nothing for an account without one.
  */
-export async function hostLocations(ctx: ServiceContext, account: PluginAccount | undefined): Promise<HostLocation[]> {
+export async function hostLocations(ctx: ServiceContext, account: ModuleAccount | undefined): Promise<HostLocation[]> {
   const scopes = new Map<string, Set<string>>()
   for (const role of account?.roles ?? []) {
     if (role.scope) scopes.set(role.scope, new Set([...scopes.get(role.scope) ?? [], ...role.abilities]))
@@ -871,7 +871,7 @@ export async function hostLocations(ctx: ServiceContext, account: PluginAccount 
  * the time zone they are shown in, never the pending ones:
  * `inScope` keeps a host member of one location from reading another's. Canceled ones too, marked.
  */
-export async function hostAppointments(ctx: ServiceContext, account: PluginAccount | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
+export async function hostAppointments(ctx: ServiceContext, account: ModuleAccount | undefined, now = new Date()): Promise<{ timeZone: string, appointments: Appointment[] }> {
   const where = inScope(appointmentsBookings.locationId, account, 'bookings.read')
   const calendar = await calendarOf(ctx)
   const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
@@ -884,7 +884,7 @@ export async function hostAppointments(ctx: ServiceContext, account: PluginAccou
  * A host member cancels an appointment at a location where they may (`bookings.manage`); another location's is not
  * found, as an unknown one. CONFLICT once it has started. The visitor who booked is emailed. Audited, naming the host member's account.
  */
-export async function hostCancel(ctx: ServiceContext, account: PluginAccount | undefined, id: string, now = new Date()): Promise<Appointment> {
+export async function hostCancel(ctx: ServiceContext, account: ModuleAccount | undefined, id: string, now = new Date()): Promise<Appointment> {
   const where = inScope(appointmentsBookings.locationId, account, 'bookings.manage')
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), notInArray(appointmentsBookings.status, UNBOOKED))) : []
@@ -896,7 +896,7 @@ export async function hostCancel(ctx: ServiceContext, account: PluginAccount | u
  * A manager gives or takes the host role of one of their locations (`host.assign`), by the person's account address.
  * SHADE checks that they may: only host, only in a location where they are a manager, never themselves.
  */
-export async function changeHost(ctx: ServiceContext, account: PluginAccount | undefined, input: unknown): Promise<{ changed: boolean }> {
+export async function changeHost(ctx: ServiceContext, account: ModuleAccount | undefined, input: unknown): Promise<{ changed: boolean }> {
   const change = parseInput(HostMemberInput, input)
   return assignAccountRole(ctx, account, { account: { email: change.email }, role: 'host', scope: change.locationId, ...(change.take ? { take: true } : {}) })
 }
@@ -908,7 +908,7 @@ export async function changeHost(ctx: ServiceContext, account: PluginAccount | u
  * an account's address is verified, as a booking's is by its confirm link, so they are the account's whether booked signed
  * in or as a guest. Without an account it throws UNAUTHORIZED instead of matching every row.
  */
-function bookedBy(account: PluginAccount | undefined) {
+function bookedBy(account: ModuleAccount | undefined) {
   if (!account?.email) throw unauthorized('Sign in first')
   return ownedByContact(appointmentsBookings.contactId, account)
 }
@@ -917,7 +917,7 @@ function bookedBy(account: PluginAccount | undefined) {
  * The account's own appointments from the start of today on, earliest first, never the pending ones (their time is not
  * held until the email's link confirms them). Canceled ones too, marked.
  */
-export async function myAppointments(ctx: ServiceContext, account: PluginAccount | undefined, now = new Date()): Promise<Appointment[]> {
+export async function myAppointments(ctx: ServiceContext, account: ModuleAccount | undefined, now = new Date()): Promise<Appointment[]> {
   const where = bookedBy(account)
   const calendar = await calendarOf(ctx)
   const rows = await ctx.db.select(bookingColumns).from(appointmentsBookings)
@@ -930,7 +930,7 @@ export async function myAppointments(ctx: ServiceContext, account: PluginAccount
  * The account cancels one of their own appointments, as with the email's cancel link: someone else's is not found, as an
  * unknown one; CONFLICT once it has started. The account and the business are emailed. Audited, naming the account's account.
  */
-export async function myCancel(ctx: ServiceContext, account: PluginAccount | undefined, id: string, now = new Date()): Promise<Appointment> {
+export async function myCancel(ctx: ServiceContext, account: ModuleAccount | undefined, id: string, now = new Date()): Promise<Appointment> {
   const where = bookedBy(account)
   const key = normalizeUuid(id)
   const [current] = key ? await ctx.db.select(bookingColumns).from(appointmentsBookings).where(and(where, eq(appointmentsBookings.id, key), notInArray(appointmentsBookings.status, UNBOOKED))) : []
@@ -1028,7 +1028,7 @@ export async function soonAppointments(ctx: ServiceContext, limit = 5, now = new
   return { count: rows.length, timeZone: calendar.timeZone, items }
 }
 
-/** Confirmed appointments starting within the next `hours` (switching the plugin off checks these). */
+/** Confirmed appointments starting within the next `hours` (switching the module off checks these). */
 export async function upcomingCount(ctx: ServiceContext, hours: number, now = new Date()): Promise<number> {
   const rows = await ctx.db.select({ id: appointmentsBookings.id }).from(appointmentsBookings).where(and(
     eq(appointmentsBookings.status, 'confirmed'),

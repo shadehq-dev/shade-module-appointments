@@ -19,12 +19,12 @@ import {
   zonedInstant,
   type ServiceContext,
   type TimeRules
-} from '@shadestack/plugin-sdk/server'
+} from '@shadestack/module-sdk/server'
 import { BookingRules, SaveOpeningHoursInput, type TimeSlot } from '../shared/schema.ts'
 import { appointmentsCalendar } from './appointments.sql.ts'
 
 /*
- * The plugin's calendar (decision 0002 point 22: what SHADE's calendars did for it, built on the business layer):
+ * The module's calendar (decision 0002 point 22: what SHADE's calendars did for it, built on the business layer):
  * - when it is open: SHADE's time rules, the business's (`default`), and a location's own where it has them
  *   (`location:<id>`, the business's otherwise);
  * - how it is booked: the booking rules (`appointments_calendar`), the business's (`default`) and a location's own,

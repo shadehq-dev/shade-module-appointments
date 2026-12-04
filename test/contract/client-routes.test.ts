@@ -1,20 +1,20 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { isShadeError, type PluginAccount, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { accountRouteContext, followLink, refreshPluginSwitch, setPluginEnabled, tables, testInstance, updateEmailSettings, updatePluginSettings, type EmailDriver, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { isShadeError, type ModuleAccount, type ServiceContext } from '@shadestack/module-sdk/server'
+import { accountRouteContext, followLink, refreshInstalledModuleSwitch, setModuleEnabled, tables, testInstance, updateEmailSettings, updateModuleSettings, type EmailDriver, type TestInstance } from '@shadestack/module-sdk/testing'
 import { createBooking, createMyAppointments, createReminderChoice, listSlots } from '../../client/src/index.ts'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
 import { routes } from '../../server/routes.ts'
 import { updateOpeningHours } from '../../server/service.ts'
 
 /*
- * The client package against the plugin's real visitor routes: its `fetch` goes to the route's handler as SHADE's account
+ * The client package against the module's real visitor routes: its `fetch` goes to the route's handler as SHADE's account
  * API calls it (the query and body as sent, the answer as the route declares it, a refusal as SHADE's error body), so a
- * route that changes what it takes or answers fails here, in the plugin's own checks.
+ * route that changes what it takes or answers fails here, in the module's own checks.
  */
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const PREFIX = '/api/v1/account/appointments'
 /** The statuses SHADE's API gives its error codes. */
 const STATUS: Record<string, number> = { VALIDATION: 422, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, RATE_LIMITED: 429, UNAVAILABLE: 503 }
@@ -25,7 +25,7 @@ describe('the client package on the plugin\'s routes', () => {
 
   beforeAll(async () => {
     test = await testInstance([appointments], {
-      pluginsDir,
+      modulesDir,
       site: { siteName: 'Kapsalon Zuid' },
       context: () => ({ mail: { send: async (message) => {
         sent.push(message)
@@ -43,12 +43,12 @@ describe('the client package on the plugin\'s routes', () => {
     await test.owner.delete(tables.notificationMethodChoices)
     await test.owner.delete(tables.holds)
     await test.owner.delete(tables.plugins)
-    await refreshPluginSwitch(test.owner)
+    await refreshInstalledModuleSwitch(test.owner)
     // Open every day 09:00–17:00 in half hours, one at a time, no notice.
     const admin = test.ctx()
     await updateEmailSettings(admin, { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(admin, 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
-    await setPluginEnabled(admin, 'appointments', { enabled: true })
+    await updateModuleSettings(admin, 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
+    await setModuleEnabled(admin, 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
     await updateOpeningHours(admin, {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   })
@@ -56,8 +56,8 @@ describe('the client package on the plugin\'s routes', () => {
   /** A route signed-in visitors call (`auth: 'account'` or `{ account: <ability> }`), not an admin's. */
   const visitorOnly = (auth: (typeof routes)[number]['auth']) => auth === 'account' || (typeof auth === 'object' && 'account' in auth)
 
-  /** A `fetch` that hands each call to the plugin's route, as the visitor `account` (none: nobody signed in). */
-  function routeFetch(account?: PluginAccount): typeof fetch {
+  /** A `fetch` that hands each call to the module's route, as the visitor `account` (none: nobody signed in). */
+  function routeFetch(account?: ModuleAccount): typeof fetch {
     const fake = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
       const url = new URL(String(input), 'https://example.org')
       const method = init.method ?? 'GET'
@@ -78,7 +78,7 @@ describe('the client package on the plugin\'s routes', () => {
     return fake as typeof fetch
   }
 
-  async function member(email: string): Promise<PluginAccount> {
+  async function member(email: string): Promise<ModuleAccount> {
     const [account] = await test.owner.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
     await test.owner.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
     return { id: account!.id, email, roles: [] }

@@ -1,6 +1,6 @@
 # @shadestack/appointments-client
 
-The appointments plugin's visitor routes for any frontend, without the website plugin: a typed function per route and
+The appointments module's visitor routes for any frontend, without the website module: a typed function per route and
 framework-free stores for a booking form, a visitor's own appointments and their reminders. It holds no server code,
 no Zod and no framework; it needs `@shadestack/client` (a peer) and nothing else.
 
@@ -10,8 +10,8 @@ pnpm add @shadestack/appointments-client @shadestack/client
 
 ## Versions
 
-Released from this repository with the plugin, at the plugin's version: `@shadestack/appointments-client@0.1.x` fits
-the appointments plugin `0.1.x`.
+Released from this repository with the module, at the module's version: `@shadestack/appointments-client@0.1.x` fits
+the appointments module `0.1.x`.
 
 ## What it has
 
@@ -42,9 +42,9 @@ a time is held only once the visitor confirms it with the link in their email.
 - `client/test/` (unit, `pnpm test` here): the route functions' addresses and bodies; the stores against a fake
   `fetch` and socket (state transitions, paging, the newest answer winning, spam fields, a refusal's key and fields,
   the times read again after a taken time, the socket only in a browser and only with `live`).
-- `test/contract/client-routes.test.ts` in the plugin (Postgres): the stores and route functions against the plugin's real
+- `test/contract/client-routes.test.ts` in the module (Postgres): the stores and route functions against the module's real
   route handlers and declared answers: booking, the waitlist, a taken time, the spam check, a visitor's own
   appointments and reminders.
-- `test/contract/client-types.test.ts` in the plugin (`pnpm typecheck`): each answer type equals the route's declared answer
+- `test/contract/client-types.test.ts` in the module (`pnpm typecheck`): each answer type equals the route's declared answer
   schema, and each input names exactly the fields the route takes.
-- `test/contract/client-locales.test.ts` in the plugin: the error texts are the admin's.
+- `test/contract/client-locales.test.ts` in the module: the error texts are the admin's.

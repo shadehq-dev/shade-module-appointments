@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
-import { messages } from '@shadestack/plugin-sdk/server'
-import { testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { messages } from '@shadestack/module-sdk/server'
+import { testInstance, type TestInstance } from '@shadestack/module-sdk/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { appointmentCalendar, escapeText, foldLine, sequenceAt, type CalendarEvent, utcStamp } from '../../server/ics.ts'
 import { calendarAttachment } from '../../server/notify.ts'
 
@@ -115,7 +115,7 @@ describe('appointmentCalendar', () => {
 describe('calendarAttachment', () => {
   let test: TestInstance
   beforeAll(async () => {
-    test = await testInstance([appointments], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)) })
+    test = await testInstance([appointments], { modulesDir: fileURLToPath(new URL('../../..', import.meta.url)) })
   })
   afterAll(() => test.close())
   const words = (language: string) => messages(test.ctx(null), language)

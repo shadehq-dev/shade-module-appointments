@@ -7,7 +7,7 @@ import { HOST } from '../site-seed.ts'
 /*
  * Hosts and booking managers of a location on SHADE's built site (SHADE decision 0009), with e2e/site-seed.ts's people: Ann
  * manages Zuid, Sam is host of Noord, Max has no role. They sign in on the site's account page and use the Host
- * starter, which the website plugin's site seed puts on /appointments-host; SHADE checks their roles on every request.
+ * starter, which the website module's site seed puts on /appointments-host; SHADE checks their roles on every request.
  * Run with `pnpm test:site` after building SHADE.
  */
 
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 /** Signs in on the site's account page, as the person would (they all have Ann's password, the seed's doing). */
 async function signIn(page: Page, email: string) {
   await page.goto('/account')
-  // The website plugin's Sign in starter (an island since 31 October 2026): the page's one form.
+  // The website module's Sign in starter (an island since 31 October 2026): the page's one form.
   const form = page.getByRole('main')
   await form.getByLabel('E-mail').fill(email)
   await form.getByLabel('Wachtwoord').fill(visitor.password)

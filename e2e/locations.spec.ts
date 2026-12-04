@@ -30,7 +30,7 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('Location removed').first()).toBeVisible()
   await expect(location).toHaveCount(0)
-  // The booking is still pending: the business doesn't see it, and it keeps nobody from switching the plugin off.
+  // The booking is still pending: the business doesn't see it, and it keeps nobody from switching the module off.
   const list = await (await page.request.get('/api/plugins/appointments/appointments?all=true')).json() as { name: string }[]
   expect(list.filter(item => item.name === name)).toEqual([])
 })

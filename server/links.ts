@@ -1,12 +1,12 @@
-import { messages, type LinkChoice, type LinkView, type Messages, type PluginLinks, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { formatDateRange } from '@shadestack/plugin-sdk/shared'
+import { messages, type LinkChoice, type LinkView, type Messages, type ModuleLinks, type ServiceContext } from '@shadestack/module-sdk/server'
+import { formatDateRange } from '@shadestack/module-sdk/shared'
 import type { Appointment } from '../shared/schema.ts'
 import { acceptOwnOffer, cancelOwnAppointment, confirmOwnAppointment, PURPOSES, rescheduleOwnAppointment, type AcceptOutcome, type CancelOutcome, type ConfirmOutcome, type OpenedLink, type RescheduleOutcome } from './service.ts'
 
 /*
  * What a visitor's links show and do (the confirm link in the email sent on booking, the cancel and reschedule links in
  * the confirmation and the reminder): the purposes of the manifest part `links` (decision 0002 point 21.8). SHADE checks
- * the token and shows the answer, on its own link page or the frontend's; this plugin gives the words as data. While a
+ * the token and shows the answer, on its own link page or the frontend's; this module gives the words as data. While a
  * link works, the page asks first and its one button posts back, so a mail scanner opening it changes nothing. In the
  * language booked in; nothing the visitor typed is shown.
  */
@@ -62,8 +62,8 @@ export async function acceptView(ctx: ServiceContext, result: Shown & { outcome:
   return closed(m, title, m.t(`links.accept.${result.outcome}`, { when }))
 }
 
-/** The plugin's link purposes, for its manifest part `links`. */
-export const LINK_PURPOSES: NonNullable<PluginLinks['purposes']> = {
+/** The module's link purposes, for its manifest part `links`. */
+export const LINK_PURPOSES: NonNullable<ModuleLinks['purposes']> = {
   [PURPOSES.confirm]: {
     view: async (ctx: ServiceContext, link: OpenedLink) => confirmView(ctx, await confirmOwnAppointment(ctx, link, { look: true })),
     redeem: async (ctx, link) => confirmView(ctx, await confirmOwnAppointment(ctx, link))

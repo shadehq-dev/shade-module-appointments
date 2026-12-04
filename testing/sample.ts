@@ -1,13 +1,13 @@
 import { and, desc, eq, gte, inArray } from 'drizzle-orm'
-import { contactEmail, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { contactEmail, type ServiceContext } from '@shadestack/module-sdk/server'
 import { appointmentsBookings } from '../server/appointments.sql.ts'
 import { book, cancelAppointment, confirmOwnAppointment, listSlots } from '../server/service.ts'
 import { createService, listServices } from '../server/services.ts'
 
 /*
  * Development only: sample bookings for a local instance's screenshots (the SHADE workspace's `pnpm screenshots:sample`).
- * Never imported by plugin.ts, so not in the plugin's package. Each booking goes the way a visitor's goes, through the
- * plugin's own services: booked in a free time (`book`), confirmed as its link does (`confirmOwnAppointment`, the link
+ * Never imported by module.ts, so not in the module's package. Each booking goes the way a visitor's goes, through the
+ * module's own services: booked in a free time (`book`), confirmed as its link does (`confirmOwnAppointment`, the link
  * taken as used: a sample's contact stays unconfirmed), and a few canceled by the business (`cancelAppointment`). No row is written directly.
  * Every name is made up (`example.org`). The Voorbeeld bicycle workshop's services come first (`seedSampleServices`,
  * batch BK1): each visitor books the one their note asks for, for its length and price.
@@ -43,7 +43,7 @@ const VISITORS: readonly Visitor[] = [
 
 /**
  * Adds the workshop's services that are not there yet (by name), in their order, through the admin's own service
- * (`createService`). `ctx`: an admin's context of this plugin (`appointments.manage`). Their ids by name.
+ * (`createService`). `ctx`: an admin's context of this module (`appointments.manage`). Their ids by name.
  */
 export async function seedSampleServices(ctx: ServiceContext): Promise<Map<string, string>> {
   const known = new Map((await listServices(ctx)).map(service => [service.name, service.id]))
@@ -58,7 +58,7 @@ export async function seedSampleServices(ctx: ServiceContext): Promise<Map<strin
 /**
  * Adds the workshop's services (`seedSampleServices`), then books, confirms and partly cancels the sample visitors
  * over the next seven days' free times of their service (the opening hours and its length decide which), spread over
- * the days and the business's locations. `ctx`: an admin's context of this plugin (cancelling
+ * the days and the business's locations. `ctx`: an admin's context of this module (cancelling
  * needs `appointments.manage`). A visitor who already has a booking from yesterday on is left alone, so a second run adds
  * nothing. Answers how many it booked.
  */

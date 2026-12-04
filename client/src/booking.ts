@@ -5,7 +5,7 @@ import { book as bookRoute, joinWaitlist as waitlistRoute, listSlots, PLUGIN, ty
 import type { BookInput, SlotsAnswer } from './types.ts'
 
 /*
- * A booking form's state and actions, framework-free (the plugin's Booking starter, without the website plugin): the
+ * A booking form's state and actions, framework-free (the module's Booking starter, without the website module): the
  * free times a page of days at a time, the service and location chosen, the time chosen, and booking it or waiting in
  * line for it. Made per form, never at module level. On a server it only reads (`load`); the socket of `live` opens in
  * the browser, on the first `load`.

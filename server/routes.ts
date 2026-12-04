@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { chooseNotificationMethods, notifyChoices, parseInput, SPAM_CHECK_RATE_LIMIT, type PluginRoute } from '@shadestack/plugin-sdk/server'
+import { chooseNotificationMethods, notifyChoices, parseInput, SPAM_CHECK_RATE_LIMIT, type ModuleRoute } from '@shadestack/module-sdk/server'
 import { BookInput, ListAppointmentsQuery, LocationInput, MyAppointmentsAnswer, MyCancelInput, MyRemindersAnswer, MyRemindersInput, SlotsAnswer, SlotsQuery, HostAppointmentsAnswer, HostCancelInput, HostLocationsAnswer, HostMemberInput } from '../shared/schema.ts'
 import {
   book,
@@ -32,7 +32,7 @@ import { createService, listServices, moveService, removeService, updateService 
  * Booking and Host starters call say what they answer (`answer`, SHADE decision 0015): SHADE sends only that.
  */
 
-export const routes: PluginRoute[] = [
+export const routes: ModuleRoute[] = [
   {
     method: 'GET',
     path: '/slots',

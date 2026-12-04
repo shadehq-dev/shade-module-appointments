@@ -1,12 +1,12 @@
 import { and, asc, count, eq, gt, inArray, isNull, lt, desc, sql } from 'drizzle-orm'
-import { assertCan, conflict, formatMoney, money, normalizeUuid, notFound, parseInput, recordAudit, validation, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, conflict, formatMoney, money, normalizeUuid, notFound, parseInput, recordAudit, validation, type ServiceContext } from '@shadestack/module-sdk/server'
 import { MoveServiceInput, SERVICE_CURRENCY, ServiceChange, ServiceInput, type Service } from '../shared/schema.ts'
 import { appointmentsBookings, appointmentsServices } from './appointments.sql.ts'
 
 /*
  * Services (batch BK1): what visitors book, each with its own length and, when the business shows one, its price. The
  * booking form asks for one first, and the free times follow its length (`server/calendar.ts`). Every service is
- * offered at every location. Without services the plugin books as before: one length, the slot length.
+ * offered at every location. Without services the module books as before: one length, the slot length.
  */
 
 type ServiceRow = typeof appointmentsServices.$inferSelect

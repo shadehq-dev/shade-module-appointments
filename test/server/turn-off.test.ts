@@ -1,81 +1,81 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import appointments from '../../plugin.ts'
-// Pages are the website plugin's (decision 0012): loaded beside this one.
-import website from '@shadestack/plugin-website'
-import { websiteCollections } from '@shadestack/plugin-website/collections'
+import appointments from '../../module.ts'
+// Pages are the website module's (decision 0012): loaded beside this one.
+import website from '@shadestack/module-website'
+import { websiteCollections } from '@shadestack/module-website/collections'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
 import {
-  deletePluginBackup,
-  exportPluginData,
-  getPluginBackup,
-  listPluginBackups,
-  listPlugins,
-  refreshPluginSwitch,
-  setPluginEnabled,
+  deleteModuleBackup,
+  exportModuleData,
+  getModuleBackup,
+  listModuleBackups,
+  listInstalledModules,
+  refreshInstalledModuleSwitch,
+  setModuleEnabled,
   tables,
-  turnOffPlugin,
-  uninstallPlugin,
+  turnOffModule,
+  uninstallModule,
   updateEmailSettings,
-  updatePluginSettings
-} from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
+  updateModuleSettings
+} from '@shadestack/module-sdk/testing'
+import { findOrAddContact, SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/module-sdk/server'
 import {
   createVault,
-  isPluginOn,
+  isInstalledModuleOn,
   log,
   trace,
   testInstance,
   type TestInstance
-} from '@shadestack/plugin-sdk/testing'
+} from '@shadestack/module-sdk/testing'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 
-// The guided turn-off and uninstall (features/plugin-manager/server/turn-off.ts), on the appointments plugin.
+// The guided turn-off and uninstall (features/packages/server/turn-off.ts), on the appointments module.
 describe('turning a plugin off: appointments', () => {
   let test: TestInstance
 
   beforeAll(async () => {
-    test = await testInstance([website, appointments], { pluginsDir })
+    test = await testInstance([website, appointments], { modulesDir })
   })
   afterAll(() => test.close())
   beforeEach(async () => {
     await test.owner.delete(tables.plugins)
     await test.owner.delete(appointmentsBookings)
     await test.owner.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
-    await refreshPluginSwitch(test.owner)
+    await refreshInstalledModuleSwitch(test.owner)
     // Appointments need email and somewhere to send bookings before they can be switched on.
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(admin(), 'appointments', { values: { recipients: ['info@example.org'] } })
+    await updateModuleSettings(admin(), 'appointments', { values: { recipients: ['info@example.org'] } })
   })
 
   const admin = (): ServiceContext => test.ctx('admin', { plugin: 'appointments', extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' } } })
 
-  // A past appointment: data the plugin keeps, but nothing a guard worries about.
+  // A past appointment: data the module keeps, but nothing a guard worries about.
   const submission = async () => test.owner.insert(appointmentsBookings).values({ holdId: crypto.randomUUID(), startsAt: new Date('2026-01-05T09:00:00Z'), endsAt: new Date('2026-01-05T09:30:00Z'), name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }), note: 'Hallo' })
 
   it('exports, then uninstalls with a backup', async () => {
     await submission()
-    const exported = await exportPluginData(admin(), 'appointments')
+    const exported = await exportModuleData(admin(), 'appointments')
     expect(exported.rows).toBe(1)
-    // The address is core's contact's (SHADE decision 0002 point 24): the plugin's rows refer to it.
+    // The address is core's contact's (SHADE decision 0002 point 24): the module's rows refer to it.
     expect(exported.data).toMatchObject({ plugin: 'appointments', tables: { appointments_bookings: [{ name: 'Ann', contactId: await findOrAddContact(admin(), { email: 'ann@example.org' }) }] } })
 
-    await setPluginEnabled(admin(), 'appointments', { enabled: true })
-    await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    await setModuleEnabled(admin(), 'appointments', { enabled: true })
+    await expect(uninstallModule(admin(), 'appointments', { confirm: 'appointments' })).rejects.toMatchObject({ code: 'CONFLICT' })
     // It holds a booking, and still switches off without its name typed: only uninstalling asks for it.
-    await turnOffPlugin(admin(), 'appointments', {})
-    await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'wrong' })).rejects.toMatchObject({ code: 'VALIDATION' })
+    await turnOffModule(admin(), 'appointments', {})
+    await expect(uninstallModule(admin(), 'appointments', { confirm: 'wrong' })).rejects.toMatchObject({ code: 'VALIDATION' })
 
-    const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
+    const backup = await uninstallModule(admin(), 'appointments', { confirm: 'appointments' })
     expect(backup).toMatchObject({ plugin: 'appointments', rows: 1 })
     expect(await test.owner.select().from(appointmentsBookings)).toEqual([])
     expect((await test.owner.select().from(tables.plugins)).map(row => row.name)).toEqual(['website'])
-    expect((await listPluginBackups(admin())).map(item => item.id)).toEqual([backup.id])
-    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { appointments_bookings: [{ note: 'Hallo' }] } })
+    expect((await listModuleBackups(admin())).map(item => item.id)).toEqual([backup.id])
+    expect(await getModuleBackup(admin(), backup.id)).toMatchObject({ tables: { appointments_bookings: [{ note: 'Hallo' }] } })
 
-    await deletePluginBackup(admin(), backup.id)
-    expect(await listPluginBackups(admin())).toEqual([])
+    await deleteModuleBackup(admin(), backup.id)
+    expect(await listModuleBackups(admin())).toEqual([])
     const actions = (await test.owner.select({ action: tables.auditLog.action }).from(tables.auditLog)).map(entry => entry.action)
     expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
   })
@@ -88,20 +88,20 @@ describe('turning a plugin off: appointments', () => {
       { accountId: mia!.id, role: 'appointments:booking-manager', scope: voorbeeld!.id, scopeTable: 'locations' },
       { accountId: mia!.id, role: 'other:fan', scope: null }
     ])
-    const backup = await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
-    expect(await getPluginBackup(admin(), backup.id)).toMatchObject({ tables: { account_roles: [{ role: 'appointments:booking-manager', scope: voorbeeld!.id }] } })
+    const backup = await uninstallModule(admin(), 'appointments', { confirm: 'appointments' })
+    expect(await getModuleBackup(admin(), backup.id)).toMatchObject({ tables: { account_roles: [{ role: 'appointments:booking-manager', scope: voorbeeld!.id }] } })
     // Installed again, nobody has its roles until they are given again.
     expect((await test.owner.select().from(tables.accountRoles)).map(row => row.role)).toEqual(['other:fan'])
-    await deletePluginBackup(admin(), backup.id)
+    await deleteModuleBackup(admin(), backup.id)
     await test.owner.delete(tables.accounts)
   })
 
   it('stops at a guard that blocks', async () => {
-    await setPluginEnabled(admin(), 'appointments', { enabled: true })
+    await setModuleEnabled(admin(), 'appointments', { enabled: true })
     const guards = appointments.guards
     appointments.guards = async () => [{ level: 'block', message: 'A booking starts within 24 hours.' }]
     try {
-      await expect(turnOffPlugin(admin(), 'appointments', {})).rejects.toMatchObject({ code: 'CONFLICT', message: 'A booking starts within 24 hours.' })
+      await expect(turnOffModule(admin(), 'appointments', {})).rejects.toMatchObject({ code: 'CONFLICT', message: 'A booking starts within 24 hours.' })
     } finally {
       appointments.guards = guards
     }
@@ -109,7 +109,7 @@ describe('turning a plugin off: appointments', () => {
 
   it('tells the other admins in their language, and runs the uninstall hook after the backup', async () => {
     const sent: { to: string[], subject: string, text: string }[] = []
-    // The turn-off's email is core's own, not a plugin's, and the test instance only makes plugins' contexts: made by hand.
+    // The turn-off's email is core's own, not a module's, and the test instance only makes modules' contexts: made by hand.
     const withMail = (): ServiceContext => ({
       db: test.ctx().db,
       actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
@@ -129,31 +129,31 @@ describe('turning a plugin off: appointments', () => {
       { email: 'dirk@example.org', name: 'Dirk', role: 'editor' }
     ])
     try {
-      await setPluginEnabled(admin(), 'appointments', { enabled: true })
-      await turnOffPlugin(withMail(), 'appointments', {})
+      await setModuleEnabled(admin(), 'appointments', { enabled: true })
+      await turnOffModule(withMail(), 'appointments', {})
       // Only the other active admins: Bea, in Dutch.
-      expect(sent).toMatchObject([{ to: ['bea@example.org'], subject: 'De plug-in appointments is uitgezet' }])
-      expect(sent[0]!.text).toContain('CLI heeft de plug-in appointments uitgezet.')
+      expect(sent).toMatchObject([{ to: ['bea@example.org'], subject: 'De module appointments is uitgezet' }])
+      expect(sent[0]!.text).toContain('CLI heeft de module appointments uitgezet.')
 
       const calls: string[] = []
       appointments.onUninstall = async (ctx) => {
-        calls.push(`backups: ${(await listPluginBackups(ctx)).length}`)
+        calls.push(`backups: ${(await listModuleBackups(ctx)).length}`)
         throw new Error('the outside service is down')
       }
       await submission()
-      await expect(uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })).rejects.toThrow('the outside service is down')
+      await expect(uninstallModule(admin(), 'appointments', { confirm: 'appointments' })).rejects.toThrow('the outside service is down')
       expect(calls).toEqual(['backups: 1']) // the backup was there when the hook ran
       // It failed, so nothing was removed: not the data, not the backup.
       expect(await test.owner.$count(appointmentsBookings)).toBe(1)
-      expect(await test.owner.$count(tables.pluginBackups)).toBe(0)
+      expect(await test.owner.$count(tables.moduleBackups)).toBe(0)
 
       appointments.onUninstall = async () => void calls.push('cleaned up')
-      await uninstallPlugin(admin(), 'appointments', { confirm: 'appointments' })
+      await uninstallModule(admin(), 'appointments', { confirm: 'appointments' })
       expect(calls).toContain('cleaned up')
       expect(await test.owner.$count(appointmentsBookings)).toBe(0)
     } finally {
       delete appointments.onUninstall
-      await test.owner.delete(tables.pluginBackups)
+      await test.owner.delete(tables.moduleBackups)
       await test.owner.delete(tables.teamMembers)
     }
   })

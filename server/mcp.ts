@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
-import { addDays, assertCan, localParts, notFound, zonedInstant, defineMcpTool, type PluginMcpTool, type PluginMcpToolSpec, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { addDays, assertCan, localParts, notFound, zonedInstant, defineMcpTool, type ModuleMcpTool, type ModuleMcpToolSpec, type ServiceContext } from '@shadestack/module-sdk/server'
 import * as z from 'zod'
 import { appointmentsBookings, appointmentsLocations, appointmentsServices } from './appointments.sql.ts'
 import { calendarOf } from './calendar.ts'
@@ -13,7 +13,7 @@ import { listSlots } from './service.ts'
  */
 
 /** A tool, safe for the AI and read-only (core checks its action at load and before each call). */
-function tool<I extends z.ZodObject>(spec: Omit<PluginMcpToolSpec<I>, 'action' | 'readOnly'>): PluginMcpTool {
+function tool<I extends z.ZodObject>(spec: Omit<ModuleMcpToolSpec<I>, 'action' | 'readOnly'>): ModuleMcpTool {
   return defineMcpTool({ ...spec, action: 'appointments.ai.read', readOnly: true })
 }
 
@@ -41,7 +41,7 @@ async function bookingsBetween(ctx: ServiceContext, from: Date, to: Date, locati
 
 const locationsOf = (ctx: ServiceContext) => ctx.db.select({ id: appointmentsLocations.id, name: appointmentsLocations.name }).from(appointmentsLocations).orderBy(asc(appointmentsLocations.name), asc(appointmentsLocations.id))
 
-export const appointmentsTools: PluginMcpTool[] = [
+export const appointmentsTools: ModuleMcpTool[] = [
   tool({
     name: 'appointments_today',
     description: 'The confirmed appointments of one day (today unless date is given) in the business\'s time zone, earliest first: start, end, location and service (what was booked). Also lists the business\'s locations, by id. Times and places only; there is nothing about who booked. Canceled and unconfirmed bookings are left out.',

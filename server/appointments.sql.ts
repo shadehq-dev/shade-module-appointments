@@ -1,4 +1,4 @@
-import { contactReference, createdAt, id, type GivenConsent } from '@shadestack/plugin-sdk/server'
+import { contactReference, createdAt, id, type GivenConsent } from '@shadestack/module-sdk/server'
 import { sql } from 'drizzle-orm'
 import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 

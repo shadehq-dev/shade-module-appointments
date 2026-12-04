@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
-  // Email must be set up before the plugin can be switched on.
+  // Email must be set up before the module can be switched on.
   await setUpEmail(page.request)
   expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
@@ -72,7 +72,7 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
 })
 
 test('shows the appointments of today and tomorrow in the sidebar, and refuses overlapping hours', async ({ page }) => {
-  // The plugin is on from the test above. Confirmed appointments soon (a booking counts once its visitor confirmed it,
+  // The module is on from the test above. Confirmed appointments soon (a booking counts once its visitor confirmed it,
   // which can't be done here): the count as the API answers it.
   expect((await page.request.get('/api/plugins/appointments/appointments/soon-count')).ok()).toBe(true)
   await page.route('**/api/plugins/appointments/appointments/soon-count', route => route.fulfill({ json: { count: 7 } }))

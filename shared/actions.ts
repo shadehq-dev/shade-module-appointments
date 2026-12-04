@@ -1,4 +1,4 @@
-/** The plugin's permission names, each with its classes (decision 0010; none of them has any), registered at runtime by the loader (manifest `permissions`). */
+/** The module's permission names, each with its classes (decision 0010; none of them has any), registered at runtime by the loader (manifest `permissions`). */
 export const APPOINTMENTS_ACTIONS = {
   'appointments.read': [],
   'appointments.manage': [],
@@ -6,7 +6,7 @@ export const APPOINTMENTS_ACTIONS = {
   'appointments.ai.read': []
 } as const
 
-declare module '@shadestack/plugin-sdk/shared' {
+declare module '@shadestack/module-sdk/shared' {
   interface ActionRegistry {
     'appointments.read': true
     'appointments.manage': true

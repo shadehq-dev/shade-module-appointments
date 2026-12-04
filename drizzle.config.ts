@@ -1,7 +1,7 @@
 import { defineConfig } from 'drizzle-kit'
 
 // `pnpm db:generate` after changing server/appointments.sql.ts. The migrations ship in the package and run when the
-// plugin is loaded, tracked in their own table. The database is the workspace's SHADE `.env` (DATABASE_URL).
+// module is loaded, tracked in their own table. The database is the workspace's SHADE `.env` (DATABASE_URL).
 try {
   process.loadEnvFile('../../shade/.env')
 } catch {

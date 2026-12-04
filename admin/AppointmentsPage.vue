@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Admin page of the appointments plugin, at /plugins/appointments/appointments: the appointments from today on (cancel
+ * Admin page of the appointments module, at /plugins/appointments/appointments: the appointments from today on (cancel
  * one: the visitor gets an email; *Show canceled* lists those too), the opening hours visitors can book in (SHADE's
  * opening-hours field: the business's, or a location's own) with how they are booked (length, places, buffer, notice,
  * how far ahead), and the business's locations: visitors choose one when booking, and host and managers
@@ -10,7 +10,7 @@
  * the admin patterns (decision 0012 point 16): `PageHeader`, `ListDetail`, `StatusBadge` and `KeyValue`.
  */
 import '../shared/actions'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import type { Appointment, BookingRules, Location, OpeningHours } from '../shared/schema'
 import { APPOINTMENT_STATUS_TONES } from './appointment-status'
 import ServicesTab from './ServicesTab.vue'
@@ -74,7 +74,7 @@ const { run: removeLocation } = useConfirmedAction<Location>({
 })
 
 const timeZone = computed(() => hours.value?.timeZone ?? 'Europe/Amsterdam')
-// The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
+// The admin's names reach a package's script, not its template (shade-module build): through a binding here.
 const dateTime = (value: string) => formatDate(value)
 const day = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: timeZone.value, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso))
 const time = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: timeZone.value, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
@@ -150,7 +150,7 @@ async function saveHours() {
     toast.add({ title: t('appointments.hoursSaved'), color: 'success' })
   } catch (error) {
     const api = apiErrorOf(error)
-    // SHADE's own (the opening hours) or this plugin's (the booking rules).
+    // SHADE's own (the opening hours) or this module's (the booking rules).
     if (api?.code === 'CONFLICT' && (api.key === 'common.errors.changedMeanwhile' || api.key === 'appointments.errors.changedMeanwhile')) {
       hoursChanged.value = true
       return

@@ -1,4 +1,4 @@
-import type { ServiceContext } from '@shadestack/plugin-sdk/server'
+import type { ServiceContext } from '@shadestack/module-sdk/server'
 import { describe, expect, it, vi } from 'vitest'
 import { announceSlot, slotsSocket, SLOTS_TOPIC } from '../../server/sockets.ts'
 
@@ -15,7 +15,7 @@ describe('the live free times socket (decision 0014 point 15.6)', () => {
   })
 
   it('never stops a booking when the socket cannot be reached', async () => {
-    // Not the plugin's own context: sending is refused, recording that is refused too, and announcing carries on.
+    // Not the module's own context: sending is refused, recording that is refused too, and announcing carries on.
     await expect(announceSlot({} as ServiceContext, new Date('2026-11-20T09:00:00Z'), false)).resolves.toBeUndefined()
   })
 })

@@ -1,28 +1,28 @@
 import { fileURLToPath } from 'node:url'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { appointmentsBookings, appointmentsLocations } from '../../server/appointments.sql.ts'
 import { routes } from '../../server/routes.ts'
 import {
   erasePersonalData,
   findPersonalData,
-  getPluginBackup,
+  getModuleBackup,
   getRetention,
-  listPluginBackups,
-  listPlugins,
+  listModuleBackups,
+  listInstalledModules,
   purgeExpired,
-  refreshPluginSwitch,
+  refreshInstalledModuleSwitch,
   runQueuedJobs,
   sendDueNotifications,
-  setPluginEnabled,
+  setModuleEnabled,
   tables,
-  turnOffPlugin,
-  uninstallPlugin,
+  turnOffModule,
+  uninstallModule,
   updateEmailSettings,
-  updatePluginSettings
-} from '@shadestack/plugin-sdk/testing'
-import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, visitorKey, withDb, zonedInstant, type PluginAccount, type ServiceContext } from '@shadestack/plugin-sdk/server'
+  updateModuleSettings
+} from '@shadestack/module-sdk/testing'
+import { contactEmail, findOrAddContact, hasCapability, localParts, readSiteSettings, SYSTEM_ACTOR_ID, visitorKey, withDb, zonedInstant, type ModuleAccount, type ServiceContext } from '@shadestack/module-sdk/server'
 import {
   followLink,
   openLink,
@@ -30,10 +30,10 @@ import {
   accountRouteContext,
   type EmailDriver,
   type TestInstance
-} from '@shadestack/plugin-sdk/testing'
+} from '@shadestack/module-sdk/testing'
 import { SlotsAnswer } from '../../shared/schema.ts'
 import { ANNOUNCE_SCOPE } from '../../server/sockets.ts'
-import { formatDateRange } from '@shadestack/plugin-sdk/shared'
+import { formatDateRange } from '@shadestack/module-sdk/shared'
 import {
   book,
   cancelAppointment,
@@ -59,7 +59,7 @@ import {
   useBusinessHours
 } from '../../server/service.ts'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
 /** The text of an email's `.ics` attachment. */
 const icsOf = (message: { attachments?: { content: string }[] }) => Buffer.from(message.attachments?.[0]?.content ?? '', 'base64').toString('utf8')
@@ -70,7 +70,7 @@ describe('appointments', () => {
 
   beforeAll(async () => {
     test = await testInstance([appointments], {
-      pluginsDir,
+      modulesDir,
       site: { siteName: 'Kapsalon Zuid' },
       context: () => ({ mail: { send: async (message) => {
         sent.push(message)
@@ -88,17 +88,17 @@ describe('appointments', () => {
     await test.owner.delete(tables.notificationMethodChoices)
     await test.owner.delete(tables.holds)
     await test.owner.delete(tables.plugins)
-    await refreshPluginSwitch(test.owner)
+    await refreshInstalledModuleSwitch(test.owner)
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
+  // As core calls the module: its code reads its own settings only on such a context (decision 0011).
   const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => test.ctx(role)
 
   /** Open every day 09:00–17:00 in half hours, one at a time, no notice. */
   async function open() {
     await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
-    await setPluginEnabled(context(), 'appointments', { enabled: true })
+    await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'] } })
+    await setModuleEnabled(context(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
     await updateOpeningHours(context(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity: 1, noticeMinutes: 0, daysAhead: 30 } })
   }
@@ -354,7 +354,7 @@ describe('appointments', () => {
 
   it('requires consent when the business says so', async () => {
     await open()
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true } })
+    await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true } })
     try {
       const slot = await firstSlot()
       expect((await listSlots(context(null), { offset: 1, days: 3 })).requireConsent).toBe(true)
@@ -364,15 +364,15 @@ describe('appointments', () => {
       const accepted = await test.owner.select().from(tables.termsAcceptances).where(eq(tables.termsAcceptances.owner, 'appointments'))
       expect(accepted).toMatchObject([{ terms: 'booking', text: 'Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.', subjectType: 'appointment', withdrawal: 'none' }])
     } finally {
-      await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
+      await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
     }
   })
 
   it('asks for the business\'s own consent text in the page\'s language, and keeps only a text it set (security review S9)', async () => {
     await open()
-    const consent = (consentTexts?: { language: string, text: string }[]) => updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true, ...(consentTexts ? { consentTexts } : {}) } })
+    const consent = (consentTexts?: { language: string, text: string }[]) => updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: true, ...(consentTexts ? { consentTexts } : {}) } })
     try {
-      // The plugin's own text in the site's languages (this site has Dutch only: any page gets it).
+      // The module's own text in the site's languages (this site has Dutch only: any page gets it).
       await consent()
       expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'nl' })).consentText).toBe('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.')
       expect((await listSlots(context(null), { offset: 1, days: 1, locale: 'en' })).consentText).toBe('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.')
@@ -388,7 +388,7 @@ describe('appointments', () => {
       await book(context(null), { ...input, consent: ' Kapsalon Zuid may use my details. ' }, { ip: null })
       expect((await test.owner.select().from(appointmentsBookings))[0]!.consent).toMatchObject({ text: 'Kapsalon Zuid may use my details.' })
     } finally {
-      await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
+      await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], requireConsent: false } })
     }
   })
 
@@ -487,14 +487,14 @@ describe('appointments', () => {
     await open()
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(5) })).slots[0]!
     await booked(context(null), { start: slot.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
-    await turnOffPlugin(context(), 'appointments', {})
-    await uninstallPlugin(context(), 'appointments', { confirm: 'appointments' })
+    await turnOffModule(context(), 'appointments', {})
+    await uninstallModule(context(), 'appointments', { confirm: 'appointments' })
 
     expect(await test.owner.select().from(tables.timeRules)).toEqual([])
     expect(await test.owner.select().from(tables.holds)).toEqual([])
-    // The backup holds its opening hours and the appointment's hold, like the plugin's own tables.
-    const [backup] = await listPluginBackups(context())
-    const data = await getPluginBackup(context(), backup!.id) as { tables: Record<string, unknown[]> }
+    // The backup holds its opening hours and the appointment's hold, like the module's own tables.
+    const [backup] = await listModuleBackups(context())
+    const data = await getModuleBackup(context(), backup!.id) as { tables: Record<string, unknown[]> }
     expect(data.tables.time_rules).toHaveLength(1)
     expect(data.tables.holds).toHaveLength(1)
 
@@ -534,10 +534,10 @@ describe('appointments', () => {
     expect((await reminders()).find(row => row.key === `reminder:${bob.id}`)).toMatchObject({ status: 'cancelled' })
 
     // Reminders switched off (0), or an appointment sooner than its reminder would be: none planned.
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 0 } })
+    await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 0 } })
     const third = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await booked(context(null), { start: third.start, fullName: 'Cas', email: 'cas@example.org', elapsedMs: 9000 }, { ip: null })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 168 } })
+    await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 168 } })
     const fourth = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await booked(context(null), { start: fourth.start, fullName: 'Dee', email: 'dee@example.org', elapsedMs: 9000 }, { ip: null })
     expect(await reminders()).toHaveLength(2)
@@ -547,9 +547,9 @@ describe('appointments', () => {
     await open()
     await test.owner.delete(tables.notifications)
     const reminderOf = async (id: string) => (await test.owner.select().from(tables.notifications).where(eq(tables.notifications.key, `reminder:${id}`)))[0]
-    // Saved on the Plugins page: the plugin hears it in `on` on the worker, as the plugin itself (SHADE decision 0014).
+    // Saved on the Modules page: the module hears it in `on` on the worker, as the module itself (SHADE decision 0014).
     const hours = async (reminderHours: number) => {
-      await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
+      await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours } })
       await runQueuedJobs(context())
     }
     await hours(24)
@@ -675,9 +675,9 @@ describe('appointments', () => {
     const soon = (await listSlots(context(null), { from: dateAfter(0), to: dateAfter(1) })).slots.find(slot => new Date(slot.start).getTime() < Date.now() + 24 * 3600_000)
     if (soon) {
       await booked(context(null), { start: soon.start, fullName: 'Ann', email: 'ann@example.org', elapsedMs: 9000 }, { ip: null })
-      const plugin = (await listPlugins(context())).find(entry => entry.name === 'appointments')!
+      const plugin = (await listInstalledModules(context())).find(entry => entry.name === 'appointments')!
       expect(plugin).toBeDefined()
-      await expect(setPluginEnabled(context(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'CONFLICT' })
+      await expect(setModuleEnabled(context(), 'appointments', { enabled: false })).rejects.toMatchObject({ code: 'CONFLICT' })
     }
   })
 
@@ -754,7 +754,7 @@ describe('appointments', () => {
     await booked(context(null), { start: second!.start, locationId: noord.id, fullName: 'Kees Noord', email: 'kees@example.org', elapsedMs: 9000 }, { ip: null })
     return { zuid, noord }
   }
-  /** A confirmed account account, with these roles of the plugin (as an admin gives them on the account's screen). */
+  /** A confirmed account account, with these roles of the module (as an admin gives them on the account's screen). */
   async function member(email: string, roles: { role: 'host' | 'booking-manager', scope: string }[] = []) {
     const [account] = await test.owner.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
     // Confirmed: Better Auth's copy of the account keeps that (SHADE decision 0010).
@@ -763,7 +763,7 @@ describe('appointments', () => {
     return account!
   }
   /** The account as a host route gets them: SHADE reads their roles for each request. */
-  const asAccount = (account: { id: string, email: string }, roles: { role: 'host' | 'booking-manager', scope: string }[]): PluginAccount => ({
+  const asAccount = (account: { id: string, email: string }, roles: { role: 'host' | 'booking-manager', scope: string }[]): ModuleAccount => ({
     id: account.id,
     email: account.email,
     roles: roles.map(({ role, scope }) => ({ role, scope, abilities: role === 'booking-manager' ? ['bookings.manage', 'bookings.read', 'host.assign'] : ['bookings.manage', 'bookings.read'] }))
@@ -797,7 +797,7 @@ describe('appointments', () => {
   it('rewrites the reminder of an appointment confirmed at a location while it is being removed (concurrency pass A2)', async () => {
     await open()
     await test.owner.delete(tables.notifications)
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 24 } })
+    await updateModuleSettings(context(), 'appointments', { values: { recipients: ['kapper@voorbeeld.test'], reminderHours: 24 } })
     const zuidkant = await createLocation(context(), { name: 'Zuidkant' })
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     // The confirmation's transaction is still open when the location is removed: the removal waits for it to end.
@@ -897,12 +897,12 @@ describe('appointments', () => {
     const kees = await member('kees@example.org')
     const visitor = asAccount(kees, [])
     const route = (method: string) => routes.find(candidate => candidate.path === '/my/reminders' && candidate.method === method)!
-    const call = async (method: string, account: PluginAccount, body?: unknown) => route(method).handler(accountRouteContext(context(null), account), { params: {}, query: {}, body, headers: {}, ip: null, account })
+    const call = async (method: string, account: ModuleAccount, body?: unknown) => route(method).handler(accountRouteContext(context(null), account), { params: {}, query: {}, body, headers: {}, ip: null, account })
     // Email is the only notification method, chosen while they chose nothing.
     expect(await call('GET', visitor)).toEqual({ methods: [{ name: 'email', chosen: true, ready: true }] })
     expect(await call('PUT', visitor, { methods: ['email'] })).toEqual({ methods: [{ name: 'email', chosen: true, ready: true }] })
     expect((await test.owner.select().from(tables.notificationMethodChoices)).map(row => [row.accountId, row.method])).toEqual([[kees.id, 'email']])
-    // A notification method the plugin doesn't offer, or someone else's choice through their request: refused.
+    // A notification method the module doesn't offer, or someone else's choice through their request: refused.
     await expect(call('PUT', visitor, { methods: ['whatsapp'] })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     const sam = asAccount(await member('sam@example.org'), [])
     await expect(route('PUT').handler(accountRouteContext(context(null), visitor), { params: {}, query: {}, body: { methods: ['email'] }, headers: {}, ip: null, account: sam })).rejects.toMatchObject({ code: 'FORBIDDEN' })

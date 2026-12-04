@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /*
- * The client package's error texts are the visitor errors of the plugin's routes, in the words the admin shows
+ * The client package's error texts are the visitor errors of the module's routes, in the words the admin shows
  * (`admin/locales`): every key a visitor route refuses with, in English and Dutch, the same text.
  */
 

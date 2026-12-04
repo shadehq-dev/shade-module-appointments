@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { messages, textsIn } from '@shadestack/plugin-sdk/server'
-import { setPluginLocales, testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { messages, textsIn } from '@shadestack/module-sdk/server'
+import { setModuleLocales, testInstance, type TestInstance } from '@shadestack/module-sdk/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { confirmView } from '../../server/links.ts'
 import { reminderMessage } from '../../server/notify.ts'
 
@@ -36,7 +36,7 @@ describe('a third language needs no code, only a locale file', () => {
   let test: TestInstance
   let folder: string
   beforeAll(async () => {
-    test = await testInstance([appointments], { pluginsDir: join(root, '..') })
+    test = await testInstance([appointments], { modulesDir: join(root, '..') })
     // The shipped files, and a German one with a few keys.
     folder = mkdtempSync(join(tmpdir(), 'appointments-de-'))
     mkdirSync(folder, { recursive: true })
@@ -46,10 +46,10 @@ describe('a third language needs no code, only a locale file', () => {
       links: { confirm: { title: 'Termin bestätigen' } },
       starters: { booking: { label: 'Termin buchen' } }
     }))
-    setPluginLocales('appointments', folder)
+    setModuleLocales('appointments', folder)
   })
   afterAll(async () => {
-    setPluginLocales('appointments', localesDir)
+    setModuleLocales('appointments', localesDir)
     await test.close()
   })
 

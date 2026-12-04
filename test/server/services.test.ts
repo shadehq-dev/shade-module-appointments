@@ -1,15 +1,15 @@
 import { fileURLToPath } from 'node:url'
 import { eq, getTableColumns } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import appointments from '../../plugin.ts'
+import appointments from '../../module.ts'
 import { appointmentsBookings, appointmentsLocations, appointmentsServices } from '../../server/appointments.sql.ts'
-import { followLink, openLink, refreshPluginSwitch, runQueuedJobs, setPluginEnabled, tables, testInstance, updateEmailSettings, updatePluginSettings, type EmailDriver, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import { contactEmail, zonedInstant, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { followLink, openLink, refreshInstalledModuleSwitch, runQueuedJobs, setModuleEnabled, tables, testInstance, updateEmailSettings, updateModuleSettings, type EmailDriver, type TestInstance } from '@shadestack/module-sdk/testing'
+import { contactEmail, zonedInstant, type ServiceContext } from '@shadestack/module-sdk/server'
 import { SlotsAnswer } from '../../shared/schema.ts'
 import { book, cancelAppointment, joinWaitlist, listAppointments, listSlots, updateOpeningHours } from '../../server/service.ts'
 import { createService, listServices, moveService, removeService, updateService } from '../../server/services.ts'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const dateAfter = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
 const icsOf = (message: { attachments?: { content: string }[] }) => Buffer.from(message.attachments?.[0]?.content ?? '', 'base64').toString('utf8')
 const minutes = (slot: { start: string | Date, end: string | Date }) => (new Date(slot.end).getTime() - new Date(slot.start).getTime()) / 60_000
@@ -21,7 +21,7 @@ describe('services (batch BK1)', () => {
 
   beforeAll(async () => {
     test = await testInstance([appointments], {
-      pluginsDir,
+      modulesDir,
       site: { siteName: 'Kapsalon Zuid' },
       context: () => ({ mail: { send: async (message) => {
         sent.push(message)
@@ -37,7 +37,7 @@ describe('services (batch BK1)', () => {
     await test.owner.delete(tables.contacts)
     await test.owner.delete(tables.holds)
     await test.owner.delete(tables.plugins)
-    await refreshPluginSwitch(test.owner)
+    await refreshInstalledModuleSwitch(test.owner)
   })
 
   const context = (role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext => test.ctx(role)
@@ -47,8 +47,8 @@ describe('services (batch BK1)', () => {
   /** Open every day 09:00–17:00, times starting every half hour, one at a time (or `capacity`), no notice; and two services. */
   async function open(capacity = 1) {
     await updateEmailSettings(context(), { driver: 'smtp', fromName: 'Zuid', fromAddress: 'site@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await updatePluginSettings(context(), 'appointments', { values: { recipients: ['werkplaats@voorbeeld.test'] } })
-    await setPluginEnabled(context(), 'appointments', { enabled: true })
+    await updateModuleSettings(context(), 'appointments', { values: { recipients: ['werkplaats@voorbeeld.test'] } })
+    await setModuleEnabled(context(), 'appointments', { enabled: true })
     const day = [{ from: '09:00', to: '17:00' }]
     await updateOpeningHours(context(), {}, { rules: { week: [day, day, day, day, day, day, day] }, booking: { slotMinutes: 30, capacity, noticeMinutes: 0, daysAhead: 30 } })
     const tyre = await createService(context(), { name: 'Lekke band plakken', minutes: 30, price: { amount: 1750, currency: 'EUR' } })
