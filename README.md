@@ -165,7 +165,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
     cancel calls it off with `cancelNotification` in its transaction. `replanReminders` plans the reminders still
     waiting again (taken back with `cancelNotification`, planned with `notify` under the same key; at 0 only taken
     back; one whose new time has passed goes at once; one already sent is never sent again): after `reminderHours`
-    changed (the event `plugins.plugin.settings-changed`, heard in `on` with the `subscribe` capability) and after a location was removed (its appointments' reminders no
+    changed (the event `packages.module.settings-changed`, heard in `on` with the `subscribe` capability) and after a location was removed (its appointments' reminders no
     longer name it; locations cannot be renamed). Capability `notify: { methods: ['email'] }`
     (Notify). SHADE decides a reminder's notification methods when it goes (decision 0002 point 9.6): the ones the visitor chose
     on their account, email while they chose nothing, falling back to email when a chosen one can't take it. A
@@ -249,7 +249,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
   in English and Dutch (`checkModuleTexts`).
 - `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
-  planned reminders when their hours change…" (moved with the hours through `plugins.plugin.settings-changed`, which SHADE delivers on its worker as the
+  planned reminders when their hours change…" (moved with the hours through `packages.module.settings-changed`, which SHADE delivers on its worker as the
   module itself (SHADE decision 0014; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
 - `plugins/appointments/test/server/service.test.ts`: "lets a signed-in visitor choose their reminders' notification methods, only their

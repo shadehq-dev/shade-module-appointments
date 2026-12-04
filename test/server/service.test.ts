@@ -143,7 +143,7 @@ describe('appointments', () => {
     expect(await test.owner.select().from(appointmentsBookings).where(eq(appointmentsBookings.status, 'confirmed'))).toHaveLength(2)
     const logged = await test.owner.select().from(tables.errorLog).where(eq(tables.errorLog.scope, ANNOUNCE_SCOPE))
     // One group per place a booking is announced from, its repeats counted: two bookings, one group of two.
-    expect(logged).toMatchObject([{ source: 'plugin:appointments', plugin: 'appointments', level: 'warning', count: 2 }])
+    expect(logged).toMatchObject([{ source: 'package:appointments', plugin: 'appointments', level: 'warning', count: 2 }])
     expect(logged[0]!.message).toMatch(/^Live free times could not be announced, the booking is kept: /)
   })
 
