@@ -22,7 +22,7 @@ export * from './shared/schema.ts'
 export default defineModule({
   name: 'appointments',
   version: '0.1.0',
-  shade: '^0.1.0',
+  shade: '^0.1.0-next.0',
   description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
 
   // What it may do (SHADE decision 0011): its public and account routes, booking confirmations by email, the bookings'
