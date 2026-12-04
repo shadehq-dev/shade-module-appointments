@@ -213,7 +213,7 @@ async function planReminder(ctx: ServiceContext, row: Row, context: Awaited<Retu
 
 /**
  * Plans the reminders still waiting again, with the hours and the locations as they are now (codebase review, 13
- * November 2026): after `reminderHours` changed (the event `plugins.plugin.settings-changed`), or after a location was removed (its
+ * November 2026): after `reminderHours` changed (the event `packages.module.settings-changed`), or after a location was removed (its
  * appointments' reminders no longer name it). Only upcoming confirmed appointments (or the ones in `ids`) whose
  * reminder still waits: one already sent is never sent again, and none is made for an appointment that has none. At 0
  * the waiting ones are called off; one whose new time has passed goes at once. Each in its own transaction.

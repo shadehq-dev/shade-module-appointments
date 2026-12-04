@@ -77,7 +77,7 @@ describe('turning a plugin off: appointments', () => {
     await deleteModuleBackup(admin(), backup.id)
     expect(await listModuleBackups(admin())).toEqual([])
     const actions = (await test.owner.select({ action: tables.auditLog.action }).from(tables.auditLog)).map(entry => entry.action)
-    expect(actions).toEqual(expect.arrayContaining(['plugins.export', 'plugins.uninstall', 'plugins.backup.download', 'plugins.backup.delete']))
+    expect(actions).toEqual(expect.arrayContaining(['packages.export', 'packages.uninstall', 'packages.backup.download', 'packages.backup.delete']))
   })
 
   it('takes its account roles with it on uninstall, in the backup, and leaves other plugins’ (SHADE decision 0009)', async () => {

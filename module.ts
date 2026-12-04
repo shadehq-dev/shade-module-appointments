@@ -52,7 +52,7 @@ export default defineModule({
 
   // A changed reminder time moves the reminders still waiting (0 calls them off).
   on: {
-    'plugins.plugin.settings-changed': async (ctx, event) => {
+    'packages.module.settings-changed': async (ctx, event) => {
       const { plugin, changed } = event.data
       if (plugin === 'appointments' && changed.includes('reminderHours')) await replanReminders(ctx)
     },
