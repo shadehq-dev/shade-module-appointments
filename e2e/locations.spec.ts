@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
  * test/server/service.test.ts.) Leaves no location behind, so the other tests book as before.
  */
 test('adds a location that bookings then need, and removes it again', async ({ page }) => {
-  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Locations' }).click()
   await expect(page.getByText('No locations: appointments are the business\'s as a whole.')).toBeVisible()
@@ -31,6 +31,6 @@ test('adds a location that bookings then need, and removes it again', async ({ p
   await expect(page.getByText('Location removed').first()).toBeVisible()
   await expect(location).toHaveCount(0)
   // The booking is still pending: the business doesn't see it, and it keeps nobody from switching the module off.
-  const list = await (await page.request.get('/api/plugins/appointments/appointments?all=true')).json() as { name: string }[]
+  const list = await (await page.request.get('/api/packages/appointments/appointments?all=true')).json() as { name: string }[]
   expect(list.filter(item => item.name === name)).toEqual([])
 })

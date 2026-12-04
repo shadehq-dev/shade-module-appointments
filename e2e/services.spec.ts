@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
  * is in test/server/services.test.ts.) Leaves no service behind, so the other tests book as before.
  */
 test('adds a service with its length and price, which the free times follow and bookings need, and removes it again', async ({ page }) => {
-  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Services' }).click()
   await expect(page.getByText('No services: every appointment takes the length set under Opening hours.')).toBeVisible()

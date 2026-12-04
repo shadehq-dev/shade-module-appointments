@@ -7,7 +7,7 @@
 const { t, locale } = useI18n()
 
 interface Soon { count: number, timeZone: string, items: { id: string, start: string, name: string, location: string | null }[] }
-const { data, status, error, refresh } = await useFetch<Soon>('/api/plugins/appointments/appointments/soon', {
+const { data, status, error, refresh } = await useFetch<Soon>('/api/packages/appointments/appointments/soon', {
   default: () => ({ count: 0, timeZone: 'Europe/Amsterdam', items: [] })
 })
 

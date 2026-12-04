@@ -10,7 +10,7 @@ SHADE only through `@shadestack/module-sdk`, and works with SHADE `^0.1.0`.
 In the SHADE workspace (`shade-workspace`, with this repository at `plugins/appointments`), SHADE's `.env` lists it:
 
 ```
-SHADE_DEV_PLUGINS=../plugins/appointments
+SHADE_DEV_MODULES=../plugins/appointments
 ```
 
 `pnpm dev` in the workspace then loads it as if it were installed: its routes, tables, admin page, texts and its
@@ -34,8 +34,8 @@ pnpm package                                           # dist/appointments-<vers
 pnpm exec shade-module sign dist/appointments-<version>.shade-plugin.json --name <key name> --key <private key file>
 ```
 
-An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
-Anyone can build this module from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
+An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_MODULE_KEYS`).
+Anyone can build this module from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_MODULE_KEYS`, or an admin approves the package.
 The private key never goes in this repository. Raise `version` in `module.ts` and `package.json` for every release,
 and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
 client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
@@ -60,7 +60,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
     and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0002
     point 24, `contactReference`, migration `0001_contacts.sql`), found or added on booking; the confirm link confirms
     the contact (`confirmContact`); a signed-in account's own are `ownedByContact`. The People screen's panel
-    `appointments` (`admin/ContactAppointments.vue`, `GET /api/plugins/appointments/contacts/:id/appointments`,
+    `appointments` (`admin/ContactAppointments.vue`, `GET /api/packages/appointments/contacts/:id/appointments`,
     `appointments.read`) lists a contact's latest 20. Guests book with account
     accounts off; the host routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `accounts` is on, which SHADE's route
     controller checks before the handler runs. SHADE's time rules and holds are business parts: no capability.
@@ -187,20 +187,20 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
 | `PUT /api/v1/account/appointments/my/reminders` | visitor | `chooseNotificationMethods` with `{ methods }`, the visitor's own choice (rate limited 10 per 10 minutes) → `{ methods }` |
 | `GET /api/v1/account/appointments/my/appointments` | visitor | `myAppointments` → `{ appointments }`, those booked with the account's address from today, each with its location's name, `canceled` and whether they may `cancel` it |
 | `POST /api/v1/account/appointments/my/cancel` (`{ id }`) | visitor, 10 / 10 min | `myCancel` → `{ ok: true }`; the visitor and the business are emailed, as with the cancel link |
-| `GET /api/plugins/appointments/locations` | `appointments.read` | `listLocations` |
-| `POST /api/plugins/appointments/locations` | `appointments.manage` | `createLocation` |
-| `DELETE /api/plugins/appointments/locations/:id` | `appointments.manage` | `deleteLocation` |
-| `GET /api/plugins/appointments/appointments?all` | `appointments.read` | `listAppointments` |
-| `GET /api/plugins/appointments/appointments/soon-count` | `appointments.read` | `soonCount` → `{ count }`: confirmed ones until the end of tomorrow (the sidebar badge, the dashboard module) |
-| `POST /api/plugins/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` (CONFLICT once it has started) |
-| `GET /api/plugins/appointments/services` | `appointments.read` | `listServices`: every service, the archived ones last |
-| `POST /api/plugins/appointments/services` | `appointments.manage` | `createService` with `{ name, description, minutes, price }`, last in the list |
-| `PATCH /api/plugins/appointments/services/:id` | `appointments.manage` | `updateService`: any of those, or `{ archived: false }` to put it back |
-| `DELETE /api/plugins/appointments/services/:id` | `appointments.manage` | `removeService` → `{ archived }`: deleted, or archived when bookings name it |
-| `POST /api/plugins/appointments/services/:id/move` | `appointments.manage` | `moveService` with `{ direction: 'up' \| 'down' }` → the list |
-| `GET /api/plugins/appointments/opening-hours?locationId` | `appointments.read` | `getOpeningHours`: the business's or a location's opening hours (`own` false: it follows the business's), the booking rules, each with its `updatedAt` |
-| `PUT /api/plugins/appointments/opening-hours?locationId` | `appointments.manage` | `updateOpeningHours`: `{ rules, booking }` in one transaction (SHADE's `saveTimeRules` and `saveBookingRules`; each with `baseUpdatedAt`, a half saved since is not overwritten: CONFLICT, which the Opening hours tab shows with a reload) |
-| `DELETE /api/plugins/appointments/opening-hours?locationId` | `appointments.manage` | `useBusinessHours`: the location follows the business's hours again |
+| `GET /api/packages/appointments/locations` | `appointments.read` | `listLocations` |
+| `POST /api/packages/appointments/locations` | `appointments.manage` | `createLocation` |
+| `DELETE /api/packages/appointments/locations/:id` | `appointments.manage` | `deleteLocation` |
+| `GET /api/packages/appointments/appointments?all` | `appointments.read` | `listAppointments` |
+| `GET /api/packages/appointments/appointments/soon-count` | `appointments.read` | `soonCount` → `{ count }`: confirmed ones until the end of tomorrow (the sidebar badge, the dashboard module) |
+| `POST /api/packages/appointments/appointments/:id/cancel` | `appointments.manage` | `cancelAppointment` (CONFLICT once it has started) |
+| `GET /api/packages/appointments/services` | `appointments.read` | `listServices`: every service, the archived ones last |
+| `POST /api/packages/appointments/services` | `appointments.manage` | `createService` with `{ name, description, minutes, price }`, last in the list |
+| `PATCH /api/packages/appointments/services/:id` | `appointments.manage` | `updateService`: any of those, or `{ archived: false }` to put it back |
+| `DELETE /api/packages/appointments/services/:id` | `appointments.manage` | `removeService` → `{ archived }`: deleted, or archived when bookings name it |
+| `POST /api/packages/appointments/services/:id/move` | `appointments.manage` | `moveService` with `{ direction: 'up' \| 'down' }` → the list |
+| `GET /api/packages/appointments/opening-hours?locationId` | `appointments.read` | `getOpeningHours`: the business's or a location's opening hours (`own` false: it follows the business's), the booking rules, each with its `updatedAt` |
+| `PUT /api/packages/appointments/opening-hours?locationId` | `appointments.manage` | `updateOpeningHours`: `{ rules, booking }` in one transaction (SHADE's `saveTimeRules` and `saveBookingRules`; each with `baseUpdatedAt`, a half saved since is not overwritten: CONFLICT, which the Opening hours tab shows with a reload) |
+| `DELETE /api/packages/appointments/opening-hours?locationId` | `appointments.manage` | `useBusinessHours`: the location follows the business's hours again |
 
 - Table `appointments_locations`: `id`, `name`, `created_at`; the scope of the host and manager groups.
 - Table `appointments_services` (migration `0004_services.sql`, batch BK1): `id`, `name`, `description`,
@@ -332,7 +332,7 @@ Facts the guide used to give, kept here for developers.
   hold in one transaction, then emails; an already canceled one is returned unchanged without email; an unknown id is
   NOT_FOUND. `listAppointments` returns at most 500. `appointments_bookings.ip_hash` is the visitor's IP as a key for
   bookings alone (SHADE's `visitorKey`, purpose `appointments.bookings`), empty without a vault. Locations are audited as `appointments.manage` on target
-  `appointment-location`. The sidebar count comes from `GET /api/plugins/appointments/appointments/soon-count`.
+  `appointment-location`. The sidebar count comes from `GET /api/packages/appointments/appointments/soon-count`.
   Editors' grants are `permissions.grants.editor` in `module.ts`; the module registers no MCP tools.
 
 ## Licence

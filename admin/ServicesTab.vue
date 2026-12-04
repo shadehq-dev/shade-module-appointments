@@ -8,7 +8,7 @@ import type { Service } from '../shared/schema'
  * follow its length. Removing one that bookings name archives it: gone from the site, kept on its bookings, and it can
  * be put back. Without services, every appointment takes the slot length of the opening hours.
  */
-const API = '/api/plugins/appointments/services'
+const API = '/api/packages/appointments/services'
 const SERVICE_CURRENCY = 'EUR'
 const { t, locale } = useI18n()
 const can = useCan()
