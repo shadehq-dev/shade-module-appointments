@@ -40,5 +40,5 @@ test('switches appointments on and off, after showing what it affects', async ({
   expect((await page.request.get('/api/plugins/appointments/appointments')).status()).toBe(404)
   // Its admin page is gone too, not just its sidebar entry.
   await page.goto('/plugins/appointments/appointments')
-  await expect(page.getByText('This plugin is switched off.')).toBeVisible()
+  await expect(page.getByText('This module is switched off.')).toBeVisible()
 })
