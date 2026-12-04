@@ -20,7 +20,7 @@ describe('the MCP tools', () => {
     await test.owner.delete(appointmentsBookings)
     await test.owner.delete(appointmentsLocations)
     await test.owner.delete(tables.holds)
-    await test.owner.delete(tables.plugins)
+    await test.owner.delete(tables.modules)
     await refreshInstalledModuleSwitch(test.owner)
   })
 

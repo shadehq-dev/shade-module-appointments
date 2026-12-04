@@ -87,7 +87,7 @@ describe('appointments', () => {
     await test.owner.delete(tables.accounts)
     await test.owner.delete(tables.notificationMethodChoices)
     await test.owner.delete(tables.holds)
-    await test.owner.delete(tables.plugins)
+    await test.owner.delete(tables.modules)
     await refreshInstalledModuleSwitch(test.owner)
   })
 
@@ -143,7 +143,7 @@ describe('appointments', () => {
     expect(await test.owner.select().from(appointmentsBookings).where(eq(appointmentsBookings.status, 'confirmed'))).toHaveLength(2)
     const logged = await test.owner.select().from(tables.errorLog).where(eq(tables.errorLog.scope, ANNOUNCE_SCOPE))
     // One group per place a booking is announced from, its repeats counted: two bookings, one group of two.
-    expect(logged).toMatchObject([{ source: 'package:appointments', plugin: 'appointments', level: 'warning', count: 2 }])
+    expect(logged).toMatchObject([{ source: 'package:appointments', module: 'appointments', level: 'warning', count: 2 }])
     expect(logged[0]!.message).toMatch(/^Live free times could not be announced, the booking is kept: /)
   })
 
@@ -504,7 +504,7 @@ describe('appointments', () => {
 
   it('plans a reminder with each booking, sends it a day before, and calls it off when the appointment is cancelled', async () => {
     await open()
-    const reminders = () => test.owner.select().from(tables.notifications).where(eq(tables.notifications.plugin, 'appointments'))
+    const reminders = () => test.owner.select().from(tables.notifications).where(eq(tables.notifications.module, 'appointments'))
     await test.owner.delete(tables.notifications)
     // Three days ahead: its reminder, a day before, is still to come at any time of day.
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
@@ -911,7 +911,7 @@ describe('appointments', () => {
     await test.owner.delete(tables.notifications)
     const slot = (await listSlots(context(null), { from: dateAfter(3), to: dateAfter(4) })).slots[0]!
     await booked(context(null), { start: slot.start, fullName: 'Kees', email: 'Kees@example.org', elapsedMs: 9000 }, { ip: null })
-    const [reminder] = await test.owner.select().from(tables.notifications).where(eq(tables.notifications.plugin, 'appointments'))
+    const [reminder] = await test.owner.select().from(tables.notifications).where(eq(tables.notifications.module, 'appointments'))
     sent = []
     const system = Object.create(context(), { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     expect(await sendDueNotifications(system, reminder!.sendAt)).toMatchObject({ sent: 1 })

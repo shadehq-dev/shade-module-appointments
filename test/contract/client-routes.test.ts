@@ -42,7 +42,7 @@ describe('the client package on the plugin\'s routes', () => {
     await test.owner.delete(tables.accounts)
     await test.owner.delete(tables.notificationMethodChoices)
     await test.owner.delete(tables.holds)
-    await test.owner.delete(tables.plugins)
+    await test.owner.delete(tables.modules)
     await refreshInstalledModuleSwitch(test.owner)
     // Open every day 09:00–17:00 in half hours, one at a time, no notice.
     const admin = test.ctx()
