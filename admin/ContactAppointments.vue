@@ -33,7 +33,7 @@ const more = computed(() => data.value.count - data.value.items.length)
     :error="error"
     :empty="t('appointments.contactPanel.none')"
     :more="more > 0 ? t('appointments.contactPanel.more', more) : undefined"
-    to="/plugins/appointments/appointments"
+    to="/modules/appointments/appointments"
     :open="t('appointments.contactPanel.open')"
     data-testid="appointments-contact-appointments"
     @retry="refresh()"

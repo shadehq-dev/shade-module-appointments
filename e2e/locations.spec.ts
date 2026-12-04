@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test'
  */
 test('adds a location that bookings then need, and removes it again', async ({ page }) => {
   expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await page.getByRole('tab', { name: 'Locations' }).click()
   await expect(page.getByText('No locations: appointments are the business\'s as a whole.')).toBeVisible()
   await page.getByLabel('Name of the location').fill('Voorbeeld')

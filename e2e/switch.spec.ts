@@ -18,7 +18,7 @@ test('switches appointments on and off, after showing what it affects', async ({
   await page.request.post('/api/packages/catalog/appointments/turn-off')
 
   // Off until an admin switches it on: no sidebar entry, its routes answer 404.
-  await page.goto('/plugins')
+  await page.goto('/modules')
   const card = page.getByTestId('plugin-appointments')
   await expect(card.getByRole('switch', { name: 'Appointments on' })).not.toBeChecked()
   expect(await inWork()).toBe(0)
@@ -39,6 +39,6 @@ test('switches appointments on and off, after showing what it affects', async ({
   await expect.poll(inWork).toBe(0)
   expect((await page.request.get('/api/packages/appointments/appointments')).status()).toBe(404)
   // Its admin page is gone too, not just its sidebar entry.
-  await page.goto('/plugins/appointments/appointments')
+  await page.goto('/modules/appointments/appointments')
   await expect(page.getByText('This module is switched off.')).toBeVisible()
 })

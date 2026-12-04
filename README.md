@@ -7,10 +7,10 @@ sees the bookings in the admin, with confirmation emails. Built on SHADE's time 
 SHADE only through `@shadestack/module-sdk`, and works with SHADE `^0.1.0`.
 
 ## Working on it
-In the SHADE workspace (`shade-workspace`, with this repository at `plugins/appointments`), SHADE's `.env` lists it:
+In the SHADE workspace (`shade-workspace`, with this repository at `modules/appointments`), SHADE's `.env` lists it:
 
 ```
-SHADE_DEV_MODULES=../plugins/appointments
+SHADE_DEV_MODULES=../modules/appointments
 ```
 
 `pnpm dev` in the workspace then loads it as if it were installed: its routes, tables, admin page, texts and its
@@ -30,8 +30,8 @@ and `shade/apps/api`), Postgres (`SHADE_TEST_DATABASE_URL`) and Redis (SHADE's t
 
 ## Releasing it
 ```
-pnpm package                                           # dist/appointments-<version>.shade-plugin.json
-pnpm exec shade-module sign dist/appointments-<version>.shade-plugin.json --name <key name> --key <private key file>
+pnpm package                                           # dist/appointments-<version>.shade-module.json
+pnpm exec shade-module sign dist/appointments-<version>.shade-module.json --name <key name> --key <private key file>
 ```
 
 An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_MODULE_KEYS`).
@@ -225,38 +225,38 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
 - `client/`: `@shadestack/appointments-client`, booking for frontends without the website module (SHADE decision 0016
   point 3): typed functions for the visitor routes (`src/routes.ts`, the JSON types in `src/types.ts`), the stores
   `createBooking`, `createMyAppointments` and `createReminderChoice`, and the visitor error texts (`locales/`). A
-  package of its own in the workspace (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run
+  package of its own in the workspace (`modules/*/client`), with its peer `@shadestack/client` and nothing else at run
   time, released with the module at its version (`.github/workflows/release.yml`, the workspace's
-  `pnpm release:client plugins/appointments`). It imports nothing of the module; its README is the contract.
+  `pnpm release:client modules/appointments`). It imports nothing of the module; its README is the contract.
 
 ### Tests
 
-- `plugins/appointments/test/contract/` (the client package against the routes): `client-routes.test.ts` (Postgres)
+- `modules/appointments/test/contract/` (the client package against the routes): `client-routes.test.ts` (Postgres)
   runs the client's stores and route functions on the real route handlers, served as SHADE's account API serves them
   (the declared answer, SHADE's error bodies, 401 for nobody signed in): a booking confirmed, the waitlist of the time
   then taken, a taken time refused with its key, a post too fast dropped by the spam check, a visitor's own
   appointments cancelled and their reminders chosen; `client-types.test.ts` (in `pnpm typecheck`) holds the client's
   types to `z.output` of each answer and the fields of `z.input` of each input; `client-locales.test.ts` holds its
   error texts to the admin's. The package's own tests are in `client/test/` (`pnpm test` in `client/`).
-- `plugins/appointments/test/server/services.test.ts` (Postgres integration, batch BK1): an admin adds, changes, orders
+- `modules/appointments/test/server/services.test.ts` (Postgres integration, batch BK1): an admin adds, changes, orders
   and removes services (a wrong length or currency refused, `ai` FORBIDDEN; one on a booking archived and put back);
   `GET /slots` gives times as long as the chosen service on the slot grid, the first service's without a choice, and
   each service's price and label in the page's language; a booking needs a service, holds its whole length, keeps its
   price when the price changes, and names it in the confirmation, the business's email and the `.ics`; with 2 places a
   90-minute service is offered and booked beside two 30-minute ones that follow each other; a move keeps
   its length; a longer time waited for is offered when a shorter booking inside it is cancelled.
-- `plugins/appointments/test/module.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
+- `modules/appointments/test/module.test.ts` (unit): the manifest passes the loader checks, and its texts are complete
   in English and Dutch (`checkModuleTexts`).
-- `plugins/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
+- `modules/appointments/test/server/service.test.ts`: "plans a reminder with each booking, sends it a day before, and calls
   it off when the appointment is cancelled" (its time, what it says, sent when due, none at 0 or too late); "moves the
   planned reminders when their hours change…" (moved with the hours through `packages.module.settings-changed`, which SHADE delivers on its worker as the
   module itself (SHADE decision 0014; the test runs it with `runQueuedJobs`), needing no grant of its own;
   called off at 0 and not brought back; rewritten without a removed location).
-- `plugins/appointments/test/server/service.test.ts`: "lets a signed-in visitor choose their reminders' notification methods, only their
+- `modules/appointments/test/server/service.test.ts`: "lets a signed-in visitor choose their reminders' notification methods, only their
   own, and the reminder goes through them" (email chosen while nothing is, a notification method not offered and someone else's
   request refused, `methods` on the reminder).
-- `plugins/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
-- `plugins/appointments/test/server/service.test.ts`: "holds no time until the visitor confirms…" (pending: no time,
+- `modules/appointments/test/server/notify.test.ts`: `whenText` in Dutch and English (unit).
+- `modules/appointments/test/server/service.test.ts`: "holds no time until the visitor confirms…" (pending: no time,
   no list, no reminder, one email with the link and without the typed name; a wrong token or another purpose's
   refused; look, confirm, a second click; the confirmation's cancel and reschedule links) and "tells a visitor whose
   time was taken meanwhile to book again…" (`gone`, `expired` after an hour, removed by retention); the cancel link,
@@ -264,7 +264,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
   the reminder, both emails, one move per link). Links are followed with the testing entry's `openLink` and
   `followLink`, as SHADE's page does. The other tests book through `booked`, which confirms as the visitor does.
   `links.test.ts`: the links' views (unit).
-- `plugins/appointments/test/server/service.test.ts` (Postgres integration):
+- `modules/appointments/test/server/service.test.ts` (Postgres integration):
   a confirmed booking is stored with a hashed IP, emails the visitor (Dutch subject, reply-to the business) and the business
   (reply-to the visitor) and takes the time, a second booking of it is CONFLICT; honeypot and too-fast bookings
   store and send nothing; editors list and cancel (the visitor gets the English cancellation, the time is free
@@ -277,30 +277,30 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
   appointments (another's is NOT_FOUND); a manager gives and takes `host` only in their own location, never
   themselves, and host give nothing; a signed-in visitor sees and cancels only the appointments booked with their
   account's address (in any letters; someone else's is NOT_FOUND), and the business hears.
-- `plugins/appointments/e2e/appointments.spec.ts` (Playwright): switches the module on, opens every day in **Opening hours**
+- `modules/appointments/e2e/appointments.spec.ts` (Playwright): switches the module on, opens every day in **Opening hours**
   and saves (with the site's time zone shown), books through the public route and does not see the pending booking;
   cancels a confirmed appointment (the API's answers mocked: a confirm link can't be followed here) on **Upcoming** and
   finds it again with *Show canceled appointments*; the sidebar count (mocked too); overlapping periods refused.
-- `plugins/appointments/e2e/services.spec.ts` (Playwright): adds a service on **Services** with its length and price,
+- `modules/appointments/e2e/services.spec.ts` (Playwright): adds a service on **Services** with its length and price,
   the free times follow its length and a booking needs it, and it is removed again.
-- `plugins/appointments/e2e/locations.spec.ts` (Playwright): adds a location on **Locations**, a booking then needs
+- `modules/appointments/e2e/locations.spec.ts` (Playwright): adds a location on **Locations**, a booking then needs
   it, and it can be removed again.
-- `plugins/appointments/e2e/switch.spec.ts` (Playwright): switching it on (sidebar **Appointments** appears, its
+- `modules/appointments/e2e/switch.spec.ts` (Playwright): switching it on (sidebar **Appointments** appears, its
   route answers 200) and off through the dialog (impact report, **Switch off** disabled until the name is typed when
   appointments are kept, the route answers 404 again), and its admin page saying it is switched off.
 - `test/server/service.test.ts` also: `GET /slots`'s answer per day fits `SlotsAnswer`, with earlier and later days.
-- `plugins/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website module's site seed adds
+- `modules/appointments/e2e/site/booking.spec.ts`, on `/appointments-booking` (the website module's site seed adds
   each given starter and puts it on a page of its own): the free times per day, the locations, Later and Earlier, axe;
   booking without the details sends nothing and goes to what is missing; a visitor picks the first free time and a
   location, fills in name and email, ticks the consent box (the seed asks for consent; its text is the setting's, in
   the page's language), books, is told to confirm it by email, the time stays free and the admin API
   doesn't have it yet; a confirm link that does not work answers 404 with a page saying so.
-- `plugins/appointments/e2e/site/host.spec.ts`, on `/appointments-host`, with `e2e/site-seed.ts`'s people (Ann
+- `modules/appointments/e2e/site/host.spec.ts`, on `/appointments-host`, with `e2e/site-seed.ts`'s people (Ann
   manages Zuid, Sam is host of Noord, Max has no role), signed in on the site's account page: signed out they are asked
   to sign in, without a role told so; Sam sees and cancels Noord's appointment and never Zuid's; Ann sees Zuid's, is
   refused an unknown address, makes Max host (who then sees Zuid's appointments in his own browser) and takes it back
   (Max's next load shows nothing).
-- `plugins/appointments/e2e/site/mine.spec.ts`, on `/account` (the website module's site seed puts My appointments
+- `modules/appointments/e2e/site/mine.spec.ts`, on `/account` (the website module's site seed puts My appointments
   there): signed out it asks to sign in; Max, signed in, sees his own appointment at Noord (booked as a guest) and
   nobody else's, passes axe, and cancels it.
 - The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
