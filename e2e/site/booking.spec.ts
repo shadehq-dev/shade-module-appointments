@@ -71,7 +71,7 @@ test('a visitor books a free time, and is asked to confirm it by email (security
 
   // The business sees nothing of it until then.
   await signIn(page, admin.email, admin.password, { at: api })
-  const appointments = await (await page.request.get(`${api}/api/plugins/appointments/appointments?all=true`)).json() as { name: string }[]
+  const appointments = await (await page.request.get(`${api}/api/packages/appointments/appointments?all=true`)).json() as { name: string }[]
   expect(appointments.filter(appointment => appointment.name === 'Ann de Vries')).toEqual([])
 })
 

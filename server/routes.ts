@@ -27,7 +27,7 @@ import { createService, listServices, moveService, removeService, updateService 
 
 /**
  * Thin: parse, call the service, return. `public` and account routes are served at /api/v1/account/appointments/* (the
- * site's booking, own appointments and host parts), the rest at /api/plugins/appointments/* (the admin). The host routes need an
+ * site's booking, own appointments and host parts), the rest at /api/packages/appointments/* (the admin). The host routes need an
  * ability of the account's roles (SHADE decision 0009), which SHADE checks before the handler runs. The routes the
  * Booking and Host starters call say what they answer (`answer`, SHADE decision 0015): SHADE sends only that.
  */

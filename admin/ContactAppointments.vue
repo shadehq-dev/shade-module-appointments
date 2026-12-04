@@ -13,7 +13,7 @@ const props: ModuleContactPanelProps = defineProps<{ contact: { readonly id: str
 const { t, locale } = useI18n()
 
 interface ContactAppointments { count: number, items: { id: string, start: string, location: string | null, status: Appointment['status'] }[] }
-const { data, status, error, refresh } = await useFetch<ContactAppointments>(() => `/api/plugins/appointments/contacts/${props.contact.id}/appointments`, {
+const { data, status, error, refresh } = await useFetch<ContactAppointments>(() => `/api/packages/appointments/contacts/${props.contact.id}/appointments`, {
   default: () => ({ count: 0, items: [] })
 })
 const when = (iso: string) => new Date(iso).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })

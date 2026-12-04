@@ -4,7 +4,7 @@ import { setUpEmail } from '@shadestack/e2e/helpers'
 test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   // Email must be set up before the module can be switched on.
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A setting never saved shows its default (UI review 5e): the reminder a day before.
   await page.goto('/plugins')
@@ -38,7 +38,7 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   const pending = `Ann ${Date.now()}`
   const booked = await page.request.post('/api/v1/account/appointments/book', { data: { start: slots[0]!.start, fullName: pending, email: 'ann@example.test', elapsedMs: 9000 } })
   expect(booked.ok()).toBe(true)
-  const listed = await (await page.request.get('/api/plugins/appointments/appointments?all=true')).json() as { name: string }[]
+  const listed = await (await page.request.get('/api/packages/appointments/appointments?all=true')).json() as { name: string }[]
   expect(listed.filter(appointment => appointment.name === pending)).toEqual([])
 
   // A confirmed appointment (its link can't be followed here): the list and the cancel as the API answers them.
@@ -46,7 +46,7 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
   const confirmed = { id: '00000000-0000-4000-8000-0000000000a1', location: null, start: slots[0]!.start, end: new Date(Date.parse(slots[0]!.start) + 1_800_000).toISOString(), name, email: 'bea@example.test', phone: '', note: '', status: 'confirmed', consent: null, createdAt: new Date().toISOString() }
   let canceled = false
   await page.route(/\/api\/plugins\/appointments\/appointments(\?.*)?$/, route => route.fulfill({ json: !canceled ? [confirmed] : new URL(route.request().url()).searchParams.get('all') ? [{ ...confirmed, status: 'canceled' }] : [] }))
-  await page.route(`**/api/plugins/appointments/appointments/${confirmed.id}/cancel`, (route) => {
+  await page.route(`**/api/packages/appointments/appointments/${confirmed.id}/cancel`, (route) => {
     canceled = true
     return route.fulfill({ json: { ...confirmed, status: 'canceled' } })
   })
@@ -74,13 +74,13 @@ test('sets opening hours, and sees and cancels a booking', async ({ page }) => {
 test('shows the appointments of today and tomorrow in the sidebar, and refuses overlapping hours', async ({ page }) => {
   // The module is on from the test above. Confirmed appointments soon (a booking counts once its visitor confirmed it,
   // which can't be done here): the count as the API answers it.
-  expect((await page.request.get('/api/plugins/appointments/appointments/soon-count')).ok()).toBe(true)
-  await page.route('**/api/plugins/appointments/appointments/soon-count', route => route.fulfill({ json: { count: 7 } }))
+  expect((await page.request.get('/api/packages/appointments/appointments/soon-count')).ok()).toBe(true)
+  await page.route('**/api/packages/appointments/appointments/soon-count', route => route.fulfill({ json: { count: 7 } }))
   await page.goto('/plugins/appointments/appointments')
   await expect(page.getByRole('link', { name: /^Appointments/ }).first()).toContainText('7')
 
   // Two periods on one day that overlap are refused, with the reason.
-  const refused = await page.request.put('/api/plugins/appointments/opening-hours', { data: { rules: { week: [[{ from: '09:00', to: '12:00' }, { from: '11:00', to: '13:00' }], [], [], [], [], [], []] }, booking: {} } })
+  const refused = await page.request.put('/api/packages/appointments/opening-hours', { data: { rules: { week: [[{ from: '09:00', to: '12:00' }, { from: '11:00', to: '13:00' }], [], [], [], [], [], []] }, booking: {} } })
   expect(refused.status()).toBe(422)
   expect(JSON.stringify(await refused.json())).toContain('Periods on one day may not overlap')
 
@@ -88,14 +88,14 @@ test('shows the appointments of today and tomorrow in the sidebar, and refuses o
 
 test('a list that could not be loaded says so, instead of "no appointments", and loads again on retry', async ({ page }) => {
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
   const failed = { status: 500, json: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }
   const alert = page.getByRole('alert').filter({ hasText: 'This could not be loaded.' })
   let fail = true
-  await page.route('**/api/plugins/appointments/appointments?*', route => (fail ? route.fulfill(failed) : route.fallback()))
-  await page.route('**/api/plugins/appointments/appointments', route => (fail ? route.fulfill(failed) : route.fallback()))
-  await page.route('**/api/plugins/appointments/opening-hours', route => (fail ? route.fulfill(failed) : route.fallback()))
-  await page.route('**/api/plugins/appointments/locations', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/packages/appointments/appointments?*', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/packages/appointments/appointments', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/packages/appointments/opening-hours', route => (fail ? route.fulfill(failed) : route.fallback()))
+  await page.route('**/api/packages/appointments/locations', route => (fail ? route.fulfill(failed) : route.fallback()))
 
   await page.goto('/plugins/appointments/appointments')
   await expect(alert).toBeVisible()
@@ -117,7 +117,7 @@ test('a list that could not be loaded says so, instead of "no appointments", and
 
 test('offers no Cancel button for an appointment that has started', async ({ page }) => {
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
   const appointment = (id: string, name: string, offsetMs: number) => ({
     id, location: null, start: new Date(Date.now() + offsetMs).toISOString(), end: new Date(Date.now() + offsetMs + 1800_000).toISOString(),
     name, email: 'x@example.test', phone: '', note: '', status: 'confirmed', consent: null, createdAt: new Date().toISOString()
@@ -132,7 +132,7 @@ test('offers no Cancel button for an appointment that has started', async ({ pag
 
 test('refuses opening hours saved on a screen loaded before someone else saved them, and reloads them (the concurrency pass)', async ({ page }) => {
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/plugins/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/appointments/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await page.goto('/plugins/appointments/appointments')
   await page.getByRole('tab', { name: 'Opening hours' }).click()
   const editor = page.getByTestId('opening-hours-field')
@@ -140,8 +140,8 @@ test('refuses opening hours saved on a screen loaded before someone else saved t
 
   // Meanwhile another admin closes a day, from the hours as they are.
   interface Hours { rules: { week: unknown[], exceptions: { date: string, note: string }[] }, rulesUpdatedAt: string | null, booking: Record<string, number>, bookingUpdatedAt: string }
-  const save = (hours: Hours, exceptions: unknown[]) => page.request.put('/api/plugins/appointments/opening-hours', { data: { rules: { ...hours.rules, exceptions, baseUpdatedAt: hours.rulesUpdatedAt }, booking: { ...hours.booking, baseUpdatedAt: hours.bookingUpdatedAt } } })
-  const hours = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as Hours
+  const save = (hours: Hours, exceptions: unknown[]) => page.request.put('/api/packages/appointments/opening-hours', { data: { rules: { ...hours.rules, exceptions, baseUpdatedAt: hours.rulesUpdatedAt }, booking: { ...hours.booking, baseUpdatedAt: hours.bookingUpdatedAt } } })
+  const hours = await (await page.request.get('/api/packages/appointments/opening-hours')).json() as Hours
   const closed = [...hours.rules.exceptions.filter(day => day.date !== '2099-12-24'), { kind: 'closed', date: '2099-12-24', note: 'Kerstavond' }]
   expect((await save(hours, closed)).ok()).toBe(true)
 
@@ -155,7 +155,7 @@ test('refuses opening hours saved on a screen loaded before someone else saved t
     // Their closed day is there, and nothing of this screen's was saved.
     await expect(editor.getByLabel('Why, on 2099-12-24')).toHaveValue('Kerstavond')
   } finally {
-    const now = await (await page.request.get('/api/plugins/appointments/opening-hours')).json() as Hours
+    const now = await (await page.request.get('/api/packages/appointments/opening-hours')).json() as Hours
     await save(now, now.rules.exceptions.filter(day => day.date !== '2099-12-24'))
   }
 })

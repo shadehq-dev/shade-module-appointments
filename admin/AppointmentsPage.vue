@@ -22,10 +22,10 @@ useSeoMeta({ title: () => t('appointments.title') })
 
 const tab = ref<'upcoming' | 'services' | 'hours' | 'locations'>('upcoming')
 const showCanceled = ref(false)
-const { data: appointments, refresh, error: appointmentsError } = await useFetch<Appointment[]>('/api/plugins/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
+const { data: appointments, refresh, error: appointmentsError } = await useFetch<Appointment[]>('/api/packages/appointments/appointments', { query: computed(() => (showCanceled.value ? { all: 'true' } : {})), default: () => [] })
 /** Whose opening hours the tab shows: the business's (''), or a location's. */
 const hoursOf = ref('')
-const { data: hours, refresh: refreshHours, error: hoursError } = await useFetch<OpeningHours>('/api/plugins/appointments/opening-hours', { query: computed(() => (hoursOf.value ? { locationId: hoursOf.value } : {})) })
+const { data: hours, refresh: refreshHours, error: hoursError } = await useFetch<OpeningHours>('/api/packages/appointments/opening-hours', { query: computed(() => (hoursOf.value ? { locationId: hoursOf.value } : {})) })
 /** The tab's copy of what it edits: changed here, sent on save. */
 const draft = ref<Pick<OpeningHours, 'rules' | 'booking'> | null>(null)
 watch(hours, (value) => {
@@ -42,14 +42,14 @@ const bookingFields: { name: keyof BookingRules, min: number, max: number, step?
 const saving = ref(false)
 /** Someone else saved the opening hours since they were loaded: saving waits for a reload (the concurrency pass). */
 const hoursChanged = ref(false)
-const { data: locations, refresh: refreshLocations, error: locationsError } = await useFetch<Location[]>('/api/plugins/appointments/locations', { default: () => [] })
+const { data: locations, refresh: refreshLocations, error: locationsError } = await useFetch<Location[]>('/api/packages/appointments/locations', { default: () => [] })
 const newLocation = ref('')
 
 async function addLocation() {
   const name = newLocation.value.trim()
   if (!name) return
   try {
-    await $fetch('/api/plugins/appointments/locations', { method: 'POST', body: { name } })
+    await $fetch('/api/packages/appointments/locations', { method: 'POST', body: { name } })
     newLocation.value = ''
     await refreshLocations()
     toast.add({ title: t('appointments.locations.added'), color: 'success' })
@@ -66,7 +66,7 @@ const { run: removeLocation } = useConfirmedAction<Location>({
     danger: true
   }),
   request: async (location) => {
-    await $fetch(`/api/plugins/appointments/locations/${location.id}`, { method: 'DELETE' })
+    await $fetch(`/api/packages/appointments/locations/${location.id}`, { method: 'DELETE' })
   },
   done: () => t('appointments.locations.removed'),
   failed: () => t('appointments.locations.failed'),
@@ -129,7 +129,7 @@ const { run: cancel } = useConfirmedAction<Appointment>({
     danger: true
   }),
   request: async (appointment) => {
-    await $fetch(`/api/plugins/appointments/appointments/${appointment.id}/cancel`, { method: 'POST' })
+    await $fetch(`/api/packages/appointments/appointments/${appointment.id}/cancel`, { method: 'POST' })
   },
   done: () => t('appointments.cancel.done'),
   failed: () => t('appointments.cancel.failed'),
@@ -141,7 +141,7 @@ async function saveHours() {
   saving.value = true
   try {
     // With when each half was loaded: hours someone else saved since are not overwritten.
-    await $fetch('/api/plugins/appointments/opening-hours', {
+    await $fetch('/api/packages/appointments/opening-hours', {
       method: 'PUT',
       query: hoursOf.value ? { locationId: hoursOf.value } : {},
       body: { rules: { ...draft.value.rules, baseUpdatedAt: hours.value.rulesUpdatedAt }, booking: { ...draft.value.booking, baseUpdatedAt: hours.value.bookingUpdatedAt } }
@@ -171,7 +171,7 @@ async function reloadHours() {
 /** The location shown follows the business's opening hours again. */
 async function useBusinessHours() {
   try {
-    await $fetch('/api/plugins/appointments/opening-hours', { method: 'DELETE', query: { locationId: hoursOf.value } })
+    await $fetch('/api/packages/appointments/opening-hours', { method: 'DELETE', query: { locationId: hoursOf.value } })
     await refreshHours()
     toast.add({ title: t('appointments.hoursSaved'), color: 'success' })
   } catch (error) {
