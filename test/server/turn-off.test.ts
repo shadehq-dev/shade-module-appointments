@@ -40,9 +40,9 @@ describe('turning a plugin off: appointments', () => {
   })
   afterAll(() => test.close())
   beforeEach(async () => {
-    await test.owner.delete(tables.plugins)
+    await test.owner.delete(tables.modules)
     await test.owner.delete(appointmentsBookings)
-    await test.owner.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
+    await test.owner.insert(tables.modules).values({ name: 'website', enabled: true, settings: {} })
     await refreshInstalledModuleSwitch(test.owner)
     // Appointments need email and somewhere to send bookings before they can be switched on.
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
@@ -70,7 +70,7 @@ describe('turning a plugin off: appointments', () => {
     const backup = await uninstallModule(admin(), 'appointments', { confirm: 'appointments' })
     expect(backup).toMatchObject({ plugin: 'appointments', rows: 1 })
     expect(await test.owner.select().from(appointmentsBookings)).toEqual([])
-    expect((await test.owner.select().from(tables.plugins)).map(row => row.name)).toEqual(['website'])
+    expect((await test.owner.select().from(tables.modules)).map(row => row.name)).toEqual(['website'])
     expect((await listModuleBackups(admin())).map(item => item.id)).toEqual([backup.id])
     expect(await getModuleBackup(admin(), backup.id)).toMatchObject({ tables: { appointments_bookings: [{ note: 'Hallo' }] } })
 

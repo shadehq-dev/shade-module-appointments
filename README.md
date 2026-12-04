@@ -46,7 +46,7 @@ See *Writing a module* in the SHADE docs, and *Appointments* for what it does.
 
 Keep this section true in the same pull request as the code it describes.
 
-What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments) in the docs is made of in the code, and its tests.
+What [Appointments (module)](https://docs.shadehq.dev/guide/modules/appointments) in the docs is made of in the code, and its tests.
 
 ### Code
 
@@ -304,7 +304,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/plugins/appointments
   there): signed out it asks to sign in; Max, signed in, sees his own appointment at Noord (booked as a guest) and
   nobody else's, passes axe, and cancels it.
 - The browser tests run against SHADE's test instance with appointments installed as a package (`pnpm test:e2e`,
-  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
+  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/modules/sdk-and-tooling#its-browser-tests)).
 
 ## Behaviour in detail
 

@@ -36,7 +36,7 @@ describe('services (batch BK1)', () => {
     await test.owner.delete(appointmentsLocations)
     await test.owner.delete(tables.contacts)
     await test.owner.delete(tables.holds)
-    await test.owner.delete(tables.plugins)
+    await test.owner.delete(tables.modules)
     await refreshInstalledModuleSwitch(test.owner)
   })
 
