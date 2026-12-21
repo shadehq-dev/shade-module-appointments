@@ -54,7 +54,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/modules/appointments
   - `locales/<language>.json`: everything a visitor reads, in the files the server code (`messages`: `notify.…`, `links.…`) and the starters (`starters.…`) take their texts from; a new language is one more file here, no code.
   - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
-  - `module.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, adminPlaces, subscribe }`, with `accounts`
+  - `module.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, dashPlaces, subscribe }`, with `accounts`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
     source hands over every stored field of a person's appointments: the location's name, the language, `canceledAt`
     and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0002
