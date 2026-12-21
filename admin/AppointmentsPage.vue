@@ -183,7 +183,7 @@ async function useBusinessHours() {
 <template>
   <UDashboardPanel id="appointments">
     <template #header>
-      <AdminTopBar :title="t('appointments.title')" />
+      <DashTopBar :title="t('appointments.title')" />
       <UDashboardToolbar>
         <UTabs
           v-model="tab"
@@ -327,7 +327,7 @@ async function useBusinessHours() {
             {{ t('appointments.hoursFollow') }}
           </p>
           <template v-if="draft">
-            <AdminFormGrid>
+            <DashFormGrid>
               <OpeningHoursField
                 v-model="draft.rules"
                 :time-zone="hours.timeZone"
@@ -351,7 +351,7 @@ async function useBusinessHours() {
                   />
                 </UFormField>
               </fieldset>
-            </AdminFormGrid>
+            </DashFormGrid>
             <UButton
               :label="t('appointments.saveHours')"
               class="w-fit"
