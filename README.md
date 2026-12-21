@@ -24,9 +24,9 @@ pnpm test:e2e    # its admin in a browser: SHADE's test instance with this plugi
 pnpm test:site   # its booking block on SHADE's built site (content from e2e/site-seed.ts)
 ```
 
-The browser tests need SHADE built first (`pnpm --dir ../../shade build`, or `pnpm build` in `shade/apps/admin`
+The browser tests need SHADE built first (`pnpm --dir ../../shade build`, or `pnpm build` in `shade/apps/dash`
 and `shade/apps/api`), Postgres (`SHADE_TEST_DATABASE_URL`) and Redis (SHADE's test Redis, which starts on its own while Docker runs; or `E2E_REDIS_URL`). Its Dutch block labels and error messages are in
-`admin/locales/labels.nl.json` and `errors.nl.json`, next to its admin texts.
+`dash/locales/labels.nl.json` and `errors.nl.json`, next to its admin texts.
 
 ## Releasing it
 ```
@@ -52,7 +52,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/modules/appointments
 
 - Paths are from this repository's root.
   - `locales/<language>.json`: everything a visitor reads, in the files the server code (`messages`: `notify.…`, `links.…`) and the starters (`starters.…`) take their texts from; a new language is one more file here, no code.
-  - `admin/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
+  - `dash/locales/`: its admin texts, and `errors.nl.json` with the Dutch of its error
     messages.
   - `module.ts`: manifest (`capabilities: { http, email, notify, accounts, personalData, dashPlaces, subscribe }`, with `accounts`
     optional, setting `recipients`, table, routes, admin page and sidebar, permissions, guards). Its personal data
@@ -60,7 +60,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/modules/appointments
     and the IP hash too, found and erased by contact. A booking refers to the visitor's contact (SHADE decision 0002
     point 24, `contactReference`, migration `0001_contacts.sql`), found or added on booking; the confirm link confirms
     the contact (`confirmContact`); a signed-in account's own are `ownedByContact`. The People screen's panel
-    `appointments` (`admin/ContactAppointments.vue`, `GET /api/packages/appointments/contacts/:id/appointments`,
+    `appointments` (`dash/ContactAppointments.vue`, `GET /api/packages/appointments/contacts/:id/appointments`,
     `appointments.read`) lists a contact's latest 20. Guests book with account
     accounts off; the host routes and a visitor's own (`/my/*`, `server/routes.ts`) answer only while `accounts` is on, which SHADE's route
     controller checks before the handler runs. SHADE's time rules and holds are business parts: no capability.
@@ -172,7 +172,7 @@ What [Appointments (module)](https://docs.shadehq.dev/guide/modules/appointments
     signed-in visitor sees and chooses them through `/my/reminders` (`notifyChoices`, `chooseNotificationMethods`: only
     their own, among the notification methods this module declares; email is the only one so far).
   - `server/appointments.sql.ts`, `migrations/0000_appointments.sql` (one baseline since 17 November 2026): the tables.
-  - `admin/AppointmentsPage.vue`, `admin/locales/{en,nl}.json`.
+  - `dash/AppointmentsPage.vue`, `dash/locales/{en,nl}.json`.
 - API routes (`server/routes.ts`; admin routes use the session or a token, module off = 404):
 
 | Method and path | Auth | Service |
