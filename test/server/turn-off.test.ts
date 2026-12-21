@@ -20,6 +20,7 @@ import {
   updateModuleSettings
 } from '@shadestack/module-sdk/testing'
 import { findOrAddContact, SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/module-sdk/server'
+import { registerServicePortsFor } from '../../../../shade/shade/kernel/service-ports.ts'
 import {
   createVault,
   isInstalledModuleOn,
@@ -110,24 +111,27 @@ describe('turning a plugin off: appointments', () => {
   it('tells the other admins in their language, and runs the uninstall hook after the backup', async () => {
     const sent: { to: string[], subject: string, text: string }[] = []
     // The turn-off's email is core's own, not a module's, and the test instance only makes modules' contexts: made by hand.
-    const withMail = (): ServiceContext => ({
-      db: test.ctx().db,
-      actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
-      via: 'admin',
-      get files(): never {
-        throw new Error('unused')
-      },
-      rebuild: { request: () => {}, flush: async () => {} },
-      log,
-      trace,
-      vault: createVault('a-test-secret-that-is-long-enough-to-use'),
-      mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) }
-    })
+    const withMail = (): ServiceContext => {
+      const made = {
+        db: test.ctx().db,
+        actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
+        via: 'admin',
+        get files(): never {
+          throw new Error('unused')
+        },
+        rebuild: { request: () => {}, flush: async () => {} },
+        log,
+        trace,
+        vault: createVault('a-test-secret-that-is-long-enough-to-use')
+      } as ServiceContext
+      return registerServicePortsFor(made, { mail: { send: async (message: { to: string[], subject: string, text: string }) => void sent.push(message) } })
+    }
     await test.owner.insert(tables.teamMembers).values([
       { email: 'bea@example.org', name: 'Bea', role: 'admin', locale: 'nl' },
       { email: 'cas@example.org', name: 'Cas', role: 'admin', active: false },
       { email: 'dirk@example.org', name: 'Dirk', role: 'editor' }
     ])
+    await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'info@example.org', smtp: { host: 'smtp.example.org', port: 587, secure: false, username: '' } })
     try {
       await setModuleEnabled(admin(), 'appointments', { enabled: true })
       await turnOffModule(withMail(), 'appointments', {})
