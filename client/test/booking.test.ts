@@ -146,7 +146,7 @@ describe('createBooking', () => {
   it('gives the refused fields\' messages by field', async () => {
     const { fetch } = fakeFetch(() => ({ status: 422, body: { error: { code: 'VALIDATION', message: 'Invalid input', issues: [{ path: 'locationId', message: 'Choose a location' }] } } }))
     const booking = createBooking({ fetch })
-    await booking.book({ ...details, start: '2026-12-01T09:00:00.000+01:00' }).catch(() => {})
+    await expect(booking.book({ ...details, start: '2026-12-01T09:00:00.000+01:00' })).rejects.toMatchObject({ status: 422 })
     expect(booking.store.getSnapshot().error).toMatchObject({ status: 422, code: 'VALIDATION', fields: { locationId: 'Choose a location' } })
   })
 

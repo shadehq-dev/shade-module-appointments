@@ -42,7 +42,7 @@ describe('createMyAppointments', () => {
   it('clears what it was cancelling when the cancellation is refused', async () => {
     const { fetch } = fakeFetch(() => ({ status: 409, body: { error: { code: 'CONFLICT', message: 'This appointment has started already' } } }))
     const mine = createMyAppointments({ fetch })
-    await mine.cancel('appt-1').catch(() => {})
+    await expect(mine.cancel('appt-1')).rejects.toMatchObject({ status: 409 })
     expect(mine.store.getSnapshot()).toMatchObject({ status: 'error', data: { cancelling: null }, error: { status: 409 } })
   })
 })
