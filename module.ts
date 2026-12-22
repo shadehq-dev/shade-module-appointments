@@ -23,7 +23,7 @@ export default defineModule({
   name: 'appointments',
   version: '0.1.0',
   shade: '^0.1.0-next.0',
-  description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
+  description: 'Appointment booking: opening hours, free times on the site, bookings in the dash.',
 
   // What it may do (SHADE decision 0011): its public and account routes, booking confirmations by email, the bookings'
   // personal data, and, optional, its account roles and routes (hosts and booking managers per location, signed in on the site).
@@ -77,10 +77,10 @@ export default defineModule({
     }
   },
 
-  admin: {
-    locales: 'admin/locales',
+  dash: {
+    locales: 'dash/locales',
     pages: [
-      { path: '/modules/appointments/appointments', name: 'appointments', file: 'admin/AppointmentsPage.vue' }
+      { path: '/modules/appointments/appointments', name: 'appointments', file: 'dash/AppointmentsPage.vue' }
     ],
     sidebar: [
       // The badge: confirmed appointments today and tomorrow (decision 1 of section 5).
@@ -88,10 +88,10 @@ export default defineModule({
     ],
     // Who booked what, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [
-      { id: 'appointments', label: 'appointments.contactPanel.title', file: 'admin/ContactAppointments.vue', requires: 'appointments.read' }
+      { id: 'appointments', label: 'appointments.contactPanel.title', file: 'dash/ContactAppointments.vue', requires: 'appointments.read' }
     ],
     widgets: [
-      { id: 'soon', label: 'appointments.widgets.soon', description: 'appointments.widgets.soonDescription', file: 'admin/SoonWidget.vue', requires: 'appointments.read', size: 'small', sizes: ['small', 'medium'] }
+      { id: 'soon', label: 'appointments.widgets.soon', description: 'appointments.widgets.soonDescription', file: 'dash/SoonWidget.vue', requires: 'appointments.read', size: 'small', sizes: ['small', 'medium'] }
     ]
   },
 

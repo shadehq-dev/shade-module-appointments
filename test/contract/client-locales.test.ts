@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 /*
  * The client package's error texts are the visitor errors of the module's routes, in the words the admin shows
- * (`admin/locales`): every key a visitor route refuses with, in English and Dutch, the same text.
+ * (`dash/locales`): every key a visitor route refuses with, in English and Dutch, the same text.
  */
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')) as { appointments: { errors: Record<string, string> } }
@@ -14,9 +14,9 @@ describe('the client package\'s error texts', () => {
   for (const language of ['en', 'nl']) {
     it(`are the visitor errors in ${language}, as the admin's`, () => {
       const shipped = read(`client/locales/${language}.json`).appointments.errors
-      const admin = read(`admin/locales/${language}.json`).appointments.errors
+      const dash = read(`dash/locales/${language}.json`).appointments.errors
       expect(Object.keys(shipped).sort()).toEqual(VISITOR_ERRORS)
-      for (const key of VISITOR_ERRORS) expect(shipped[key]).toBe(admin[key])
+      for (const key of VISITOR_ERRORS) expect(shipped[key]).toBe(dash[key])
     })
   }
 })
