@@ -23,7 +23,7 @@ export default defineModule({
   name: 'appointments',
   version: '0.1.0',
   shade: '^0.1.0-next.0',
-  description: 'Appointment booking: opening hours, free times on the site, bookings in the admin.',
+  description: 'Appointment booking: opening hours, free times on the site, bookings in the dash.',
 
   // What it may do (SHADE decision 0011): its public and account routes, booking confirmations by email, the bookings'
   // personal data, and, optional, its account roles and routes (hosts and booking managers per location, signed in on the site).
